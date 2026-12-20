@@ -1,4 +1,5 @@
 import type { Caller, ConnectorTool, ToolResult } from "@roosterhill/connector";
+import { failed } from "@roosterhill/connector/answer";
 import { ArgError, num, str } from "@roosterhill/connector/args";
 import { COUNTRIES, countryCode } from "./countries";
 import { GUIDE } from "./skill";
@@ -313,10 +314,10 @@ export async function call(
         return { text: `Transport has no tool called ${tool}.`, isError: true };
     }
   } catch (error) {
-    if (error instanceof ArgError || error instanceof TransitousError)
-      return { text: error.message, isError: true };
-    if (error instanceof TypeError)
-      return { text: "The journey planner can't be reached right now.", isError: true };
-    throw error;
+    return failed(error, (e) => {
+      if (e instanceof TransitousError) return e.message;
+      if (e instanceof TypeError) return "The journey planner can't be reached right now.";
+      return undefined;
+    });
   }
 }
