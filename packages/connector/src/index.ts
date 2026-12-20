@@ -490,7 +490,13 @@ export type Control =
         form?: { action: string; fields?: Record<string, string> };
       }[];
     }
-  | { kind: "text"; text: string; tone?: "acc" | "good" | "muted" | "tag" | "good-tag"; icon?: string }
+  /** `status` and `acc-status` are a larger tag, as for whether goals update themselves. */
+  | {
+      kind: "text";
+      text: string;
+      tone?: "acc" | "good" | "muted" | "tag" | "good-tag" | "status" | "acc-status";
+      icon?: string;
+    }
   /** A button that copies `text` (a shopping list) to paste somewhere else. */
   | { kind: "copy"; label: string; text: string }
   /** An on/off switch (email alerts): a tap posts `form`, whose fields say what to turn on or off. */
@@ -641,7 +647,8 @@ export type Part =
       kind: "figures";
       /** `plain`: no icons, bigger figures (an exercise's estimated max). */
       look?: "plain";
-      items: { label: string; value: string; unit?: string; icon?: string; tone?: "good" }[];
+      /** `note`: a small line under the figure (a range, 145 to 218 g). */
+      items: { label: string; value: string; unit?: string; icon?: string; tone?: "good"; note?: string }[];
     }
   | {
       kind: "week";
@@ -834,7 +841,18 @@ export type WindowField = {
     | "time"
     | "find"
     | "switch"
-    | "checks";
+    | "checks"
+    | "rule";
+  /** A short figure at the end of the label's line (a range, 145 to 218). */
+  note?: string;
+  /** A small link at the end of the label's line, to another window (`#<id>`): Measure it. */
+  link?: { label: string; href: string };
+  /**
+   * For `rule`: a line that follows what is picked in its form, the text of the first rule whose fields all match (a
+   * number within `[low, high]`); `set` fills in fields until the Person picks them. `value` is the line before any
+   * script runs.
+   */
+  rules?: { when: Record<string, string | [number, number]>; text: string; set?: Record<string, string> }[];
   /** Two `half` fields in a row sit side by side (From and To). */
   half?: boolean;
   /** Folded under the form's `more` (the search's times, length, price and airlines). */
