@@ -84,6 +84,8 @@ export type Block =
       icon?: string;
       aside?: Control[];
       span?: "full" | "wide" | "narrow" | "half";
+      /** A wide card as tall as the two narrow cards beside it, stacked (the passport's globe). */
+      tall?: boolean;
       /** No card around the parts: they sit on the page itself (a rest timer, a workout's summary). */
       bare?: boolean;
       parts: Part[];
@@ -664,7 +666,7 @@ export type Part =
       kind: "text";
       text: string;
       muted?: boolean;
-      tone?: "acc" | "good" | "good-note";
+      tone?: "acc" | "good" | "good-note" | "soft-note";
       label?: boolean;
       href?: string;
     }
@@ -692,6 +694,19 @@ export type Part =
     }
   /** One wide photo across the page (a trip's place) with its credit under it; an empty frame without one. */
   | { kind: "photo"; photo?: PhotoCard["photo"] }
+  /**
+   * A globe of places, turned to face them, with routes between them as curves and home as a filled dot (the
+   * passport). `label` says what it shows; `note` is a line under it. It turns by dragging where script runs.
+   */
+  | {
+      kind: "globe";
+      label: string;
+      stops: { lat: number; lon: number; label: string; home?: boolean }[];
+      arcs: { from: number; to: number }[];
+      note?: string;
+    }
+  /** Countries as dashed stamps: the code, the name, then two quiet lines (first visit, how many). */
+  | { kind: "stamps"; stamps: { code: string; name: string; lines: string[] }[]; empty?: string }
   /**
    * Work sets to tick off, each with its weight and reps editable (a live workout). The tick posts `form` with the
    * set's `kg` and `reps` fields; on a done set it posts `undo` instead.
