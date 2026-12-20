@@ -66,7 +66,7 @@ export type PageData = {
   now: Date;
 };
 
-const RAIL = /RAIL|LONG_DISTANCE|COACH_RAIL|TRAIN/;
+export const RAIL = /RAIL|LONG_DISTANCE|COACH_RAIL|TRAIN/;
 
 /** A line's own colours, or the mode's when the operator sends none (GVB's open data has none). */
 export function lineColour(mode: string, color?: string, textColor?: string): LineColour {
@@ -95,7 +95,7 @@ const MODE_WORD: Record<string, string> = {
 };
 
 /** "Tram 2 to Centraal", or "Intercity to Utrecht Centraal" for a train whose line is its kind. */
-function rideTitle(mode: string, line: string | undefined, headsign: string | undefined) {
+export function rideTitle(mode: string, line: string | undefined, headsign: string | undefined) {
   const word = MODE_WORD[mode];
   const name = word ? `${word} ${line ?? ""}`.trim() : (line ?? (RAIL.test(mode) ? "Train" : "Ride"));
   return headsign ? `${name} to ${headsign}` : name;
@@ -103,7 +103,7 @@ function rideTitle(mode: string, line: string | undefined, headsign: string | un
 
 /** The line's short name for its badge: "2", "IC", "52". */
 const BADGE: Record<string, string> = { intercity: "IC", sprinter: "SPR", stoptrein: "ST", sneltrein: "SNT" };
-const badge = (line: string | undefined) => {
+export const badge = (line: string | undefined) => {
   const word = (line ?? "").split(" ")[0] ?? "";
   return BADGE[word.toLowerCase()] ?? (word.slice(0, 5) || "•");
 };
@@ -150,7 +150,7 @@ export const shortName = (name: string, of?: string) => {
 };
 
 /** "Beograd Plus - Sekretarijat za javni prevoz ...": the operator's name before its long tail. */
-const operator = (agency: string | undefined) => agency?.split(" - ")[0];
+export const operator = (agency: string | undefined) => agency?.split(" - ")[0];
 
 function delayTag(cancelled: boolean, delayMin: number | undefined): Tag | undefined {
   if (cancelled) return { text: "Cancelled", tone: "acc" };

@@ -4,6 +4,7 @@ import { COUNTRIES, countryCode } from "./countries";
 import { GUIDE } from "./skill";
 import { type SavedStop, transportStoreFor } from "./store";
 import { SOURCES_URL, type Stop, Transitous, TransitousError } from "./transitous";
+import { departuresWidget } from "./widgets";
 
 const place = {
   type: "string",
@@ -42,7 +43,9 @@ export const TOOLS: ConnectorTool[] = [
     name: "departures",
     title: "Departures from a stop",
     description:
-      "The next departures from a stop, with live delays and tracks where the operator shares them.",
+      "The next departures from a stop, with live delays and tracks where the operator shares them. The Person sees " +
+      "them as a card in the chat.",
+    widget: true,
     inputSchema: {
       type: "object",
       properties: {
@@ -212,14 +215,24 @@ export async function call(
       }
       case "departures": {
         const count = Math.min(20, Math.max(1, Math.round(num(args, "count", true) ?? 8)));
+        const kept = await store.stops();
         const stop = await resolvePlace(
           planner,
           str(args, "stop"),
           (await store.country()) ?? undefined,
-          await store.stops(),
+          kept,
         );
-        const { stop: name, departures } = await planner.departures(stop.place, count);
-        return ok({ stop: name, departures, source: SOURCES_URL });
+        const { stop: name, tz, departures } = await planner.departures(stop.place, count);
+        return {
+          ...ok({ stop: name, departures, source: SOURCES_URL }),
+          widget: departuresWidget({
+            stop: name,
+            tz,
+            departures,
+            saved: kept.some((k) => k.id === stop.place),
+            now: new Date(),
+          }),
+        };
       }
       case "plan_journey": {
         const code = (await store.country()) ?? undefined;

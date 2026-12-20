@@ -10,13 +10,47 @@ export type ConnectorTool = {
   title: string;
   description: string;
   inputSchema: JsonSchema;
+  /**
+   * The tool may answer with a `widget`, which Claude shows in the chat (MCP Apps). Marked here because the Agent
+   * learns which tools have one when it lists them, before any call.
+   */
+  widget?: boolean;
 };
 
 /** Whom a call is for: always the signed-in Person, set by the Hub. */
 export type Caller = { email: string };
 
-/** A tool's answer, as text for the Agent. */
-export type ToolResult = { text: string; isError?: boolean };
+/**
+ * A tool's answer, as text for the Agent. A tool marked `widget` may also give one: a card Claude shows in the chat,
+ * drawn by the Hub from the same parts as the Connector's pages. The Agent reads only `text`.
+ */
+export type ToolResult = { text: string; isError?: boolean; widget?: Widget };
+
+/**
+ * A card in the chat (the In chat boards): RoosterHill's mark, a title with a line under it and a tag beside it, the
+ * parts, and at most two buttons. Nothing in it posts a form: a button opens one of the Connector's pages, or sends
+ * Claude a message as if the Person had typed it (Save this plan). `fullscreen` asks Claude to show it full screen
+ * (the passport's globe).
+ */
+export type Widget = {
+  title: string;
+  meta?: string;
+  tag?: Tag;
+  parts: Part[];
+  /**
+   * Views to switch between under the parts, picked with a switch in the head (the passport's Globe and Stamps): the
+   * card holds them all, so switching needs no new answer.
+   */
+  views?: { label: string; parts: Part[] }[];
+  /** With views: a note that puts their switch at the top of the body, after it (4 flights), not in the head. */
+  viewsNote?: string;
+  buttons?: WidgetButton[];
+  /** Full screen, with a close button in the head that puts it back in the chat. */
+  fullscreen?: boolean;
+};
+
+/** A widget's button: `href` is one of the Connector's own pages (/c/<id>...), `ask` the words sent to Claude. */
+export type WidgetButton = { label: string; main?: boolean; href?: string; ask?: string };
 
 /** The methods a Connector Worker's entrypoint has, called over RPC. */
 export interface Connector {
@@ -476,6 +510,8 @@ export type Control =
       look?: "pri" | "sec" | "ghost" | "icon" | "chip";
       href?: string;
       form?: { action: string; fields?: Record<string, string> };
+      /** In a chat widget: words sent to Claude as the Person's message when pressed (Sort by cheapest). */
+      ask?: string;
       danger?: boolean;
       /** A chevron after the label: it opens a choice (the country), whatever its icon. */
       menu?: boolean;
@@ -494,6 +530,8 @@ export type Control =
         on?: boolean;
         href?: string;
         form?: { action: string; fields?: Record<string, string> };
+        /** In a chat widget: words sent to Claude as the Person's message when chosen. */
+        ask?: string;
       }[];
     }
   /** `status` and `acc-status` are a larger tag, as for whether goals update themselves. */
@@ -581,6 +619,8 @@ export type Row = {
   value?: string;
   /** A small grey line under the value (the points a fare earns). */
   valueNote?: string;
+  /** Amber words right after the value (a train's delay, +2). */
+  valueDelay?: string;
   /** Another site over https the row opens in a new tab (a seller of the fare), with an arrow out at its end. */
   out?: string;
   /** The figure in grey, the label (an amount) in bold: an ingredient's row. */
@@ -608,6 +648,13 @@ export type Row = {
    * sit on the title's line.
    */
   meter?: { label: string; pct: number; tone?: "good" | "acc" };
+  /**
+   * Labelled things in a grid of two columns in place of the detail (a day's four meals). The row's `lead` is then
+   * the bold first column, with the tags under it.
+   */
+  cells?: { label: string; value: string }[];
+  /** A tag under the value (Up 2.5 kg). */
+  valueTag?: Tag;
 };
 
 /** A transit line's own colours, as `#rrggbb`: its badge or bar in that colour, its text in `ink`. */
@@ -645,8 +692,12 @@ export type Part =
   /** `prices` sets each value larger, as a price to compare, close under a line of text above (a leg's flights). */
   | { kind: "rows"; rows: Row[]; empty?: string; look?: "prices" }
   | { kind: "panel"; parts: Part[] }
-  /** Parts side by side; `side` keeps the first column narrow (a small globe beside a trip's stops). */
-  | { kind: "columns"; columns: Part[][]; look?: "side" }
+  /**
+   * Parts side by side; `side` keeps the first column narrow (a small globe beside a trip's stops); `media`: the
+   * first is a narrow photo beside the rest (a recipe in the chat); `aside`: the first fills the width beside a
+   * narrow column (the passport's globe beside its totals).
+   */
+  | { kind: "columns"; columns: Part[][]; look?: "side" | "media" | "aside" }
   | { kind: "big"; value: string; of?: string; label?: string; note?: string }
   | {
       kind: "bars";
@@ -655,19 +706,33 @@ export type Part =
         value: number;
         target: number;
         unit: string;
-        tone?: "acc" | "good" | "violet";
+        /** `ink` is a black bar (a month's spending within its usual), the others coloured. */
+        tone?: "acc" | "good" | "violet" | "ink";
+        /** The figure as written in place of `value / target unit` (€312), with a grey `note` after it (usual €360). */
+        shown?: string;
+        note?: string;
       }[];
     }
   /** Buttons, with a label over them, or beside them with `inline` (Measurements, this week · Log this week). */
-  | { kind: "controls"; label?: string; inline?: boolean; controls: Control[] }
-  | { kind: "tags"; tags: Tag[] }
+  | {
+      kind: "controls";
+      label?: string;
+      inline?: boolean;
+      controls: Control[];
+      /** Tags after the controls (Suggested for you), and one at the line's far end (Updates by itself). */
+      tags?: Tag[];
+      end?: Tag;
+    }
+  /** Tags in a line, with a grey note after them (from seriouseats.com). */
+  | { kind: "tags"; tags: Tag[]; note?: string }
   /** Numbered steps, in order (a recipe's). */
   | { kind: "steps"; steps: string[]; empty?: string }
   /** Figures side by side, each with its icon: a recipe's kcal, macros, time and cost. */
   | {
       kind: "figures";
-      /** `plain`: no icons, bigger figures (an exercise's estimated max). */
-      look?: "plain";
+      /** `plain`: no icons, bigger figures (an exercise's estimated max). `inline`: one line, the value bold then
+       * its label (640 kcal 48 g protein). */
+      look?: "plain" | "inline";
       /** `note`: a small line under the figure (a range, 145 to 218 g). */
       items: { label: string; value: string; unit?: string; icon?: string; tone?: "good"; note?: string }[];
     }
@@ -737,7 +802,8 @@ export type Part =
       start?: string;
     }
   /** One wide photo across the page (a trip's place) with its credit under it; an empty frame without one. */
-  | { kind: "photo"; photo?: PhotoCard["photo"] }
+  /** `file` is one of the Connector's own photos instead (a recipe's), drawn as a square beside other parts. */
+  | { kind: "photo"; photo?: PhotoCard["photo"]; file?: string }
   /**
    * A globe of places, turned to face them, with routes between them as curves and home as a filled dot (the
    * passport). `label` says what it shows; `note` is a line under it. It turns by dragging where script runs.
@@ -784,7 +850,16 @@ export type Part =
       next?: { label: string; kg?: number; reps: number };
     }
   /** Figures as soft tiles side by side (a finished workout's kg lifted and records). */
-  | { kind: "numbers"; items: { label: string; value: string }[] }
+  /**
+   * `stats`: the label over the figure, its unit small after it, a grey line under it, and a bar when `share` (0 to
+   * 100) is given (the week's kcal and macros against the targets).
+   */
+  | {
+      kind: "numbers";
+      /** `big`: the stats look with large figures (a month's money). */
+      look?: "stats" | "big";
+      items: { label: string; value: string; unit?: string; note?: string; share?: number }[];
+    }
   /**
    * A small form right in the card (a home airport to pick). With `auto` it sends itself as soon as a choice changes,
    * and its button shows only without a script.

@@ -78,6 +78,23 @@ describe("the Transport Connector", () => {
     expect(json(await run(me, "saved")).stops.map((s: { id: string }) => s.id)).toEqual(["b"]);
   });
 
+  it("shows a stop's departures as a card: the line, where it goes, the time with its delay", async () => {
+    const me = person();
+    const { run } = withPlanner({ "/api/v6/stoptimes": STOPTIMES });
+    await run(me, "save_stop", { stop_id: "a", name: "Overtoom", lat: 52.36, lon: 4.87, country: "NL" });
+    const card = (await run(me, "departures", { stop: "Overtoom" })).widget;
+    expect(card).toMatchObject({ title: "Overtoom", meta: "Tram · live from GVB", tag: { text: "Live" } });
+    const rows = card?.parts[0]?.kind === "rows" ? card.parts[0].rows : [];
+    expect(rows[0]).toMatchObject({
+      mark: { text: "2", tone: "acc" },
+      title: "Centraal Station",
+      detail: "Platform B · Tram 2",
+      value: "08:18",
+      valueDelay: "+3",
+    });
+    expect(card?.buttons?.map((b) => b.label)).toEqual(["Plan a journey", "Open Transport"]);
+  });
+
   it("plans from a kept stop's name to a stop found by name", async () => {
     const me = person();
     const { run, asked } = withPlanner({ "/api/v1/geocode": GEOCODE, "/api/v6/plan": PLAN });
