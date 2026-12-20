@@ -1,0 +1,18 @@
+// The Transport Connector: each Person's public transport, from Transitous (https://transitous.org): departures,
+// journeys door to door with live delays, and the stops and routes they keep. Reachable only from the Hub over a
+// service binding: no address of its own. Its code is public (I12); it holds no keys.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "roosterhill-connector-transport",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "workers_dev": false,
+  "preview_urls": false,
+  // One store per Person, named from the email the Hub passes (ADR 0004).
+  "durable_objects": {
+    "bindings": [{ "name": "TRANSPORT_STORE", "class_name": "TransportStore" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TransportStore"] }]
+}

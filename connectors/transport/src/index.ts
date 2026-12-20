@@ -1,0 +1,51 @@
+import { WorkerEntrypoint } from "cloudflare:workers";
+import type { Caller, ConnectorWithActions } from "@roosterhill/connector";
+import { act, loadPage } from "./actions";
+import { cachedFetch } from "./cache";
+import { transportPage } from "./page";
+import { SKILL } from "./skill";
+import { transportStoreFor } from "./store";
+import { call, TOOLS } from "./tools";
+import { Transitous } from "./transitous";
+
+export { TransportStore } from "./store";
+
+/** The Transport Connector the Hub calls over its service binding (packages/connector). */
+export default class TransportConnector extends WorkerEntrypoint<Env> implements ConnectorWithActions {
+  private planner() {
+    return new Transitous(cachedFetch(caches.default));
+  }
+
+  tools() {
+    return TOOLS;
+  }
+
+  skills() {
+    return { "transport/SKILL.md": SKILL };
+  }
+
+  call(caller: Caller, tool: string, args: Record<string, unknown>) {
+    return call(this.env, caller, tool, args, this.planner());
+  }
+
+  /** The Person's Transport page on the Dashboard: one page, nothing under it. */
+  async page(caller: Caller, sub?: string) {
+    if (sub !== undefined) return null;
+    return transportPage(await loadPage(transportStoreFor(this.env, caller.email), this.planner()));
+  }
+
+  /** A button on the Transport page, for the Person the Hub named. */
+  act(caller: Caller, action: string, fields: Record<string, string>) {
+    return act(transportStoreFor(this.env, caller.email), this.planner(), action, fields);
+  }
+
+  /** Deletes everything this Connector holds for the Person (Remove on the Admin page). */
+  async forget(caller: Caller) {
+    await transportStoreFor(this.env, caller.email).forget();
+  }
+
+  // No address of its own: anything over HTTP is refused.
+  override fetch() {
+    return new Response("Not found", { status: 404 });
+  }
+}

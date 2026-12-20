@@ -1,0 +1,19 @@
+{
+  "name": "@roosterhill/connector-transport",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "types": "wrangler types --strict-vars=false"
+  },
+  "dependencies": {
+    "@roosterhill/connector": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.0",
+    "typescript": "^7.1.2",
+    "vitest": "^4.1.0",
+    "wrangler": "^4.176.0"
+  }
+}
