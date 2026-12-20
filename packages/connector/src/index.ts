@@ -538,7 +538,12 @@ export type Row = {
   lead?: string;
   /** A letter or number in a small square (a workout's letter), round with `round`, amber with `acc`. */
   /** A letter or number in a tile; `icon` draws an icon in place of the text (an exercise's, "ex-squat"). */
-  mark?: { text: string; round?: boolean; tone?: "acc"; icon?: string; line?: LineColour };
+  /** `wide` makes room for a short word (Out, Back). */
+  mark?: { text: string; round?: boolean; tone?: "acc"; icon?: string; line?: LineColour; wide?: boolean };
+  /** A small grey icon at the row's start, with no tile (a watch's bell). */
+  icon?: string;
+  /** The title in plain weight, for a line of writing (a note). */
+  plain?: boolean;
   photo?: string | null;
   title: string;
   /** Grey words right after the title (a flight's number after its airline). */
@@ -651,7 +656,18 @@ export type Part =
     }
   | { kind: "chips"; label?: string; chips: { label: string; on?: boolean }[]; empty?: string }
   /** A line of text: `muted` is grey, `acc` stands out on a soft amber ground, `good` is green. */
-  | { kind: "text"; text: string; muted?: boolean; tone?: "acc" | "good"; label?: boolean }
+  /**
+   * A line of text: `muted` grey, `label` a small heading, `acc` or `good` coloured; `good-note` sits in a soft green
+   * box (a price that came down). `href` makes it a link to one of the Connector's pages or its Settings section.
+   */
+  | {
+      kind: "text";
+      text: string;
+      muted?: boolean;
+      tone?: "acc" | "good" | "good-note";
+      label?: boolean;
+      href?: string;
+    }
   /**
    * The days of a week side by side, each with a mark in it (a workout's letter, Run): circles, or `squares` with
    * room for a word. `done` is filled, `today` ringed, `soft` lightly tinted.
@@ -662,7 +678,20 @@ export type Part =
       days: { label: string; mark?: string; tone?: "done" | "today" | "soft" }[];
     }
   /** A line chart of values in order, oldest first; `area` fills under it. `label` says what it shows. */
-  | { kind: "line"; label: string; points: number[]; area?: boolean }
+  | {
+      kind: "line";
+      label: string;
+      points: number[];
+      area?: boolean;
+      /**
+       * A plain line with a dashed level across it (a price watch's target), and a line of small words under it:
+       * `start` at the left (30 days ago) and the level's `label` at the right.
+       */
+      level?: { value: number; label: string };
+      start?: string;
+    }
+  /** One wide photo across the page (a trip's place) with its credit under it; an empty frame without one. */
+  | { kind: "photo"; photo?: PhotoCard["photo"] }
   /**
    * Work sets to tick off, each with its weight and reps editable (a live workout). The tick posts `form` with the
    * set's `kg` and `reps` fields; on a done set it posts `undo` instead.
