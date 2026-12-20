@@ -1,5 +1,6 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import type { Caller, ConnectorWithActions, ConnectorWithSuggest } from "@roosterhill/connector";
+import { outside } from "@roosterhill/connector/outside";
 import { act, loadPage, suggestStops } from "./actions";
 import { cachedFetch } from "./cache";
 import { NsPrices } from "./ns";
@@ -17,12 +18,14 @@ export default class TransportConnector
   implements ConnectorWithActions, ConnectorWithSuggest
 {
   private planner() {
-    return new Transitous(cachedFetch(caches.default));
+    return new Transitous(cachedFetch(caches.default, outside()));
   }
 
   /** NS train prices, when the deploy gave this Worker an NS key; without one, journeys show no prices. */
   private prices() {
-    return this.env.NS_API_KEY ? new NsPrices(this.env.NS_API_KEY, cachedFetch(caches.default)) : undefined;
+    return this.env.NS_API_KEY
+      ? new NsPrices(this.env.NS_API_KEY, cachedFetch(caches.default, outside()))
+      : undefined;
   }
 
   tools() {

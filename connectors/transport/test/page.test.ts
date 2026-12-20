@@ -230,6 +230,20 @@ describe("the Transport page", () => {
     expect(rows(card(transportPage(await loadPage(me, p, NOW)).blocks, "Your routes")?.parts)).toEqual([]);
   });
 
+  it("asks for a kept route's journeys by the minute, so a second look within it is the same address", async () => {
+    const me = store();
+    const { planner: p, asked } = watched(ALL);
+    await act(me, p, "save-route", { name: "home to work", from: "Overtoom", to: "Utrecht Centraal" }, NOW);
+    const plans = () => asked.filter((r) => r.url.includes("/api/v6/plan")).map((r) => r.url);
+    const before = plans().length;
+    await loadPage(me, p, new Date(NOW.getTime() + 1_234));
+    await loadPage(me, p, new Date(NOW.getTime() + 41_987));
+    const [first, second] = plans().slice(before);
+    expect(first).toBeDefined();
+    expect(second).toBe(first);
+    expect(new URL(first ?? "").searchParams.get("time")).toMatch(/:00\.000Z$/);
+  });
+
   it("plans to leave at or arrive by a time on the place's own clock", async () => {
     const me = store();
     const { planner: p, asked } = watched(ALL);

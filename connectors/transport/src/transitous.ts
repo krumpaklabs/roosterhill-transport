@@ -204,7 +204,9 @@ export class Transitous {
     const raw = (await this.get("/api/v6/plan", {
       fromPlace: from,
       toPlace: to,
-      time: opts.at?.toISOString(),
+      // To the minute: the planner answers by the minute, and an address that changes every millisecond is never
+      // found in the cache again.
+      time: opts.at ? `${opts.at.toISOString().slice(0, 16)}:00.000Z` : undefined,
       arriveBy: opts.arriveBy ? "true" : undefined,
       numItineraries: "5",
       detailedTransfers: "false",
