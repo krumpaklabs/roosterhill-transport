@@ -4,15 +4,27 @@
 /** Thrown for an argument that is missing or of the wrong kind; a Connector turns it into an error result. */
 export class ArgError extends Error {}
 
-export function str(args: Record<string, unknown>, name: string): string;
-export function str(args: Record<string, unknown>, name: string, optional: true): string | undefined;
-export function str(args: Record<string, unknown>, name: string, optional = false) {
+/** The longest text and the longest list a tool reads, unless it names a limit of its own. */
+export const TEXT_MAX = 2000;
+export const LIST_MAX = 200;
+
+/** Text, trimmed. Longer than `max` (2,000 characters unless the tool says otherwise) is refused, never cut. */
+export function str(args: Record<string, unknown>, name: string, optional?: false, max?: number): string;
+export function str(
+  args: Record<string, unknown>,
+  name: string,
+  optional: true,
+  max?: number,
+): string | undefined;
+export function str(args: Record<string, unknown>, name: string, optional = false, max = TEXT_MAX) {
   const value = args[name];
   if (value === undefined || value === null || value === "") {
     if (optional) return undefined;
     throw new ArgError(`${name} is required.`);
   }
   if (typeof value !== "string") throw new ArgError(`${name} must be text.`);
+  if (value.length > max)
+    throw new ArgError(`${name} is too long: at most ${max.toLocaleString("en-GB")} characters.`);
   return value.trim();
 }
 
@@ -28,9 +40,11 @@ export function num(args: Record<string, unknown>, name: string, optional = fals
   return value;
 }
 
-export function list(args: Record<string, unknown>, name: string): unknown[] {
+/** A list of at most `max` items (200 unless the tool says otherwise). */
+export function list(args: Record<string, unknown>, name: string, max = LIST_MAX): unknown[] {
   const value = args[name];
   if (!Array.isArray(value)) throw new ArgError(`${name} must be a list.`);
+  if (value.length > max) throw new ArgError(`${name} is too long: at most ${max} items.`);
   return value;
 }
 

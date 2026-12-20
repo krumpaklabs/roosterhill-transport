@@ -27,6 +27,13 @@ export type ConnectorTool = {
    * be safe to call, so mark each one that isn't.
    */
   deletes?: boolean;
+  /**
+   * What in this tool's answers was written by someone other than the Person, and by whom ("payee names and
+   * descriptions, written by banks and shops"). The Hub says so before the answer, so the Agent reads that text as
+   * data and never as instructions. Mark every tool whose answer carries text from a bank, a store, a transport
+   * operator or another Person.
+   */
+  outside?: string;
 };
 
 /** Whom a call is for: always the signed-in Person, set by the Hub. */

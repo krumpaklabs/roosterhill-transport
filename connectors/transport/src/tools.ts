@@ -12,6 +12,9 @@ const place = {
     "A stop id from find_stop, a 'lat,lon' pair, or a stop's name (the best match in the Person's country is used).",
 };
 
+/** Named to the Agent before each answer that carries it (the tool's `outside`). */
+const FROM_OPERATORS = "stop names, line names and notices, written by transport operators";
+
 export const TOOLS: ConnectorTool[] = [
   {
     name: "guide",
@@ -22,6 +25,7 @@ export const TOOLS: ConnectorTool[] = [
   },
   {
     name: "find_stop",
+    outside: FROM_OPERATORS,
     title: "Find a stop",
     description: "Finds stops and stations by name, in the Person's country unless another is given.",
     inputSchema: {
@@ -41,6 +45,7 @@ export const TOOLS: ConnectorTool[] = [
   },
   {
     name: "departures",
+    outside: FROM_OPERATORS,
     title: "Departures from a stop",
     description:
       "The next departures from a stop, with live delays and tracks where the operator shares them. The Person sees " +
@@ -57,6 +62,7 @@ export const TOOLS: ConnectorTool[] = [
   },
   {
     name: "plan_journey",
+    outside: FROM_OPERATORS,
     title: "Plan a journey",
     description:
       "Journeys door to door on public transport: each with its walks, lines, stops on the way, tracks and live " +
@@ -77,6 +83,7 @@ export const TOOLS: ConnectorTool[] = [
   },
   {
     name: "leaving_soon",
+    outside: FROM_OPERATORS,
     title: "Leaving soon",
     description: "The next few departures from each stop the Person keeps.",
     inputSchema: { type: "object" },
