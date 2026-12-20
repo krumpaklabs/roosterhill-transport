@@ -524,6 +524,8 @@ export type BarField = {
   suggest?: string;
   /** The picked suggestion's value that goes with `value`, when the page already has one. */
   valueId?: string;
+  /** The words when nothing matches (No airports found). */
+  suggestNone?: string;
   /** How much of the bar's width it takes beside the others: 1 is a short field (When), 2 a long one (From). */
   grow?: 1 | 2;
 };
@@ -799,6 +801,8 @@ export type WindowField = {
   suggest?: string;
   /** For `suggest`: the picked one's value that goes with `value`, when there is one. */
   valueId?: string;
+  /** For `suggest`: the words when nothing matches (No airports found). */
+  suggestNone?: string;
   /**
    * `find` is a search over its form's chips as you type, with an Add button for a word none of them has: it adds a
    * picked chip named `adds` to the form's `own` chips. Without a script it is a plain text field.
@@ -817,6 +821,8 @@ export type WindowField = {
     | "checks";
   /** Two `half` fields in a row sit side by side (From and To). */
   half?: boolean;
+  /** Folded under the form's `more` (the search's times, length, price and airlines). */
+  more?: boolean;
   /** The label is for screen readers only (a row of option chips that speak for themselves). */
   quiet?: boolean;
   /** For a switch: a line under its label, and a word in a tile before it (Out, Back). */
@@ -865,6 +871,8 @@ export type PageWindow = {
     danger?: boolean;
     icon?: string;
     cancel?: string;
+    /** The words of the fold that holds the `more` fields, open when `open` (one of them is set). */
+    more?: { label: string; open?: boolean };
   };
   /** Parts under the form (what a search found). */
   below?: Part[];
