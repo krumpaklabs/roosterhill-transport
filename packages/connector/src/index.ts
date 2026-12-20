@@ -778,6 +778,13 @@ export type WindowField = {
   name: string;
   label: string;
   /**
+   * A text field that suggests as the Person types, from the Connector's `suggest` (ConnectorWithSuggest) for this
+   * list, as in the search bar. The picked one's value is sent as `<name>Id` beside the text.
+   */
+  suggest?: string;
+  /** For `suggest`: the picked one's value that goes with `value`, when there is one. */
+  valueId?: string;
+  /**
    * `find` is a search over its form's chips as you type, with an Add button for a word none of them has: it adds a
    * picked chip named `adds` to the form's `own` chips. Without a script it is a plain text field.
    */

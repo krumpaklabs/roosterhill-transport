@@ -45,7 +45,12 @@ export type LastPlan = {
 };
 
 /** A search in the Add a stop window, kept until the next one so the window shows it after the page reloads. */
-export type Found = { q: string; stops: Stop[] };
+export type Found = {
+  q: string;
+  stops: Stop[];
+  /** The stop picked from the suggestions as the Person typed: ticked already. */
+  picked?: string;
+};
 
 export type PageData = {
   country: string | null;
@@ -635,6 +640,7 @@ function addStopWindow(d: PageData): PageWindow {
             label: "Stop",
             value: d.found?.q ?? "",
             placeholder: "Stop or station",
+            suggest: "stops",
             required: true,
           },
         ],
@@ -667,8 +673,12 @@ function addStopWindow(d: PageData): PageWindow {
                 label: "Stops found",
                 kind: "checks" as const,
                 quiet: true,
-                // Ticked already when it's the only new one, so one stop is one click.
-                values: fresh.length === 1 && fresh[0] ? [fresh[0].id] : [],
+                // Ticked already: the one picked from the suggestions, or the only new one, so one stop is one click.
+                values: fresh.some((s) => s.id === d.found?.picked)
+                  ? [d.found?.picked as string]
+                  : fresh.length === 1 && fresh[0]
+                    ? [fresh[0].id]
+                    : [],
                 options: found.map((s) => {
                   const detail = stopDetail(s);
                   return {
@@ -713,8 +723,8 @@ function addRouteWindow(d: PageData): PageWindow {
       submit: "Keep",
       fields: [
         { name: "name", label: "Name", placeholder: "Home to work", required: true },
-        { name: "from", label: "From", placeholder: d.stops[0]?.name ?? "Stop or station", required: true },
-        { name: "to", label: "To", placeholder: "Stop or station", required: true },
+        { name: "from", label: "From", placeholder: "Stop or station", suggest: "stops", required: true },
+        { name: "to", label: "To", placeholder: "Stop or station", suggest: "stops", required: true },
       ],
     },
   };

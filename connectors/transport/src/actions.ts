@@ -236,7 +236,13 @@ export async function act(
       case "find-stop": {
         const q = field(fields, "q", "Stop or station");
         const stops = await planner.stops(q, { country: (await store.country()) ?? undefined });
-        const found: Found = { q, stops: stops.slice(0, 8) };
+        // A stop picked from the suggestions comes first and ticked, even when the search ranks it lower.
+        const picked = stops.find((s) => s.id === fields.qId);
+        const found: Found = {
+          q,
+          stops: picked ? [picked, ...stops.filter((s) => s !== picked)].slice(0, 8) : stops.slice(0, 8),
+          ...(picked ? { picked: picked.id } : {}),
+        };
         await store.setMemo("found", JSON.stringify(found));
         return { redirect: `${PAGE}#add-stop` };
       }

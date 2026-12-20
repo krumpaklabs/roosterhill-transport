@@ -115,6 +115,24 @@ describe("the Transport page", () => {
     });
   });
 
+  it("suggests stops in every stop field, and ticks the one picked from the suggestions", async () => {
+    const me = store();
+    const p = planner(ALL);
+    let page = transportPage(await loadPage(me, p, NOW));
+    const route = win(page.windows, "add-route");
+    expect(route?.form?.fields.filter((f) => f.suggest === "stops").map((f) => f.name)).toEqual([
+      "from",
+      "to",
+    ]);
+    const search = win(page.windows, "add-stop")?.parts?.[0];
+    expect(search).toMatchObject({ kind: "form", fields: [{ name: "q", suggest: "stops" }] });
+    await act(me, p, "find-stop", { q: "Overtoom", qId: "rs-Beograd_1" });
+    page = transportPage(await loadPage(me, p, NOW));
+    const checks = win(page.windows, "add-stop")?.form?.fields[0];
+    expect(checks?.options?.[0]?.value).toBe("rs-Beograd_1");
+    expect(checks?.values).toEqual(["rs-Beograd_1"]);
+  });
+
   it("shows each stop's departures under its own name, in the Person's order", async () => {
     const me = store();
     await me.saveStop({ id: "b", name: "Amsterdam, Leidseplein", lat: 1, lon: 2 });
