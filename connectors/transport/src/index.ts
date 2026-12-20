@@ -1,6 +1,6 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
-import type { Caller, ConnectorWithActions } from "@roosterhill/connector";
-import { act, loadPage } from "./actions";
+import type { Caller, ConnectorWithActions, ConnectorWithSuggest } from "@roosterhill/connector";
+import { act, loadPage, suggestStops } from "./actions";
 import { cachedFetch } from "./cache";
 import { transportPage } from "./page";
 import { SKILL } from "./skill";
@@ -11,7 +11,10 @@ import { Transitous } from "./transitous";
 export { TransportStore } from "./store";
 
 /** The Transport Connector the Hub calls over its service binding (packages/connector). */
-export default class TransportConnector extends WorkerEntrypoint<Env> implements ConnectorWithActions {
+export default class TransportConnector
+  extends WorkerEntrypoint<Env>
+  implements ConnectorWithActions, ConnectorWithSuggest
+{
   private planner() {
     return new Transitous(cachedFetch(caches.default));
   }
@@ -37,6 +40,12 @@ export default class TransportConnector extends WorkerEntrypoint<Env> implements
   /** A button on the Transport page, for the Person the Hub named. */
   act(caller: Caller, action: string, fields: Record<string, string>) {
     return act(transportStoreFor(this.env, caller.email), this.planner(), action, fields);
+  }
+
+  /** Stops for the From and To fields as the Person types (the only list this Connector suggests from). */
+  async suggest(caller: Caller, list: string, q: string) {
+    if (list !== "stops") return [];
+    return suggestStops(transportStoreFor(this.env, caller.email), this.planner(), q);
   }
 
   /** Deletes everything this Connector holds for the Person (Remove on the Admin page). */

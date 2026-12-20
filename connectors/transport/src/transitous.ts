@@ -21,7 +21,15 @@ export type Stop = {
   lon: number;
   country?: string | undefined;
   area?: string | undefined;
+  /** What stops here, in Transitous' words (BUS, TRAM, SUBWAY, REGIONAL_RAIL...). */
+  modes?: string[] | undefined;
 };
+
+/** Town names as the map has them, without the word for what kind of place it is ("Gradska opština Vračar"). */
+const AREA_PREFIX = /^(gradska opština|opština|grad|gemeente|općina)\s+/i;
+
+/** Asks for Latin script where the map's own names are in another one (Serbia writes Cyrillic). */
+const LANGUAGE: Record<string, string> = { RS: "sr-Latn" };
 
 /** One vehicle leaving a stop. Times are ISO; `delayMin` is set only when the time is live. */
 export type Departure = {
@@ -102,28 +110,36 @@ export class Transitous {
     const raw = await this.get("/api/v1/geocode", {
       text,
       type: "STOP",
+      language: opts.country ? LANGUAGE[opts.country.toUpperCase()] : undefined,
       place: opts.near ? `${opts.near.lat},${opts.near.lon}` : undefined,
     });
     if (!Array.isArray(raw)) throw new TransitousError("The journey planner sent no stops.");
     const country = opts.country?.toUpperCase();
-    return (raw as Raw[])
-      .map((m): Stop | null => {
-        const id = s(m.id);
-        const name = s(m.name);
-        const lat = n(m.lat);
-        const lon = n(m.lon);
-        if (!id || !name || lat === undefined || lon === undefined) return null;
-        const areas = Array.isArray(m.areas) ? (m.areas as Raw[]) : [];
-        // The town: the area Transitous marks as the default, else the most local one up to a municipality.
-        const town =
-          areas.find((a) => a.default === true) ??
-          areas
-            .filter((a) => (n(a.adminLevel) ?? 99) <= 8)
-            .sort((a, b) => (n(b.adminLevel) ?? 0) - (n(a.adminLevel) ?? 0))[0];
-        const area = s(town?.name);
-        return { id, name, lat, lon, country: s(m.country)?.toUpperCase(), area };
-      })
-      .filter((m): m is Stop => m !== null && (!country || !m.country || m.country === country));
+    return (
+      (raw as Raw[])
+        .map((m): Stop | null => {
+          const id = s(m.id);
+          const name = s(m.name);
+          const lat = n(m.lat);
+          const lon = n(m.lon);
+          if (!id || !name || lat === undefined || lon === undefined) return null;
+          const areas = Array.isArray(m.areas) ? (m.areas as Raw[]) : [];
+          // The town: the area Transitous marks as the default, else the most local one up to a municipality.
+          const town =
+            areas.find((a) => a.default === true) ??
+            areas
+              .filter((a) => (n(a.adminLevel) ?? 99) <= 8)
+              .sort((a, b) => (n(b.adminLevel) ?? 0) - (n(a.adminLevel) ?? 0))[0];
+          const area = s(town?.name)?.replace(AREA_PREFIX, "");
+          const modes = Array.isArray(m.modes)
+            ? m.modes.filter((x): x is string => typeof x === "string")
+            : undefined;
+          return { id, name, lat, lon, country: s(m.country)?.toUpperCase(), area, modes };
+        })
+        // Transitous can send the same stop many times over (Leidseplein ten times): each id once.
+        .filter((m, i, all): m is Stop => m !== null && all.findIndex((o) => o?.id === m.id) === i)
+        .filter((m) => !country || !m.country || m.country === country)
+    );
   }
 
   /** The next departures from a stop, soonest first. */

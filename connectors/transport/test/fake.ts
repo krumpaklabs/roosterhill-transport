@@ -21,6 +21,7 @@ export const GEOCODE = [
     lat: 52.36,
     lon: 4.87,
     country: "NL",
+    modes: ["TRAM", "BUS"],
     areas: [
       { name: "Nederland", adminLevel: 2, matched: false },
       { name: "Noord-Holland", adminLevel: 4, matched: false },

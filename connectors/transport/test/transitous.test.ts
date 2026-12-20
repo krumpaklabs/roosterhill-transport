@@ -11,6 +11,13 @@ describe("the Transitous client", () => {
     expect(USER_AGENT).toMatch(/\+https:\/\//);
   });
 
+  it("lists a stop once, however many times Transitous sends it", async () => {
+    const twice = [GEOCODE[0], GEOCODE[0], GEOCODE[1]];
+    const { fetcher } = fakeTransitous({ "/api/v1/geocode": twice });
+    const stops = await new Transitous(fetcher).stops("Overtoom");
+    expect(stops.map((s) => s.id)).toEqual(["nl-OpenOV_stoparea:1", "rs-Beograd_1"]);
+  });
+
   it("finds stops only, and only in the country asked for", async () => {
     const { fetcher, asked } = fakeTransitous({ "/api/v1/geocode": GEOCODE });
     const stops = await new Transitous(fetcher).stops("Overtoom", { country: "nl" });
@@ -23,6 +30,7 @@ describe("the Transitous client", () => {
         lon: 4.87,
         country: "NL",
         area: "Amsterdam",
+        modes: ["TRAM", "BUS"],
       },
     ]);
   });

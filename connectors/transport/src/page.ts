@@ -5,6 +5,7 @@ import type {
   LegBar,
   LineColour,
   PageWindow,
+  Part,
   Row,
   Tag,
   TimelineItem,
@@ -34,11 +35,17 @@ export type RouteNow = { route: SavedRoute; journey?: Journey | undefined };
 export type LastPlan = {
   from: string;
   to: string;
+  /** The stops' ids, so planning again from the bar asks for the same stops. */
+  fromId?: string;
+  toId?: string;
   /** "0", "15", "30" or "60" minutes from now, or "leave" or "arrive" at `time`. */
   when: string;
   time?: string;
   journeys: Journey[];
 };
+
+/** A search in the Add a stop window, kept until the next one so the window shows it after the page reloads. */
+export type Found = { q: string; stops: Stop[] };
 
 export type PageData = {
   country: string | null;
@@ -46,7 +53,8 @@ export type PageData = {
   stops: SavedStop[];
   soon: Soon[];
   routes: RouteNow[];
-  found: Stop[] | null;
+  /** The last search in the Add a stop window: what was typed and the stops it found. */
+  found: Found | null;
   plan: LastPlan | null;
   /** Set when the planner couldn't be reached, so the page says so once. */
   down: boolean;
@@ -118,6 +126,17 @@ function inMinutes(iso: string, now: Date, tz?: string) {
   return m < 60 ? `${m} min` : clockAt(iso, tz);
 }
 
+/** What stops somewhere, in plain words and a set order: "Train, Metro, Tram, Bus". */
+export function modesText(modes: string[] | undefined): string | undefined {
+  const words = new Set((modes ?? []).map((m) => (RAIL.test(m) ? "Train" : MODE_WORD[m])).filter(Boolean));
+  const order = ["Train", "Metro", "Tram", "Trolleybus", "Bus", "Ferry"].filter((w) => words.has(w));
+  return order.length ? order.join(", ") : undefined;
+}
+
+/** A stop's town and what stops there, for the line under its name: "Amsterdam · Tram, Bus". */
+export const stopDetail = (s: { area?: string | undefined; modes?: string[] | undefined }) =>
+  [s.area, modesText(s.modes)].filter(Boolean).join(" · ") || undefined;
+
 /** "Amsterdam, Overtoom" as "Overtoom": OpenOV names a stop with its town first, which the page already shows. */
 const town = (name: string) => /^([^,]{2,40}), /.exec(name)?.[1];
 export const shortName = (name: string, of?: string) => {
@@ -183,22 +202,23 @@ function planBar(d: PageData): Block {
     title: "Plan a journey",
     action: "plan",
     submit: "Go",
-    lists: { stops: d.stops.map((s) => ({ value: s.name })) },
     fields: [
       {
         name: "from",
         label: "From",
         value: last?.from ?? "",
+        ...(last?.fromId ? { valueId: last.fromId } : {}),
         placeholder: "Stop or station",
-        list: "stops",
+        suggest: "stops",
         required: true,
       },
       {
         name: "to",
         label: "To",
         value: last?.to ?? "",
+        ...(last?.toId ? { valueId: last.toId } : {}),
         placeholder: "Stop or station",
-        list: "stops",
+        suggest: "stops",
         required: true,
       },
       {
@@ -218,38 +238,44 @@ function planBar(d: PageData): Block {
 }
 
 function soonCard(d: PageData): Block {
-  const rows: Row[] = d.soon.map((s, i) => {
+  const row = (s: Soon, i: number): Row => {
     const dep = s.first;
     const tag = delayTag(dep.cancelled, dep.delayMin);
-    const where = [shortName(s.stop.name), dep.track ? `track ${dep.track}` : undefined, operator(dep.agency)]
+    const where = [dep.track ? `Track ${dep.track}` : undefined, operator(dep.agency)]
       .filter(Boolean)
       .join(" · ");
     return {
       mark: { text: badge(dep.line), line: lineColour(dep.mode, dep.color, dep.textColor) },
       title: rideTitle(dep.mode, dep.line, dep.headsign),
       ...(tag ? { tags: [tag] } : {}),
-      detail: where,
+      ...(where ? { detail: where } : {}),
       value: inMinutes(dep.time, d.now, s.tz),
       ...(s.next ? { later: inMinutes(s.next.time, d.now, s.tz) } : {}),
       href: `#dep-${i}`,
     };
-  });
+  };
+  const empty = d.down
+    ? "The journey planner can't be reached right now."
+    : "Add a stop to see what leaves soon.";
+  // One group per kept stop, in the Person's order: its name, then what leaves from it. The window ids stay those
+  // of d.soon, which lists the stops in the same order.
+  const groups: Part[] =
+    d.down || d.stops.length === 0
+      ? [{ kind: "rows", rows: [], empty }]
+      : d.stops.flatMap((stop): Part[] => [
+          { kind: "text", text: shortName(stop.name), label: true },
+          {
+            kind: "rows",
+            rows: d.soon.flatMap((s, i) => (s.stop.id === stop.id ? [row(s, i)] : [])),
+            empty: "Nothing leaves here in the next while.",
+          },
+        ]);
   return {
     kind: "card",
     title: "Leaving soon",
     span: "wide",
     aside: [button("Stop", { icon: "plus", look: "sec", href: "#add-stop" })],
-    parts: [
-      {
-        kind: "rows",
-        rows,
-        empty: d.down
-          ? "The journey planner can't be reached right now."
-          : d.stops.length
-            ? "Nothing leaves your stops in the next while."
-            : "Add a stop to see what leaves soon.",
-      },
-    ],
+    parts: groups,
   };
 }
 
@@ -567,51 +593,89 @@ function countryWindow(current: string | null, recent: string[]): PageWindow {
 }
 
 function addStopWindow(d: PageData): PageWindow {
+  const kept = new Set(d.stops.map((s) => s.id));
+  const found = d.found?.stops ?? [];
+  const fresh = found.filter((s) => !kept.has(s.id));
   return {
     id: "add-stop",
     title: "Add a stop",
-    form: {
-      action: "find-stop",
-      submit: "Search",
-      fields: [
-        { name: "q", label: "Stop or station", placeholder: "Overtoom, Trg Slavija...", required: true },
-      ],
-    },
-    below: [
-      ...(d.found
-        ? [
-            {
-              kind: "rows" as const,
-              rows: d.found.map(
-                (s): Row => ({
-                  title: s.name,
-                  ...(s.area ? { detail: s.area } : {}),
-                  button: button("Add", { look: "sec", form: { action: "add-stop", fields: { id: s.id } } }),
-                }),
-              ),
-              empty: "No stops found by that name.",
-            },
-          ]
+    parts: [
+      {
+        kind: "form",
+        action: "find-stop",
+        submit: "Search",
+        fields: [
+          {
+            name: "q",
+            label: "Stop",
+            value: d.found?.q ?? "",
+            placeholder: "Stop or station",
+            required: true,
+          },
+        ],
+      },
+      ...(d.found && found.length === 0
+        ? [{ kind: "text" as const, text: "No stops found by that name.", muted: true }]
         : []),
-      ...(d.stops.length
+      // Everything found is kept already: nothing to tick, only what it found.
+      ...(found.length && !fresh.length
         ? [
             {
               kind: "rows" as const,
-              rows: d.stops.map(
-                (s): Row => ({
-                  title: s.name,
-                  value: "Kept",
-                  quiet: true,
-                  button: button("Remove", {
-                    look: "ghost",
-                    form: { action: "remove-stop", fields: { id: s.id } },
-                  }),
-                }),
-              ),
+              rows: found.map((s): Row => {
+                const detail = stopDetail(s);
+                return { title: shortName(s.name), ...(detail ? { detail } : {}), value: "Added" };
+              }),
             },
           ]
         : []),
     ],
+    ...(fresh.length
+      ? {
+          form: {
+            action: "add-stops",
+            submit: fresh.length > 1 ? "Add stops" : "Add",
+            cancel: "Cancel",
+            fields: [
+              {
+                name: "ids",
+                label: "Stops found",
+                kind: "checks" as const,
+                quiet: true,
+                // Ticked already when it's the only new one, so one stop is one click.
+                values: fresh.length === 1 && fresh[0] ? [fresh[0].id] : [],
+                options: found.map((s) => {
+                  const detail = stopDetail(s);
+                  return {
+                    value: s.id,
+                    label: shortName(s.name),
+                    ...(detail ? { detail } : {}),
+                    ...(kept.has(s.id) ? { done: "Added" } : {}),
+                  };
+                }),
+              },
+            ],
+          },
+        }
+      : {}),
+    below: d.stops.length
+      ? [
+          { kind: "text", text: "Your stops", label: true },
+          {
+            kind: "rows",
+            rows: d.stops.map(
+              (s): Row => ({
+                title: shortName(s.name),
+                button: button("Remove", {
+                  look: "ghost",
+                  form: { action: "remove-stop", fields: { id: s.id, back: "add-stop" } },
+                }),
+              }),
+            ),
+          },
+        ]
+      : [],
+    ...(fresh.length ? {} : { controls: [done] }),
   };
 }
 

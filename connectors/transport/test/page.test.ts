@@ -51,34 +51,88 @@ describe("the Transport page", () => {
   it("adds a stop only from what the search found, then shows its next tram with the one after", async () => {
     const me = store();
     const p = planner(ALL);
-    expect(await act(me, p, "add-stop", { id: "nl-OpenOV_stoparea:1" })).toMatchObject({
+    expect(await act(me, p, "add-stops", { ids: "nl-OpenOV_stoparea:1" })).toMatchObject({
       notice: { kind: "error" },
     });
+    await act(me, p, "country", { country: "NL" });
     expect(await act(me, p, "find-stop", { q: "Overtoom" })).toEqual({ redirect: "/c/transport#add-stop" });
     const found = win(transportPage(await loadPage(me, p, NOW)).windows, "add-stop");
-    expect(rows(found?.below)[0]).toMatchObject({ title: "Overtoom", detail: "Amsterdam" });
-    expect(await act(me, p, "add-stop", { id: "nl-OpenOV_stoparea:1" })).toMatchObject({
+    // What was typed stays in the field, and the one stop found is ticked, with its town and what stops there.
+    expect(found?.parts?.[0]).toMatchObject({
+      kind: "form",
+      action: "find-stop",
+      fields: [{ value: "Overtoom" }],
+    });
+    expect(found?.form?.fields[0]).toMatchObject({
+      kind: "checks",
+      values: ["nl-OpenOV_stoparea:1"],
+      options: [{ value: "nl-OpenOV_stoparea:1", label: "Overtoom", detail: "Amsterdam · Tram, Bus" }],
+    });
+    expect(await act(me, p, "add-stops", { ids: "nl-OpenOV_stoparea:1" })).toMatchObject({
       notice: { kind: "ok" },
     });
 
     const page = transportPage(await loadPage(me, p, NOW));
-    const [tram] = rows(card(page.blocks, "Leaving soon")?.parts);
+    const soon = card(page.blocks, "Leaving soon");
+    // Each kept stop under its own name.
+    expect(soon?.parts[0]).toEqual({ kind: "text", text: "Overtoom", label: true });
+    const [tram] = rows(soon?.parts);
     expect(tram).toMatchObject({
       mark: { text: "2", line: { color: "#004699", ink: "#ffffff" } },
       title: "Tram 2 to Centraal Station",
       tags: [{ text: "+3 min", tone: "acc" }],
-      detail: "Overtoom · track B · GVB",
+      detail: "Track B · GVB",
       value: "2 min",
       later: "7 min",
       href: "#dep-0",
     });
   });
 
+  it("adds several stops at once, marks those already kept, and stays open to add more", async () => {
+    const me = store();
+    const many = [0, 1, 2, 3, 4].map((i) => ({ ...GEOCODE[0], id: `nl-${i}`, name: `Amsterdam, Stop ${i}` }));
+    const p = planner({ ...ALL, "/api/v1/geocode": many });
+    await act(me, p, "find-stop", { q: "Stop" });
+    expect(await act(me, p, "add-stops", { ids: "nl-0\nnl-1\nnot-found" })).toEqual({
+      notice: { kind: "ok", text: "2 stops added." },
+      redirect: "/c/transport#add-stop",
+    });
+    const w = win(transportPage(await loadPage(me, p, NOW)).windows, "add-stop");
+    const options = w?.form?.fields[0]?.options ?? [];
+    expect(options.map((o) => o.done ?? "")).toEqual(["Added", "Added", "", "", ""]);
+    expect(w?.form?.fields[0]?.values).toEqual([]);
+    expect(w?.form?.submit).toBe("Add stops");
+    expect(rows(w?.below).map((r) => r.title)).toEqual(["Stop 0", "Stop 1"]);
+    // Four show on the page, so a fifth waits until one is removed.
+    expect(await act(me, p, "add-stops", { ids: "nl-2\nnl-3\nnl-4" })).toMatchObject({
+      notice: { kind: "error", text: "Up to 4 stops show here. Remove one to add another." },
+    });
+    expect(await act(me, p, "add-stops", {})).toMatchObject({
+      notice: { kind: "error", text: "Tick a stop to add." },
+    });
+    expect(await act(me, p, "remove-stop", { id: "nl-0", back: "add-stop" })).toMatchObject({
+      redirect: "/c/transport#add-stop",
+    });
+  });
+
+  it("shows each stop's departures under its own name, in the Person's order", async () => {
+    const me = store();
+    await me.saveStop({ id: "b", name: "Amsterdam, Leidseplein", lat: 1, lon: 2 });
+    await me.saveStop({ id: "a", name: "Amsterdam, Overtoom", lat: 1, lon: 2 });
+    const page = transportPage(await loadPage(me, planner(ALL), NOW));
+    const parts = card(page.blocks, "Leaving soon")?.parts ?? [];
+    expect(parts.map((p) => p.kind)).toEqual(["text", "rows", "text", "rows"]);
+    expect(parts.filter((p) => p.kind === "text").map((p) => p.text)).toEqual(["Leidseplein", "Overtoom"]);
+    const [first, second] = parts.filter((p) => p.kind === "rows").map((p) => p.rows.map((r) => r.href));
+    expect(first?.length).toBeGreaterThan(0);
+    expect(second?.[0]).toBe(`#dep-${first?.length}`);
+  });
+
   it("draws a departure's run as a timeline: where the tram is now, and the Person's stop", async () => {
     const me = store();
     const p = planner(ALL);
     await act(me, p, "find-stop", { q: "Overtoom" });
-    await act(me, p, "add-stop", { id: "nl-OpenOV_stoparea:1" });
+    await act(me, p, "add-stops", { ids: "nl-OpenOV_stoparea:1" });
     const dep = win(transportPage(await loadPage(me, p, NOW)).windows, "dep-0");
     const line = dep?.parts?.find((x) => x.kind === "timeline");
     expect(line).toMatchObject({ head: { label: "2", text: "2 min · then 7 min" } });
@@ -209,7 +263,7 @@ describe("the Transport page", () => {
   it("says so when the planner is down, instead of breaking the page", async () => {
     const me = store();
     await act(me, planner(ALL), "find-stop", { q: "Overtoom" });
-    await act(me, planner(ALL), "add-stop", { id: "nl-OpenOV_stoparea:1" });
+    await act(me, planner(ALL), "add-stops", { ids: "nl-OpenOV_stoparea:1" });
     const page = transportPage(await loadPage(me, planner(), NOW));
     expect(card(page.blocks, "Leaving soon")?.parts[0]).toMatchObject({
       empty: "The journey planner can't be reached right now.",

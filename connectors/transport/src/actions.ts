@@ -1,7 +1,15 @@
-import type { ActionResult } from "@roosterhill/connector";
+import type { ActionResult, Suggestion } from "@roosterhill/connector";
 import { ArgError } from "@roosterhill/connector/args";
 import { countryCode } from "./countries";
-import type { LastPlan, PageData, RouteNow, Soon } from "./page";
+import {
+  type Found,
+  type LastPlan,
+  type PageData,
+  type RouteNow,
+  type Soon,
+  shortName,
+  stopDetail,
+} from "./page";
 import type { SavedStop, TransportStore } from "./store";
 import { resolvePlace } from "./tools";
 import { type Departure, type Journey, type Stop, type Transitous, TransitousError } from "./transitous";
@@ -15,7 +23,39 @@ const PAGE = "/c/transport";
 /** Stops and routes asked about per page: enough for a day's travel, few enough to stay a light Transitous user. */
 const MAX_STOPS = 4;
 const MAX_ROUTES = 5;
-const MAX_SOON = 8;
+/** Lines shown per stop under Leaving soon. */
+const MAX_SOON = 4;
+const MAX_SUGGEST = 8;
+
+/** A picked stop id as Transitous gave it (nl-OpenOV_stoparea:123): no spaces, and short. */
+const STOP_ID = /^[^\s]{3,120}$/;
+
+const isStopId = (place: string) => STOP_ID.test(place);
+
+/**
+ * Stops for From and To as the Person types: their own stops that match first, then every stop Transitous knows in
+ * their country. Each one's value is its stop id, so the plan doesn't have to guess which "Centraal" was meant.
+ */
+export async function suggestStops(store: Store, planner: Transitous, q: string): Promise<Suggestion[]> {
+  const text = q.trim().toLowerCase();
+  if (text.length < 2) return [];
+  const [kept, country] = await Promise.all([store.stops(), store.country()]);
+  const mine = kept
+    .filter((s) => s.name.toLowerCase().includes(text))
+    .map((s): Suggestion => ({ value: s.id, label: shortName(s.name), detail: "Your stop" }));
+  const found = await planner.stops(q.trim(), { country: country ?? undefined }).catch(() => [] as Stop[]);
+  const seen = new Set([...kept.map((s) => s.id), ...mine.map((s) => s.label)]);
+  const more: Suggestion[] = [];
+  for (const s of found) {
+    const label = shortName(s.name);
+    const detail = stopDetail(s);
+    const key = `${label}|${detail ?? ""}`;
+    if (seen.has(s.id) || seen.has(key)) continue;
+    seen.add(key);
+    more.push({ value: s.id, label, ...(detail ? { detail } : {}) });
+  }
+  return [...mine, ...more].slice(0, MAX_SUGGEST);
+}
 
 export async function loadPage(store: Store, planner: Transitous, now = new Date()): Promise<PageData> {
   const [country, recent, stops, routes, found, plan] = await Promise.all([
@@ -23,7 +63,7 @@ export async function loadPage(store: Store, planner: Transitous, now = new Date
     store.recentCountries(),
     store.stops(),
     store.routes(),
-    store.memo("found").then((v) => parse<Stop[]>(v)),
+    store.memo("found").then((v) => parse<Found>(v)),
     store.memo("plan").then((v) => parse<LastPlan>(v)),
   ]);
   let down = false;
@@ -91,9 +131,29 @@ export function nextOfEachLine(
       else if (!seen.next) seen.next = d;
       else if (!seen.after) seen.after = d;
     }
-    out.push(...byLine.values());
+    // Each stop on its own, soonest first, a few lines each so one busy station doesn't push the others off.
+    out.push(
+      ...[...byLine.values()]
+        .sort((a, b) => Date.parse(a.first.time) - Date.parse(b.first.time))
+        .slice(0, MAX_SOON),
+    );
   }
-  return out.sort((a, b) => Date.parse(a.first.time) - Date.parse(b.first.time)).slice(0, MAX_SOON);
+  return out;
+}
+
+/** A From or To field: the stop picked from the suggestions when there is one, else the stop the text names. */
+async function placeOf(
+  planner: Transitous,
+  fields: Record<string, string>,
+  name: string,
+  label: string,
+  country: string | undefined,
+  kept: SavedStop[],
+) {
+  const text = field(fields, name, label);
+  const id = fields[`${name}Id`]?.trim();
+  if (id && STOP_ID.test(id)) return { name: text, place: id };
+  return resolvePlace(planner, text, country, kept);
 }
 
 /**
@@ -165,27 +225,40 @@ export async function act(
       }
       case "find-stop": {
         const q = field(fields, "q", "Stop or station");
-        const found = await planner.stops(q, { country: (await store.country()) ?? undefined });
-        await store.setMemo("found", JSON.stringify(found.slice(0, 8)));
+        const stops = await planner.stops(q, { country: (await store.country()) ?? undefined });
+        const found: Found = { q, stops: stops.slice(0, 8) };
+        await store.setMemo("found", JSON.stringify(found));
         return { redirect: `${PAGE}#add-stop` };
       }
-      case "add-stop": {
-        const found = parse<Stop[]>(await store.memo("found")) ?? [];
-        const stop = found.find((s) => s.id === fields.id);
-        if (!stop) throw new ArgError("Search for the stop again.");
-        await store.saveStop({
-          id: stop.id,
-          name: stop.name,
-          lat: stop.lat,
-          lon: stop.lon,
-          country: stop.country,
-        });
-        await store.setMemo("found", "null");
-        return { notice: { kind: "ok", text: `${stop.name} added.` }, redirect: PAGE };
+      case "add-stops": {
+        // Only stops the last search found, so the page never keeps an id or a name the Person didn't see.
+        const found = parse<Found>(await store.memo("found"))?.stops ?? [];
+        const ids = (fields.ids ?? "").split("\n").filter(Boolean);
+        const picked = found.filter((s) => ids.includes(s.id));
+        if (picked.length === 0)
+          throw new ArgError(ids.length ? "Search for the stop again." : "Tick a stop to add.");
+        const kept = await store.stops();
+        const adding = picked.filter((s) => !kept.some((k) => k.id === s.id));
+        if (kept.length + adding.length > MAX_STOPS)
+          throw new ArgError(`Up to ${MAX_STOPS} stops show here. Remove one to add another.`);
+        for (const stop of adding)
+          await store.saveStop({
+            id: stop.id,
+            name: stop.name,
+            lat: stop.lat,
+            lon: stop.lon,
+            country: stop.country,
+          });
+        const names = adding.map((s) => shortName(s.name));
+        const text = names.length === 1 ? `${names[0]} added.` : `${names.length} stops added.`;
+        return { notice: { kind: "ok", text }, redirect: `${PAGE}#add-stop` };
       }
       case "remove-stop": {
         await store.removeStop(fields.id ?? "");
-        return { notice: { kind: "ok", text: "Stop removed." }, redirect: PAGE };
+        return {
+          notice: { kind: "ok", text: "Stop removed." },
+          redirect: fields.back === "add-stop" ? `${PAGE}#add-stop` : PAGE,
+        };
       }
       case "save-route": {
         const name = field(fields, "name", "Name");
@@ -203,11 +276,19 @@ export async function act(
       case "plan": {
         const [country, kept] = await Promise.all([store.country(), store.stops()]);
         const code = country ?? undefined;
-        const from = await resolvePlace(planner, field(fields, "from", "From"), code, kept);
-        const to = await resolvePlace(planner, field(fields, "to", "To"), code, kept);
+        const from = await placeOf(planner, fields, "from", "From", code, kept);
+        const to = await placeOf(planner, fields, "to", "To", code, kept);
         const { when, at, arriveBy, time } = whenFrom(fields, now, parse<LastPlan>(await store.memo("plan")));
         const journeys = await planner.plan(from.place, to.place, { at, arriveBy });
-        const plan: LastPlan = { from: from.name, to: to.name, when, ...(time ? { time } : {}), journeys };
+        const plan: LastPlan = {
+          from: from.name,
+          to: to.name,
+          ...(isStopId(from.place) ? { fromId: from.place } : {}),
+          ...(isStopId(to.place) ? { toId: to.place } : {}),
+          when,
+          ...(time ? { time } : {}),
+          journeys,
+        };
         await store.setMemo("plan", JSON.stringify(plan));
         return { redirect: `${PAGE}#journeys` };
       }

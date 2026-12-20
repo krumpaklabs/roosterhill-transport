@@ -515,6 +515,13 @@ export type BarField = {
   list?: string;
   options?: { value: string; label: string }[];
   required?: boolean;
+  /**
+   * Suggestions as the Person types, from the Connector's `suggest` (ConnectorWithSuggest) for this list. The picked
+   * one's value is sent as `<name>Id` beside the text.
+   */
+  suggest?: string;
+  /** The picked suggestion's value that goes with `value`, when the page already has one. */
+  valueId?: string;
   /** How much of the bar's width it takes beside the others: 1 is a short field (When), 2 a long one (From). */
   grow?: 1 | 2;
 };
@@ -745,7 +752,18 @@ export type WindowField = {
    * `find` is a search over its form's chips as you type, with an Add button for a word none of them has: it adds a
    * picked chip named `adds` to the form's `own` chips. Without a script it is a plain text field.
    */
-  kind?: "text" | "number" | "select" | "textarea" | "hidden" | "chips" | "date" | "time" | "find" | "switch";
+  kind?:
+    | "text"
+    | "number"
+    | "select"
+    | "textarea"
+    | "hidden"
+    | "chips"
+    | "date"
+    | "time"
+    | "find"
+    | "switch"
+    | "checks";
   /** Two `half` fields in a row sit side by side (From and To). */
   half?: boolean;
   /** The label is for screen readers only (a row of option chips that speak for themselves). */
@@ -762,10 +780,14 @@ export type WindowField = {
   values?: string[];
   /**
    * `amount` asks a number right beside the chip once it is picked (dumbbells up to 24 kg), sent as its own field.
+   * For `checks` (a list of rows to tick, the stops a search found): `detail` is the line under a row's label, and
+   * `done` a word shown instead of its box when it can't be picked again (Added).
    */
   options?: {
     value: string;
     label: string;
+    detail?: string;
+    done?: string;
     amount?: { name: string; label: string; unit: string; value?: string; max?: number; step?: number };
   }[];
   multiple?: boolean;
@@ -899,6 +921,17 @@ export type Upload = { field: string; type: (typeof PHOTO_TYPES)[number]; bytes:
  * Optional: a Connector with files of the Person's own, such as a recipe's photos, which the Hub serves at
  * /c/<id>/file/<name> to that Person only. Null when there is no such file. Only PHOTO_TYPES are served.
  */
+/** One suggestion as the Person types: what it is (a station), a line about it, and the value the form sends. */
+export type Suggestion = { value: string; label: string; detail?: string };
+
+/**
+ * Optional: a Connector whose page's text fields suggest as you type (stations, by name). The Hub calls `suggest` for
+ * GET /c/<id>/suggest/<list>?q=..., for the signed-in Person only, and draws the answers under the field.
+ */
+export interface ConnectorWithSuggest extends Connector {
+  suggest(caller: Caller, list: string, q: string): Suggestion[] | Promise<Suggestion[]>;
+}
+
 export interface ConnectorWithFiles extends Connector {
   file(caller: Caller, name: string): FileBody | null | Promise<FileBody | null>;
 }
