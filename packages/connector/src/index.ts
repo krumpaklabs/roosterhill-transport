@@ -562,6 +562,14 @@ export type Control =
    * It hides itself where the browser can't, and says when it is on.
    */
   | { kind: "push"; label: string; on: string; key: string; action: string }
+  /** A dropdown (the month shown): picking one posts `form` with the choice as `name`. */
+  | {
+      kind: "select";
+      label: string;
+      name: string;
+      options: { value: string; label: string; on?: boolean }[];
+      form: { action: string; fields?: Record<string, string> };
+    }
   /** A − and + with the value between (a recipe's portions). */
   | {
       kind: "stepper";
