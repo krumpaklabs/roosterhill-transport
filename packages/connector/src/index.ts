@@ -88,6 +88,8 @@ export type Block =
       tall?: boolean;
       /** No card around the parts: they sit on the page itself (a rest timer, a workout's summary). */
       bare?: boolean;
+      /** More room inside (24px) and a 17px title, as Home's cards (the Bank page). */
+      roomy?: boolean;
       parts: Part[];
     }
   /**
@@ -477,6 +479,10 @@ export type Control =
       danger?: boolean;
       /** A chevron after the label: it opens a choice (the country), whatever its icon. */
       menu?: boolean;
+      /** A chip that is chosen (the filter in use). */
+      on?: boolean;
+      /** An icon button with no ground of its own until hovered (a row's bin). */
+      quiet?: boolean;
       /** A smaller button, for the end of a row (Pick, Search). */
       small?: boolean;
     }
@@ -498,7 +504,7 @@ export type Control =
       icon?: string;
     }
   /** A button that copies `text` (a shopping list) to paste somewhere else. */
-  | { kind: "copy"; label: string; text: string }
+  | { kind: "copy"; label: string; text: string; look?: "sec" }
   /** An on/off switch (email alerts): a tap posts `form`, whose fields say what to turn on or off. */
   | { kind: "toggle"; label: string; on: boolean; form: { action: string; fields?: Record<string, string> } }
   /**
@@ -539,7 +545,8 @@ export type BarField = {
 };
 
 /** A small label of the modern kit: grey, amber (`acc`) or green (`good`). */
-export type Tag = { text: string; tone?: "acc" | "good" };
+/** `bad` is red (over a budget). `big` draws it taller, as a state at a row's end (Under, 1.4 months). */
+export type Tag = { text: string; tone?: "acc" | "good" | "bad"; big?: boolean };
 
 /**
  * A row of the modern kit: a tick that posts its form, a small label (the meal), a photo (a Connector file, or null
@@ -551,7 +558,16 @@ export type Row = {
   /** A letter or number in a small square (a workout's letter), round with `round`, amber with `acc`. */
   /** A letter or number in a tile; `icon` draws an icon in place of the text (an exercise's, "ex-squat"). */
   /** `wide` makes room for a short word (Out, Back). */
-  mark?: { text: string; round?: boolean; tone?: "acc"; icon?: string; line?: LineColour; wide?: boolean };
+  /** `square`: a 40px tile with a small icon, as Home's rows (a bill's repeat, a watch's bell). */
+  mark?: {
+    text: string;
+    round?: boolean;
+    tone?: "acc";
+    icon?: string;
+    line?: LineColour;
+    wide?: boolean;
+    square?: boolean;
+  };
   /** A small grey icon at the row's start, with no tile (a watch's bell). */
   icon?: string;
   /** The title in plain weight, for a line of writing (a note). */
@@ -587,6 +603,11 @@ export type Row = {
   later?: string;
   /** A journey as a bar under the detail: each leg as wide as its minutes (Transport). */
   legs?: LegBar[];
+  /**
+   * A short bar with a label over it, between the text and the button (a bank's access: 180 days). The row's tags then
+   * sit on the title's line.
+   */
+  meter?: { label: string; pct: number; tone?: "good" | "acc" };
 };
 
 /** A transit line's own colours, as `#rrggbb`: its badge or bar in that colour, its text in `ink`. */
@@ -690,6 +711,8 @@ export type Part =
       tone?: "acc" | "good" | "good-note" | "soft-note";
       label?: boolean;
       href?: string;
+      /** Bold, as a value under a `label` (an app id). */
+      strong?: boolean;
     }
   /**
    * The days of a week side by side, each with a mark in it (a workout's letter, Run): circles, or `squares` with
@@ -796,7 +819,63 @@ export type Part =
       /** A line above the timeline: the line's badge and a bold text (7 min · then 19 and 31 min). */
       head?: { line: LineColour; label: string; text: string };
       items: TimelineItem[];
-    };
+    }
+  /**
+   * A total in big figures with soft tiles under it, each opening a window or page (Bank: all accounts, then each
+   * account with its mark, name, tag, amount and a line).
+   */
+  | {
+      kind: "total";
+      label: string;
+      value: string;
+      aside?: string;
+      tiles: {
+        href: string;
+        mark: string;
+        title: string;
+        label: string;
+        tag?: Tag;
+        value: string;
+        line?: string;
+      }[];
+    }
+  /** Figures side by side: a small label over each, `good` in green (In, Out, Left). */
+  | { kind: "split"; items: { label: string; value: string; tone?: "good" }[] }
+  /** Two bars per column, money in (green) beside money out (amber), scaled to the biggest (six months). */
+  | { kind: "pairs"; label: string; items: { label: string; a: number; b: number }[] }
+  /**
+   * Bars with a name before and "`value` of `of`" after (budgets): `good` green, `acc` amber, `bad` red; a tag after
+   * them when there is one (€28 over).
+   */
+  | {
+      kind: "gauges";
+      items: {
+        label: string;
+        pct: number;
+        tone: "good" | "acc" | "bad";
+        value: string;
+        of: string;
+        tag?: Tag;
+      }[];
+      empty?: string;
+    }
+  /**
+   * A table (payments): cells in grey (`muted`), bold (`strong`), green (`good`) or as a tag. `right` columns line
+   * up their figures at the right.
+   */
+  | {
+      kind: "table";
+      columns: { label: string; right?: boolean }[];
+      rows: { text: string; muted?: boolean; strong?: boolean; good?: boolean; tag?: Tag }[][];
+      empty?: string;
+    }
+  /**
+   * A search box beside chips that narrow a list (Payments): Enter posts `action` with `name` set to what was typed;
+   * the chips are buttons of their own.
+   */
+  | { kind: "filter"; action: string; name: string; label: string; value?: string; controls: Control[] }
+  /** Short sections, each a heading with a tag at its end and a line of text under it (a monthly review). */
+  | { kind: "sections"; items: { title: string; tag?: Tag; text: string }[] };
 
 /** One card of a `cards` part. The photo is another site's https address (Unsplash), credited under the card. */
 export type PhotoCard = {
@@ -842,7 +921,9 @@ export type WindowField = {
     | "find"
     | "switch"
     | "checks"
-    | "rule";
+    | "rule"
+    | "amount"
+    | "file";
   /** A short figure at the end of the label's line (a range, 145 to 218). */
   note?: string;
   /** A small link at the end of the label's line, to another window (`#<id>`): Measure it. */
@@ -859,8 +940,15 @@ export type WindowField = {
   more?: boolean;
   /** The label is for screen readers only (a row of option chips that speak for themselves). */
   quiet?: boolean;
-  /** For a switch: a line under its label, and a word in a tile before it (Out, Back). */
+  /**
+   * For a switch: a line under its label, and a word in a tile before it (Out, Back). For an `amount` (a row: the
+   * label, `detail` in grey, a short number box at its end; a budget): the grey words. A `file` is a box to drop a
+   * file on or choose one (a bank's CSV), sent as its text, 2 MB at most; `accept` says which.
+   */
   detail?: string;
+  accept?: string;
+  /** For a switch: drawn in a soft box of its own (an account's Savings). */
+  boxed?: boolean;
   mark?: string;
   adds?: string;
   /** For chips: the group that `find` adds to (Your own); hidden while it has none. */
@@ -905,6 +993,11 @@ export type PageWindow = {
     danger?: boolean;
     icon?: string;
     cancel?: string;
+    /**
+     * A chips field whose chosen chip's words follow `submit` on the button (Link ING); the kit's script keeps them
+     * current as another is picked.
+     */
+    submitWith?: string;
     /** The words of the fold that holds the `more` fields, open when `open` (one of them is set). */
     more?: { label: string; open?: boolean };
   };
