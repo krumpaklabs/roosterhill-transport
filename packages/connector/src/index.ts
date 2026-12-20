@@ -543,8 +543,19 @@ export type Control =
     }
   /** A button that copies `text` (a shopping list) to paste somewhere else. */
   | { kind: "copy"; label: string; text: string; look?: "sec" }
-  /** An on/off switch (email alerts): a tap posts `form`, whose fields say what to turn on or off. */
-  | { kind: "toggle"; label: string; on: boolean; form: { action: string; fields?: Record<string, string> } }
+  /**
+   * An on/off switch (email alerts): a tap posts `form`, whose fields say what to turn on or off. With `push`
+   * (notifications), turning it on first asks the browser: it subscribes with `key`, the Connector's VAPID public key,
+   * for the Connector's own service worker (/c/<id>/sw.js), and the Hub posts the subscription to `action` as
+   * `endpoint`, `p256dh` and `auth`. Hidden where the browser can't do Web Push.
+   */
+  | {
+      kind: "toggle";
+      label: string;
+      on: boolean;
+      form: { action: string; fields?: Record<string, string> };
+      push?: { key: string; action: string };
+    }
   /**
    * A button that turns on notifications on this phone (a rest that ends): the browser subscribes with `key`, the
    * Connector's VAPID public key, and the Hub posts the subscription to `action` as `endpoint`, `p256dh` and `auth`.
@@ -1190,6 +1201,20 @@ export type Suggestion = { value: string; label: string; detail?: string };
  * Optional: a Connector whose page's text fields suggest as you type (stations, by name). The Hub calls `suggest` for
  * GET /c/<id>/suggest/<list>?q=..., for the signed-in Person only, and draws the answers under the field.
  */
+/**
+ * What a notification says (a price that dropped): `url` must be the Connector's own page (/c/<id>...), anything else
+ * opens the Connector's main page. Drawn by the phone as text.
+ */
+export type Notice = { title: string; body: string; url: string };
+
+/**
+ * A Connector that sends notifications (empty Web Push, no payload): the phone's service worker, /c/<id>/sw.js, asks
+ * the Hub's /c/<id>/notice what to show, and the Hub asks `notice` for the signed-in Person. Null when there's nothing.
+ */
+export interface ConnectorWithNotice extends Connector {
+  notice(caller: Caller): Notice | null | Promise<Notice | null>;
+}
+
 export interface ConnectorWithSuggest extends Connector {
   suggest(caller: Caller, list: string, q: string): Suggestion[] | Promise<Suggestion[]>;
 }
