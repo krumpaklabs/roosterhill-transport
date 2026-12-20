@@ -2,6 +2,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import type { Caller, ConnectorWithActions, ConnectorWithSuggest } from "@roosterhill/connector";
 import { act, loadPage, suggestStops } from "./actions";
 import { cachedFetch } from "./cache";
+import { NsPrices } from "./ns";
 import { transportPage } from "./page";
 import { SKILL } from "./skill";
 import { transportStoreFor } from "./store";
@@ -19,6 +20,11 @@ export default class TransportConnector
     return new Transitous(cachedFetch(caches.default));
   }
 
+  /** NS train prices, when the deploy gave this Worker an NS key; without one, journeys show no prices. */
+  private prices() {
+    return this.env.NS_API_KEY ? new NsPrices(this.env.NS_API_KEY, cachedFetch(caches.default)) : undefined;
+  }
+
   tools() {
     return TOOLS;
   }
@@ -34,12 +40,21 @@ export default class TransportConnector
   /** The Person's Transport page on the Dashboard: one page, nothing under it. */
   async page(caller: Caller, sub?: string) {
     if (sub !== undefined) return null;
-    return transportPage(await loadPage(transportStoreFor(this.env, caller.email), this.planner()));
+    return transportPage(
+      await loadPage(transportStoreFor(this.env, caller.email), this.planner(), new Date(), this.prices()),
+    );
   }
 
   /** A button on the Transport page, for the Person the Hub named. */
   act(caller: Caller, action: string, fields: Record<string, string>) {
-    return act(transportStoreFor(this.env, caller.email), this.planner(), action, fields);
+    return act(
+      transportStoreFor(this.env, caller.email),
+      this.planner(),
+      action,
+      fields,
+      new Date(),
+      this.prices(),
+    );
   }
 
   /** Stops for the From and To fields as the Person types (the only list this Connector suggests from). */

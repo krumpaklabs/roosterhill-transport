@@ -59,8 +59,21 @@ export type Leg = {
   color?: string | undefined;
   textColor?: string | undefined;
   agency?: string | undefined;
-  from: { name: string; time: string; track?: string | undefined; tz?: string | undefined };
-  to: { name: string; time: string; track?: string | undefined };
+  from: {
+    name: string;
+    time: string;
+    track?: string | undefined;
+    tz?: string | undefined;
+    lat?: number | undefined;
+    lon?: number | undefined;
+  };
+  to: {
+    name: string;
+    time: string;
+    track?: string | undefined;
+    lat?: number | undefined;
+    lon?: number | undefined;
+  };
   stops: LegStop[];
   minutes: number;
   meters?: number | undefined;
@@ -68,6 +81,8 @@ export type Leg = {
   delayMin?: number | undefined;
   cancelled: boolean;
   alerts: string[];
+  /** What the ride costs from here to the end of its run of trains, where the operator says (NS, in ns.ts). */
+  fare?: { cents: number } | undefined;
 };
 
 export type Journey = { start: string; end: string; minutes: number; transfers: number; legs: Leg[] };
@@ -243,8 +258,16 @@ function toLeg(l: Raw): Leg {
       time: s(l.startTime) ?? "",
       track: s(from.track) ?? s(from.scheduledTrack),
       tz: s(from.tz),
+      lat: n(from.lat),
+      lon: n(from.lon),
     },
-    to: { name: s(to.name) ?? "", time: s(l.endTime) ?? "", track: s(to.track) ?? s(to.scheduledTrack) },
+    to: {
+      name: s(to.name) ?? "",
+      time: s(l.endTime) ?? "",
+      track: s(to.track) ?? s(to.scheduledTrack),
+      lat: n(to.lat),
+      lon: n(to.lon),
+    },
     stops,
     minutes: Math.round((n(l.duration) ?? 0) / 60),
     live,

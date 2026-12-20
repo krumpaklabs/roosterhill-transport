@@ -1,6 +1,7 @@
 // The Transport Connector: each Person's public transport, from Transitous (https://transitous.org): departures,
 // journeys door to door with live delays, and the stops and routes they keep. Reachable only from the Hub over a
-// service binding: no address of its own. Its code is public (I12); it holds no keys.
+// service binding: no address of its own. Its code is public (I12); its one key, NS_API_KEY for NS train prices, is a
+// secret the deploy sets, never in this repo.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "roosterhill-connector-transport",

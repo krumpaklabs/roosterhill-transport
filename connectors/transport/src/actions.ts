@@ -1,6 +1,7 @@
 import type { ActionResult, Suggestion } from "@roosterhill/connector";
 import { ArgError } from "@roosterhill/connector/args";
 import { countryCode } from "./countries";
+import type { NsPrices } from "./ns";
 import {
   type Found,
   type LastPlan,
@@ -57,7 +58,12 @@ export async function suggestStops(store: Store, planner: Transitous, q: string)
   return [...mine, ...more].slice(0, MAX_SUGGEST);
 }
 
-export async function loadPage(store: Store, planner: Transitous, now = new Date()): Promise<PageData> {
+export async function loadPage(
+  store: Store,
+  planner: Transitous,
+  now = new Date(),
+  prices?: NsPrices,
+): Promise<PageData> {
   const [country, recent, stops, routes, found, plan] = await Promise.all([
     store.country(),
     store.recentCountries(),
@@ -101,6 +107,9 @@ export async function loadPage(store: Store, planner: Transitous, now = new Date
       };
     }),
   );
+  // NS prices for the routes' NS train rides; the last plan has its own from when it was made.
+  if (prices)
+    await prices.price(routesNow.flatMap((r) => (r.journey ? [r.journey] : []))).catch(() => undefined);
   return {
     country,
     recent,
@@ -214,6 +223,7 @@ export async function act(
   action: string,
   fields: Record<string, string>,
   now = new Date(),
+  prices?: NsPrices,
 ): Promise<ActionResult> {
   try {
     switch (action) {
@@ -264,8 +274,8 @@ export async function act(
         const name = field(fields, "name", "Name");
         const [country, kept] = await Promise.all([store.country(), store.stops()]);
         const code = country ?? undefined;
-        const from = await resolvePlace(planner, field(fields, "from", "From"), code, kept);
-        const to = await resolvePlace(planner, field(fields, "to", "To"), code, kept);
+        const from = await placeOf(planner, fields, "from", "From", code, kept);
+        const to = await placeOf(planner, fields, "to", "To", code, kept);
         await store.saveRoute({ name, from, to });
         return { notice: { kind: "ok", text: `${name} kept.` }, redirect: PAGE };
       }
@@ -280,6 +290,7 @@ export async function act(
         const to = await placeOf(planner, fields, "to", "To", code, kept);
         const { when, at, arriveBy, time } = whenFrom(fields, now, parse<LastPlan>(await store.memo("plan")));
         const journeys = await planner.plan(from.place, to.place, { at, arriveBy });
+        if (prices) await prices.price(journeys).catch(() => undefined);
         const plan: LastPlan = {
           from: from.name,
           to: to.name,

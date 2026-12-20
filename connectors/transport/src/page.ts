@@ -361,11 +361,15 @@ export function journeyTimeline(j: Journey): TimelineItem[] {
     const after = j.legs[i + 1];
     const own = seg(leg);
     // Where the last ride ends: get off after so many stops. A walk between two rides is a change.
-    const detail = rides(before)
+    const where = rides(before)
       ? `Get off · ${(before as Leg).stops.length + 1} stops`
       : leg.from.track
         ? `Track ${leg.from.track}`
         : undefined;
+    // Where a run of NS trains starts: its ticket's price (ns.ts).
+    const detail = [where, leg.fare ? `2nd class ${euros(leg.fare.cents)}` : undefined]
+      .filter(Boolean)
+      .join(" · ");
     items.push({
       kind: "stop",
       time: clockAt(leg.from.time, tz),
@@ -437,13 +441,24 @@ const journeyTitle = (j: Journey) =>
   `${clockAt(j.start, j.legs[0]?.from.tz)} to ${j.legs[j.legs.length - 1]?.to.name ?? ""}`;
 const done = button("Done", { look: "pri", href: "#close" });
 
+/** €8.70: a price in whole cents, as the Netherlands writes it on a ticket. */
+export const euros = (cents: number) => `€${(cents / 100).toFixed(2)}`;
+
+/** "€8.70": what the journey's priced train rides cost together; nothing when none has a price. */
+const fare = (j: Journey) => {
+  const priced = j.legs.filter((l) => l.fare);
+  return priced.length ? euros(priced.reduce((sum, l) => sum + (l.fare?.cents ?? 0), 0)) : undefined;
+};
+
 const transfers = (j: Journey) =>
   j.transfers === 0 ? "No changes" : j.transfers === 1 ? "1 change" : `${j.transfers} changes`;
 
 /** The Journeys window (every option the plan found), one window per option, and the time pickers. */
 function journeysWindows(p: LastPlan): PageWindow[] {
   const tz = (j: Journey) => j.legs[0]?.from.tz;
-  const keep = { name: `${p.from} to ${p.to}`, from: p.from, to: p.to };
+  // The picked stops' ids go with every button here, so planning again asks for the same stops.
+  const ids = { ...(p.fromId ? { fromId: p.fromId } : {}), ...(p.toId ? { toId: p.toId } : {}) };
+  const keep = { name: `${p.from} to ${p.to}`, from: p.from, to: p.to, ...ids };
   const fastest = p.journeys.length > 1 ? Math.min(...p.journeys.map((j) => j.minutes)) : -1;
   const timed = p.when === "leave" || p.when === "arrive";
   const picker = (id: string, title: string, when: string): PageWindow => ({
@@ -455,6 +470,12 @@ function journeysWindows(p: LastPlan): PageWindow[] {
       fields: [
         { name: "from", label: "From", kind: "hidden", value: p.from },
         { name: "to", label: "To", kind: "hidden", value: p.to },
+        ...Object.entries(ids).map(([name, value]) => ({
+          name,
+          label: name,
+          kind: "hidden" as const,
+          value,
+        })),
         { name: "when", label: "When", kind: "hidden", value: when },
         { name: "time", label: "Time", kind: "time", value: p.time ?? "", required: true },
       ],
@@ -490,13 +511,17 @@ function journeysWindows(p: LastPlan): PageWindow[] {
         },
         {
           kind: "rows",
-          rows: p.journeys.map((j, i) => ({
-            title: `${clockAt(j.start, tz(j))} → ${clockAt(j.end, tz(j))}`,
-            ...(j.minutes === fastest ? { tags: [{ text: "Fastest", tone: "acc" as const }] } : {}),
-            detail: `${duration(j.minutes)} · ${transfers(j)}`,
-            legs: legBars(j),
-            href: `#journey-${i}`,
-          })),
+          rows: p.journeys.map((j, i): Row => {
+            const price = fare(j);
+            return {
+              title: `${clockAt(j.start, tz(j))} → ${clockAt(j.end, tz(j))}`,
+              ...(j.minutes === fastest ? { tags: [{ text: "Fastest", tone: "acc" as const }] } : {}),
+              detail: `${duration(j.minutes)} · ${transfers(j)}`,
+              ...(price ? { value: price } : {}),
+              legs: legBars(j),
+              href: `#journey-${i}`,
+            };
+          }),
           empty: "No journeys found. Try another time or a nearby stop.",
         },
       ],

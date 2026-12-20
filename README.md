@@ -15,12 +15,13 @@ is copied here when it is merged. Pull requests are not taken here.
 ## What is here
 
 - `connectors/transport/`: the Worker. `src/transitous.ts` is the Transitous client, `src/tools.ts` the tools an
-  Agent calls, `src/page.ts` and `src/actions.ts` the Dashboard page, `src/store.ts` each person's own store (a
+  Agent calls, `src/ns.ts` NS train prices in the Netherlands, `src/page.ts` and `src/actions.ts` the Dashboard page, `src/store.ts` each person's own store (a
   Durable Object), and `test/` the tests, which never reach Transitous.
 - `packages/connector/src/index.ts`: the types every RoosterHill connector shares with the hub.
 
-The connector holds no keys and keeps nothing about where a person is: only the stops, routes and country they
-choose.
+Train prices in the Netherlands come from NS's Reisinformatie API, with a key the deploy sets as the Worker's secret
+`NS_API_KEY`; no key is in this code. Without one, journeys simply show no prices. The connector keeps nothing about
+where a person is: only the stops, routes and country they choose.
 
 ## Licence
 
