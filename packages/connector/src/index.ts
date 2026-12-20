@@ -534,9 +534,15 @@ export type Row = {
   mark?: { text: string; round?: boolean; tone?: "acc"; icon?: string; line?: LineColour };
   photo?: string | null;
   title: string;
+  /** Grey words right after the title (a flight's number after its airline). */
+  titleNote?: string;
   tags?: Tag[];
   detail?: string;
   value?: string;
+  /** A small grey line under the value (the points a fare earns). */
+  valueNote?: string;
+  /** Another site over https the row opens in a new tab (a seller of the fare), with an arrow out at its end. */
+  out?: string;
   /** The figure in grey, the label (an amount) in bold: an ingredient's row. */
   quiet?: boolean;
   href?: string;
@@ -686,6 +692,16 @@ export type Part =
    */
   | { kind: "form"; action: string; fields: WindowField[]; submit: string; auto?: boolean }
   /**
+   * A whole-width link with an icon in an amber tile, a title, a line under it and a word at its end (Your passport,
+   * Open). It sits on the page in a card of its own.
+   */
+  | { kind: "strip"; href: string; icon: string; title: string; detail?: string; go: string }
+  /**
+   * Big photo cards in a grid (trips): a photo with its credit, a title with a tag, a big figure with a line beside
+   * it, and an `ask` under them (Did you fly this?) with its buttons. Without a photo the card shows an empty frame.
+   */
+  | { kind: "cards"; cards: PhotoCard[]; empty?: string }
+  /**
    * A list to pick one from (a country), in groups (Recent, All countries), with a search over it as you type: a
    * tap posts `action` with `name` set to the row's value. The chosen row has a check.
    */
@@ -706,6 +722,21 @@ export type Part =
       items: TimelineItem[];
     };
 
+/** One card of a `cards` part. The photo is another site's https address (Unsplash), credited under the card. */
+export type PhotoCard = {
+  href?: string;
+  photo?: {
+    src: string;
+    alt: string;
+    credit?: { name: string; href: string; site: string; siteHref: string };
+  };
+  title: string;
+  tag?: Tag;
+  value?: string;
+  line?: string;
+  ask?: { text: string; controls: Control[] };
+};
+
 /** A field in a window's form. `chips` are choices as chips: one (radio) or many (`multiple`, checkboxes). */
 export type WindowField = {
   name: string;
@@ -714,7 +745,14 @@ export type WindowField = {
    * `find` is a search over its form's chips as you type, with an Add button for a word none of them has: it adds a
    * picked chip named `adds` to the form's `own` chips. Without a script it is a plain text field.
    */
-  kind?: "text" | "number" | "select" | "textarea" | "hidden" | "chips" | "date" | "time" | "find";
+  kind?: "text" | "number" | "select" | "textarea" | "hidden" | "chips" | "date" | "time" | "find" | "switch";
+  /** Two `half` fields in a row sit side by side (From and To). */
+  half?: boolean;
+  /** The label is for screen readers only (a row of option chips that speak for themselves). */
+  quiet?: boolean;
+  /** For a switch: a line under its label, and a word in a tile before it (Out, Back). */
+  detail?: string;
+  mark?: string;
   adds?: string;
   /** For chips: the group that `find` adds to (Your own); hidden while it has none. */
   own?: boolean;
@@ -747,7 +785,14 @@ export type PageWindow = {
   title: string;
   parts?: Part[];
   /** `icon` goes on the submit button: `sparkles` marks one that writes something for Claude. */
-  form?: { action: string; fields: WindowField[]; submit: string; danger?: boolean; icon?: string };
+  form?: {
+    action: string;
+    fields: WindowField[];
+    submit: string;
+    danger?: boolean;
+    icon?: string;
+    cancel?: string;
+  };
   /** Parts under the form (what a search found). */
   below?: Part[];
   controls?: Control[];
