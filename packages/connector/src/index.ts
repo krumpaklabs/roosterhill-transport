@@ -15,10 +15,24 @@ export type ConnectorTool = {
    * learns which tools have one when it lists them, before any call.
    */
   widget?: boolean;
+  /**
+   * Arguments whose values the Hub never writes to the activity log (a bank's CSV, a weight): the log says only that
+   * they were sent, and how big they were. Name every argument that carries something the Person wouldn't want copied
+   * outside this Connector's store.
+   */
+  private?: string[];
 };
 
 /** Whom a call is for: always the signed-in Person, set by the Hub. */
-export type Caller = { email: string };
+export type Caller = {
+  email: string;
+  /**
+   * The Invite list, in lower case: everyone who can sign in to RoosterHill. The Hub gives it only to a Connector that
+   * lets People share something (Flights' shared trips), and only on `call` and `act`, so it can refuse to share with
+   * anyone else. Absent means the Hub didn't say: share with nobody.
+   */
+  invited?: string[];
+};
 
 /**
  * A tool's answer, as text for the Agent. A tool marked `widget` may also give one: a card Claude shows in the chat,

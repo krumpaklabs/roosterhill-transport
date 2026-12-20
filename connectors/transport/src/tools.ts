@@ -227,6 +227,7 @@ export async function call(
           ...ok({ stop: name, departures, source: SOURCES_URL }),
           widget: departuresWidget({
             stop: name,
+            id: stop.place,
             tz,
             departures,
             saved: kept.some((k) => k.id === stop.place),

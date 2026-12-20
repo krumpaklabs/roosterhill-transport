@@ -12,9 +12,14 @@ function inWords(iso: string, now: Date) {
   return m <= 0 ? "now" : `in ${m} min`;
 }
 
+/** A stop id as Transitous writes one (nl-OpenOV_stoparea:123): nothing in it but letters, digits and . _ : - */
+const STOP_ID = /^[A-Za-z0-9._:-]{1,80}$/;
+
 /** A stop's next departures: the line's badge, where it goes and from which platform, the time and how soon. */
 export function departuresWidget(o: {
   stop: string;
+  /** The stop's id: what the buttons name it by, since its name is the feed's text. */
+  id: string;
   tz?: string | undefined;
   departures: Departure[];
   saved: boolean;
@@ -51,11 +56,12 @@ export function departuresWidget(o: {
     parts: rows.length
       ? [{ kind: "rows", rows }]
       : [{ kind: "text", muted: true, text: "Nothing leaves from here soon." }],
+    // The words sent to Claude as the Person's name the stop by its id, never by the feed's name for it.
     buttons: [
-      { label: "Plan a journey", ask: `Plan a journey from ${o.stop}.` },
-      o.saved
+      ...(STOP_ID.test(o.id) ? [{ label: "Plan a journey", ask: `Plan a journey from stop ${o.id}.` }] : []),
+      o.saved || !STOP_ID.test(o.id)
         ? { label: "Open Transport", main: true, href: "/c/transport" }
-        : { label: "Save this stop", main: true, ask: `Save ${o.stop} as one of my stops.` },
+        : { label: "Save this stop", main: true, ask: `Save stop ${o.id} as one of my stops.` },
     ],
   };
 }
