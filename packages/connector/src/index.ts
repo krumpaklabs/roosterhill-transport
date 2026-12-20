@@ -227,3 +227,4 @@ export interface ConnectorWithMail extends Connector {
 }
 
 export * from "./page";
+export * from "./transit";

@@ -1,6 +1,8 @@
 // The page vocabulary: the blocks, parts, rows, controls and windows a Connector's page is made of. The Connector
 // gives the data and the Hub draws it (connector page kit), so every page looks and works alike.
 
+import type { Journey, LegBar, LineColour, TimelineItem } from "./transit";
+
 /** One figure on a page: a label, a value and a line of context. */
 export type Stat = { label: string; value: string; unit?: string; note?: string; accent?: boolean };
 
@@ -618,66 +620,6 @@ export type Row = {
   /** A tag under the value (Up 2.5 kg). */
   valueTag?: Tag;
 };
-
-/** A transit line's own colours, as `#rrggbb`: its badge or bar in that colour, its text in `ink`. */
-export type LineColour = { color: string; ink: string };
-
-/**
- * One journey on a row: `when` (Sun 14), where and when it starts and ends (`plus`: +1 for a later day), its legs as a
- * bar, and a summary under the bar: `length` in bold, then `text`, then `warn` in amber (a short change).
- */
-export type Journey = {
-  when?: string;
-  from: { time: string; place: string };
-  to: { time: string; place: string; plus?: string };
-  bar: LegBar[];
-  length: string;
-  text?: string;
-  warn?: string;
-};
-
-/**
- * One leg of a journey bar: a walk (dotted) or a ride with its line's short name in its colours; a ride with no `line`
- * is drawn in the kit's ink (a flight).
- */
-export type LegBar = { minutes: number; walk?: boolean; label?: string; line?: LineColour };
-
-/**
- * One line of a timeline (Transport): a stop with a dot, a stop passed on the way (a small dot), the ride between two
- * stops (its line's badge), or a walk. `up` and `down` are the line above and below the dot: a line's colour, `walk`
- * for dots, or none at the ends.
- */
-export type TimelineItem =
-  | {
-      kind: "stop";
-      time: string;
-      /** A later day than the first stop's: +1, as on a ticket. */
-      plus?: string;
-      name: string;
-      detail?: string;
-      /** `ink`: the kit's own ink, for a ride with no line colour (a flight). */
-      up?: LineColour | "walk" | "ink";
-      down?: LineColour | "walk" | "ink";
-      /** A stop the ride passes on the way: a small dot in the line's colour, the name in grey. */
-      small?: boolean;
-      /** A small stop still ahead after the Person's own: its name in black, not grey. */
-      ahead?: boolean;
-      /** Where the vehicle is now: a filled dot with a halo. */
-      here?: boolean;
-      tag?: Tag;
-    }
-  /** `detail`: grey words after the title (2h 10m · Airbus A320); `by` a grey line under it (operated by). */
-  | {
-      kind: "ride";
-      line: LineColour | "ink";
-      label: string;
-      title: string;
-      tag?: Tag;
-      detail?: string;
-      by?: string;
-    }
-  /** `icon`: in place of the walker (a clock, for a change of planes). */
-  | { kind: "walk"; text: string; icon?: string; tag?: Tag };
 
 /** One part of a card or a window. */
 export type Part =
