@@ -521,6 +521,8 @@ export type Control =
       quiet?: boolean;
       /** A smaller button, for the end of a row (Pick, Search). */
       small?: boolean;
+      /** A slow form (a flight search): the wait window shows while it runs. */
+      wait?: Wait;
     }
   | {
       kind: "switch";
@@ -578,6 +580,9 @@ export type Control =
       less: { action: string; fields?: Record<string, string> };
       more: { action: string; fields?: Record<string, string> };
     };
+
+/** The wait window's title and line while a slow form runs (Amsterdam → Tokyo, Searching flights on Tue 2 Mar). */
+export type Wait = { title: string; text: string };
 
 /** One field of a search bar: text (with an optional list to pick from as you type), or a choice (`options`). */
 export type BarField = {
@@ -1083,6 +1088,8 @@ export type PageWindow = {
   form?: {
     action: string;
     fields: WindowField[];
+    /** A slow form (a flight search): the wait window shows while it runs. */
+    wait?: Wait;
     submit: string;
     danger?: boolean;
     icon?: string;
