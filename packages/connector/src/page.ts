@@ -540,7 +540,8 @@ export type BarField = {
 
 /** A small label of the modern kit: grey, amber (`acc`) or green (`good`). */
 /** `bad` is red (over a budget). `big` draws it taller, as a state at a row's end (Under, 1.4 months). */
-export type Tag = { text: string; tone?: "acc" | "good" | "bad"; big?: boolean };
+/** `icon` draws a small icon before the words (a flight's bags). */
+export type Tag = { text: string; tone?: "acc" | "good" | "bad"; big?: boolean; icon?: string };
 
 /**
  * A row of the modern kit: a tick that posts its form, a small label (the meal), a photo (a Connector file, or null
@@ -600,6 +601,11 @@ export type Row = {
   /** A journey as a bar under the detail: each leg as wide as its minutes (Transport). */
   legs?: LegBar[];
   /**
+   * Journeys under the title, one per line (a flight's out and back): when, the start's time and place, a bar of its
+   * legs with a summary under it, and the end's time and place. The row's tags then sit under them.
+   */
+  journeys?: Journey[];
+  /**
    * A short bar with a label over it, between the text and the button (a bank's access: 180 days). The row's tags then
    * sit on the title's line.
    */
@@ -616,7 +622,24 @@ export type Row = {
 /** A transit line's own colours, as `#rrggbb`: its badge or bar in that colour, its text in `ink`. */
 export type LineColour = { color: string; ink: string };
 
-/** One leg of a journey bar: a walk (dotted) or a ride with its line's short name in its colours. */
+/**
+ * One journey on a row: `when` (Sun 14), where and when it starts and ends (`plus`: +1 for a later day), its legs as a
+ * bar, and a summary under the bar: `length` in bold, then `text`, then `warn` in amber (a short change).
+ */
+export type Journey = {
+  when?: string;
+  from: { time: string; place: string };
+  to: { time: string; place: string; plus?: string };
+  bar: LegBar[];
+  length: string;
+  text?: string;
+  warn?: string;
+};
+
+/**
+ * One leg of a journey bar: a walk (dotted) or a ride with its line's short name in its colours; a ride with no `line`
+ * is drawn in the kit's ink (a flight).
+ */
 export type LegBar = { minutes: number; walk?: boolean; label?: string; line?: LineColour };
 
 /**
@@ -628,10 +651,13 @@ export type TimelineItem =
   | {
       kind: "stop";
       time: string;
+      /** A later day than the first stop's: +1, as on a ticket. */
+      plus?: string;
       name: string;
       detail?: string;
-      up?: LineColour | "walk";
-      down?: LineColour | "walk";
+      /** `ink`: the kit's own ink, for a ride with no line colour (a flight). */
+      up?: LineColour | "walk" | "ink";
+      down?: LineColour | "walk" | "ink";
       /** A stop the ride passes on the way: a small dot in the line's colour, the name in grey. */
       small?: boolean;
       /** A small stop still ahead after the Person's own: its name in black, not grey. */
@@ -640,8 +666,18 @@ export type TimelineItem =
       here?: boolean;
       tag?: Tag;
     }
-  | { kind: "ride"; line: LineColour; label: string; title: string; tag?: Tag }
-  | { kind: "walk"; text: string };
+  /** `detail`: grey words after the title (2h 10m · Airbus A320); `by` a grey line under it (operated by). */
+  | {
+      kind: "ride";
+      line: LineColour | "ink";
+      label: string;
+      title: string;
+      tag?: Tag;
+      detail?: string;
+      by?: string;
+    }
+  /** `icon`: in place of the walker (a clock, for a change of planes). */
+  | { kind: "walk"; text: string; icon?: string; tag?: Tag };
 
 /** One part of a card or a window. */
 export type Part =
@@ -814,8 +850,8 @@ export type Part =
    */
   | {
       kind: "numbers";
-      /** `big`: the stats look with large figures (a month's money). */
-      look?: "stats" | "big";
+      /** `big`: the stats look with large figures (a month's money); `small`: smaller figures, four in a row (a flight's facts). */
+      look?: "stats" | "big" | "small";
       items: { label: string; value: string; unit?: string; note?: string; share?: number }[];
     }
   /**
@@ -850,6 +886,8 @@ export type Part =
       kind: "timeline";
       label: string;
       /** A line above the timeline: the line's badge and a bold text (7 min · then 19 and 31 min). */
+      /** A heading over it: bold words, then grey ones (Out, Sun 14 March). */
+      heading?: { title: string; note?: string };
       head?: { line: LineColour; label: string; text: string };
       items: TimelineItem[];
     }
