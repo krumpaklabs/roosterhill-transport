@@ -758,6 +758,8 @@ export type Part =
   | { kind: "big"; value: string; of?: string; label?: string; note?: string }
   | {
       kind: "bars";
+      /** `rows`: one bar a row with a line between, as Bank's spending by category. */
+      look?: "rows";
       bars: {
         label: string;
         value: number;
