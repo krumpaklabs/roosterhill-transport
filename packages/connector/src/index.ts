@@ -21,6 +21,12 @@ export type ConnectorTool = {
    * outside this Connector's store.
    */
   private?: string[];
+  /**
+   * The tool deletes or replaces something the Person keeps (a trip, a program, a bank's link). The Hub tells the
+   * Agent so (MCP's destructive hint), and Claude then asks the Person before it calls. Every other tool is told to
+   * be safe to call, so mark each one that isn't.
+   */
+  deletes?: boolean;
 };
 
 /** Whom a call is for: always the signed-in Person, set by the Hub. */
@@ -32,6 +38,12 @@ export type Caller = {
    * anyone else. Absent means the Hub didn't say: share with nobody.
    */
   invited?: string[];
+  /**
+   * The Connectors this Person has switched on, by id, sent with `call`, `page`, `act` and `today`. A Connector that
+   * reads from another one for the Person (Meals from Fitness) does so only when that one is on. Absent means the
+   * Hub didn't say: read from no other Connector.
+   */
+  on?: string[];
 };
 
 /**

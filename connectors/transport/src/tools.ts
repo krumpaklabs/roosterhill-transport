@@ -105,6 +105,7 @@ export const TOOLS: ConnectorTool[] = [
   },
   {
     name: "remove_stop",
+    deletes: true,
     title: "Remove a stop",
     description: "Takes a kept stop off the Person's page.",
     inputSchema: { type: "object", properties: { stop_id: { type: "string" } }, required: ["stop_id"] },
@@ -126,6 +127,7 @@ export const TOOLS: ConnectorTool[] = [
   },
   {
     name: "remove_route",
+    deletes: true,
     title: "Remove a route",
     description: "Removes one of the Person's saved routes, by name.",
     inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
