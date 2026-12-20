@@ -1,0 +1,65 @@
+import { DurableObject } from "cloudflare:workers";
+
+/**
+ * The base of every Connector's store for one Person (ADR 0004): a Durable Object with SQLite, named from the
+ * Person's email. It brings the three things each store used to write for itself: its tables, made when it wakes, and numbered steps
+ * that each run once, `forget()` that empties it at once, and (with `personStore`) the one way to find it.
+ */
+export abstract class PersonStore<E = unknown> extends DurableObject<E> {
+  constructor(ctx: DurableObjectState, env: E) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => this.upgrade());
+  }
+
+  /**
+   * The store's tables. Runs every time the store wakes, so it only creates what isn't there yet (CREATE TABLE IF
+   * NOT EXISTS, a column added after checking for it).
+   */
+  protected abstract tables(sql: SqlStorage): void;
+
+  /**
+   * Changes that must happen exactly once per store (moving data, dropping a column), in order, after the tables.
+   * A step is never edited or removed once it is live: a change is a new step at the end.
+   */
+  protected steps(): ((sql: SqlStorage) => void)[] {
+    return [];
+  }
+
+  /** Makes the tables, then runs the steps this store hasn't had yet, each with its count in one transaction. */
+  private upgrade() {
+    const sql = this.ctx.storage.sql;
+    this.tables(sql);
+    sql.exec(
+      "CREATE TABLE IF NOT EXISTS schema_step (id INTEGER PRIMARY KEY CHECK (id = 1), done INTEGER NOT NULL)",
+    );
+    const done = sql.exec<{ done: number }>("SELECT done FROM schema_step").toArray()[0]?.done ?? 0;
+    this.steps().forEach((step, i) => {
+      if (i < done) return;
+      this.ctx.storage.transactionSync(() => {
+        step(sql);
+        sql.exec(
+          "INSERT INTO schema_step (id, done) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET done = excluded.done",
+          i + 1,
+        );
+      });
+    });
+  }
+
+  /** Removes everything this Person has here, at once, an alarm too (Remove on the Admin page). */
+  async forget() {
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    this.upgrade();
+  }
+}
+
+/**
+ * The store of the Person the Hub named: always from that email, never from anything an Agent or a page sends.
+ * The same Person whatever the case of the address.
+ */
+export function personStore<T extends Rpc.DurableObjectBranded | undefined>(
+  stores: DurableObjectNamespace<T>,
+  email: string,
+): DurableObjectStub<T> {
+  return stores.get(stores.idFromName(email.toLowerCase()));
+}

@@ -1,4 +1,4 @@
-import { DurableObject } from "cloudflare:workers";
+import { PersonStore, personStore } from "@roosterhill/connector/store";
 
 /** A stop the Person keeps on their page, for Leaving soon. */
 export type SavedStop = { id: string; name: string; lat: number; lon: number; country?: string | undefined };
@@ -14,14 +14,8 @@ export type SavedRoute = {
  * One Person's Transport data, in their own Durable Object (ADR 0004): the stops and routes they keep and the
  * country they last chose. Nothing about where they are is kept.
  */
-export class TransportStore extends DurableObject<Env> {
-  constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
-    ctx.blockConcurrencyWhile(async () => this.migrate());
-  }
-
-  private migrate() {
-    const sql = this.ctx.storage.sql;
+export class TransportStore extends PersonStore<Env> {
+  protected tables(sql: SqlStorage) {
     sql.exec(
       "CREATE TABLE IF NOT EXISTS stop (id TEXT PRIMARY KEY, name TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, country TEXT, position INTEGER NOT NULL)",
     );
@@ -125,15 +119,9 @@ export class TransportStore extends DurableObject<Env> {
   removeRoute(name: string): boolean {
     return this.ctx.storage.sql.exec("DELETE FROM route WHERE name = ?", name).rowsWritten > 0;
   }
-
-  /** Everything, at once and for good (Remove on the Admin page). */
-  async forget() {
-    await this.ctx.storage.deleteAll();
-    this.migrate();
-  }
 }
 
 /** The Person's store, named from the email the Hub passes (ADR 0004). */
 export function transportStoreFor(env: Env, email: string) {
-  return env.TRANSPORT_STORE.get(env.TRANSPORT_STORE.idFromName(email.toLowerCase()));
+  return personStore(env.TRANSPORT_STORE, email);
 }
