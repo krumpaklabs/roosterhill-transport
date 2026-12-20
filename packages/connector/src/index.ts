@@ -477,6 +477,8 @@ export type Control =
       danger?: boolean;
       /** A chevron after the label: it opens a choice (the country), whatever its icon. */
       menu?: boolean;
+      /** A smaller button, for the end of a row (Pick, Search). */
+      small?: boolean;
     }
   | {
       kind: "switch";
@@ -567,6 +569,14 @@ export type Row = {
   button?: Control;
   /** A tag at the row's end, where a figure would go (All clear). */
   end?: Tag;
+  /** A tag on the title's line, right after it (a flight's Picked). */
+  titleTag?: Tag;
+  /** Grey words with an icon before the row's end: how a trip reaches a stop (a plane, Flight; a train, €95). */
+  how?: { icon: string; text: string };
+  /** People as small round initials before the row's end (who voted for a flight). */
+  people?: string[];
+  /** A fact: the title quiet on the left, the value on the right (Last checked · 07:00 today). */
+  fact?: boolean;
   /** A second figure after `value`, in grey and left out on a phone (the next departure's time). */
   later?: string;
   /** A journey as a bar under the detail: each leg as wide as its minutes (Transport). */
@@ -605,9 +615,11 @@ export type TimelineItem =
 
 /** One part of a card or a window. */
 export type Part =
-  | { kind: "rows"; rows: Row[]; empty?: string }
+  /** `prices` sets each value larger, as a price to compare, close under a line of text above (a leg's flights). */
+  | { kind: "rows"; rows: Row[]; empty?: string; look?: "prices" }
   | { kind: "panel"; parts: Part[] }
-  | { kind: "columns"; columns: Part[][] }
+  /** Parts side by side; `side` keeps the first column narrow (a small globe beside a trip's stops). */
+  | { kind: "columns"; columns: Part[][]; look?: "side" }
   | { kind: "big"; value: string; of?: string; label?: string; note?: string }
   | {
       kind: "bars";
@@ -707,6 +719,8 @@ export type Part =
       stops: { lat: number; lon: number; label: string; home?: boolean }[];
       arcs: { from: number; to: number }[];
       countries?: string[];
+      /** A smaller globe (320 across), for beside a list. */
+      small?: boolean;
       note?: string;
     }
   /** Countries as dashed stamps: the code, the name, then two quiet lines (first visit, how many). */
@@ -879,7 +893,8 @@ export type PageWindow = {
   /** Parts under the form (what a search found). */
   below?: Part[];
   controls?: Control[];
-  wide?: boolean;
+  /** Wider than the usual 480px: 520px, or 560px with "more" (rows with a price and a button). */
+  wide?: boolean | "more";
 };
 
 export type ConnectorPage = {
