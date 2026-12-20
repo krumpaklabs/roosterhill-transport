@@ -699,12 +699,14 @@ export type Part =
   /**
    * A globe of places, turned to face them, with routes between them as curves and home as a filled dot (the
    * passport). `label` says what it shows; `note` is a line under it. It turns by dragging where script runs.
+   * `countries` (ISO codes) draws every country's outline with these filled in.
    */
   | {
       kind: "globe";
       label: string;
       stops: { lat: number; lon: number; label: string; home?: boolean }[];
       arcs: { from: number; to: number }[];
+      countries?: string[];
       note?: string;
     }
   /** Countries as dashed stamps: the code, the name, then two quiet lines (first visit, how many). */
