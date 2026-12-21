@@ -2,6 +2,8 @@
 // gives the data and the Hub draws it (connector page kit), so every page looks and works alike.
 import type { Colour } from "./colours";
 import type { DaysPart } from "./days";
+import type { BigPart, FiguresPart } from "./figures";
+import type { LiftsPart } from "./lifts";
 import type { MacrosPart } from "./macros";
 import type { MoneyPart } from "./money";
 import type { NumbersPart } from "./numbers";
@@ -71,6 +73,8 @@ export type Block =
       bare?: boolean;
       /** More room inside (24px) and a 17px title, as Home's cards (the Bank page). */
       roomy?: boolean;
+      /** Ends level with the card beside it, however little it holds (the Fitness page's cards). */
+      level?: boolean;
       parts: Part[];
     }
   /**
@@ -560,7 +564,7 @@ export type Part =
    * (Bank's balance beside This month); `summary`: a big figure beside a line of bars (a day's kcal beside its macros).
    */
   | { kind: "columns"; columns: Part[][]; look?: "side" | "media" | "aside" | "pair" | "summary" }
-  | { kind: "big"; value: string; of?: string; label?: string; note?: string; tone?: "good" }
+  | BigPart
   | {
       kind: "bars";
       /** `rows`: one bar a row with a line between, as Bank's spending by category; `inline`: side by side, each
@@ -594,15 +598,7 @@ export type Part =
   | { kind: "tags"; tags: Tag[]; note?: string }
   /** Numbered steps, in order (a recipe's). */
   | { kind: "steps"; steps: string[]; empty?: string }
-  /** Figures side by side, each with its icon: a recipe's kcal, macros, time and cost. */
-  | {
-      kind: "figures";
-      /** `plain`: no icons, bigger figures (an exercise's estimated max). `inline`: one line, the value bold then
-       * its label (640 kcal 48 g protein). */
-      look?: "plain" | "inline";
-      /** `note`: a small line under the figure (a range, 145 to 218 g). */
-      items: { label: string; value: string; unit?: string; icon?: string; tone?: "good"; note?: string }[];
-    }
+  | FiguresPart
   | {
       kind: "week";
       days: {
@@ -647,6 +643,7 @@ export type Part =
       strong?: boolean;
     }
   | DaysPart
+  | LiftsPart
   /** A line chart of values in order, oldest first; `area` fills under it. `label` says what it shows. */
   | {
       kind: "line";
