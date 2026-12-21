@@ -743,7 +743,7 @@ export type Part =
       kind: "globe";
       label: string;
       stops: { lat: number; lon: number; label: string; home?: boolean }[];
-      arcs: { from: number; to: number }[];
+      arcs: { from: number; to: number; ground?: boolean }[];
       countries?: string[];
       /** A smaller globe (320 across), for beside a list. */
       small?: boolean;

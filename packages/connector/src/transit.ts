@@ -16,13 +16,23 @@ export type Journey = {
   length: string;
   text?: string;
   warn?: string;
+  /** The ends are places with no times (a train the Person entered): their names in `time`, `place` left empty. */
+  places?: boolean;
 };
 
 /**
  * One leg of a journey bar: a walk (dotted) or a ride with its line's short name in its colours; a ride with no `line`
  * is drawn in the kit's ink (a flight).
  */
-export type LegBar = { minutes: number; walk?: boolean; label?: string; line?: LineColour };
+export type LegBar = {
+  minutes: number;
+  walk?: boolean;
+  label?: string;
+  line?: LineColour;
+  /** A leg by train, bus or ferry the Person entered: soft grey, with its icon before the label. */
+  soft?: boolean;
+  icon?: string;
+};
 
 /**
  * One line of a timeline (Transport): a stop with a dot, a stop passed on the way (a small dot), the ride between two
