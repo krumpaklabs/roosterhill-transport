@@ -2,12 +2,15 @@
 // gives the data and the Hub draws it (connector page kit), so every page looks and works alike.
 import type { Colour } from "./colours";
 import type { DaysPart } from "./days";
+import type { MacrosPart } from "./macros";
 import type { MoneyPart } from "./money";
 import type { PhotoCard } from "./photo-card";
+import type { KitItem, PlannerTab, StepsItem } from "./planner";
 import type { NothingPart, RowsPart } from "./rows";
 import type { JourneyPart, LineColour, StationPart, TimelineItem } from "./transit";
 import type { PageWindow, WindowField } from "./window";
 
+export type { KitItem, PlannerTab, StepsItem } from "./planner";
 export type { NothingPart, Row, RowsPart } from "./rows";
 export type { PageWindow, WindowField } from "./window";
 
@@ -81,6 +84,8 @@ export type Block =
       form?: InlineForm;
       remove?: string;
       side?: boolean;
+      /** In the cards' grid, as wide as a wide card (a recipe's photos beside its portion). */
+      span?: "wide";
     }
   /**
    * A search bar of the modern kit, across the page above the cards (Transport's From, To, When and Go): each field a
@@ -299,32 +304,6 @@ export type CardItem = {
   href?: string;
   hrefLabel?: string;
 };
-
-/** One item of a steps block: a name, a line, a chip (a swap, say), a hint, and its steps. */
-export type StepsItem = {
-  name: string;
-  detail?: string;
-  chip?: string;
-  hint?: string;
-  steps: { label: string; done: boolean; form: InlineForm }[];
-};
-
-/** One tab of a planner: its rows (a row may say what it replaced), a line under them, and buttons. */
-export type PlannerTab = {
-  label: string;
-  on: boolean;
-  /** Rows in order; a row's `actions` are small icon buttons at its end (remove an exercise). */
-  rows: { name: string; was?: string; value?: string; actions?: InlineForm[] }[];
-  empty?: string;
-  note?: string;
-  actions?: InlineForm[];
-};
-
-/**
- * One thing on a planner's checklist: on or off, toggled by its form; `amount` is a small number field beside it,
- * sent as soon as it changes (the heaviest dumbbell, say).
- */
-export type KitItem = { label: string; on: boolean; form: InlineForm; amount?: InlineForm };
 
 /**
  * A form inside another block, such as a Vote button on a ranked row or the note box under a list. With only hidden
@@ -568,6 +547,7 @@ export type Part =
   /** `prices` sets each value larger, as a price to compare, close under a line of text above (a leg's flights). */
   | RowsPart
   | NothingPart
+  | MacrosPart
   | StationPart
   | JourneyPart
   | { kind: "panel"; parts: Part[] }
@@ -781,6 +761,8 @@ export type ConnectorPage = {
   title?: string;
   badge?: string;
   lede?: string;
+  /** Tags in a line under the title (a recipe's Batch of 4, 35 min, In the plan 4 times). */
+  tags?: Tag[];
   /** A − and + with a value between, beside the title (a recipe's portions). */
   stepper?: { label: string; value: string; less: InlineForm; more: InlineForm };
   /** Buttons beside the title; one with `pressed` shows as chosen (In this week). */
