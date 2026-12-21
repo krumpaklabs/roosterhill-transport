@@ -558,7 +558,7 @@ export type Part =
    * (Bank's balance beside This month); `summary`: a big figure beside a line of bars (a day's kcal beside its macros).
    */
   | { kind: "columns"; columns: Part[][]; look?: "side" | "media" | "aside" | "pair" | "summary" }
-  | { kind: "big"; value: string; of?: string; label?: string; note?: string }
+  | { kind: "big"; value: string; of?: string; label?: string; note?: string; tone?: "good" }
   | {
       kind: "bars";
       /** `rows`: one bar a row with a line between, as Bank's spending by category; `inline`: side by side, each
