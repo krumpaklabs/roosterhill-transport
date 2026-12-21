@@ -4,9 +4,11 @@ import type { Colour } from "./colours";
 import type { DaysPart } from "./days";
 import type { MoneyPart } from "./money";
 import type { PhotoCard } from "./photo-card";
-import type { Journey, JourneyPart, LegBar, LineColour, StationPart, TimelineItem } from "./transit";
+import type { NothingPart, RowsPart } from "./rows";
+import type { JourneyPart, LineColour, StationPart, TimelineItem } from "./transit";
 import type { PageWindow, WindowField } from "./window";
 
+export type { NothingPart, Row, RowsPart } from "./rows";
 export type { PageWindow, WindowField } from "./window";
 
 /** One figure on a page: a label, a value and a line of context. */
@@ -561,92 +563,11 @@ export type Tag = {
   colour?: Colour;
 };
 
-/**
- * A row of the modern kit: a tick that posts its form, a small label (the meal), a photo (a Connector file, or null
- * for a blank one), its title with tags and a detail line, a figure, and where it opens (`href`).
- */
-export type Row = {
-  tick?: { on: boolean; label: string; form: { action: string; fields?: Record<string, string> } };
-  lead?: string;
-  /** A letter or number in a small square (a workout's letter), round with `round`, amber with `acc`. */
-  /** A letter or number in a tile; `icon` draws an icon in place of the text (an exercise's, "ex-squat"). */
-  /** `wide` makes room for a short word (Out, Back). */
-  /** `square`: a 40px tile with a small icon, as Home's rows (a bill's repeat, a watch's bell). */
-  /** A tile in a thing's own colour (a payment's category): tinted ground, the icon in the colour. */
-  mark?: {
-    text: string;
-    colour?: Colour;
-    round?: boolean;
-    tone?: "acc";
-    icon?: string;
-    line?: LineColour;
-    wide?: boolean;
-    square?: boolean;
-  };
-  /** A small grey icon at the row's start, with no tile (a watch's bell). */
-  icon?: string;
-  /** The title in plain weight, for a line of writing (a note). */
-  plain?: boolean;
-  photo?: string | null;
-  title: string;
-  /** Grey words right after the title (a flight's number after its airline). */
-  titleNote?: string;
-  tags?: Tag[];
-  detail?: string;
-  value?: string;
-  /** A small grey line under the value (the points a fare earns). */
-  valueNote?: string;
-  /** Amber words right after the value (a train's delay, +2). */
-  valueDelay?: string;
-  /** Another site over https the row opens in a new tab (a seller of the fare), with an arrow out at its end. */
-  out?: string;
-  /** The figure in grey, the label (an amount) in bold: an ingredient's row. */
-  quiet?: boolean;
-  href?: string;
-  done?: boolean;
-  /** A button at the row's end (Use, Add). */
-  button?: Control;
-  /** A tag at the row's end, where a figure would go (All clear). */
-  end?: Tag;
-  /** A tag on the title's line, right after it (a flight's Picked). */
-  titleTag?: Tag;
-  /** Grey words with an icon before the row's end: how a trip reaches a stop (a plane, Flight; a train, €95). */
-  how?: { icon: string; text: string };
-  /** People as small round initials before the row's end (who voted for a flight). */
-  people?: string[];
-  /** A fact: the title quiet on the left, the value on the right (Last checked · 07:00 today). */
-  fact?: boolean;
-  /** A second figure after `value`, in grey and left out on a phone (the next departure's time). */
-  later?: string;
-  /** A journey as a bar under the detail: each leg as wide as its minutes (Transport). */
-  legs?: LegBar[];
-  /**
-   * Journeys under the title, one per line (a flight's out and back): when, the start's time and place, a bar of its
-   * legs with a summary under it, and the end's time and place. The row's tags then sit under them.
-   */
-  journeys?: Journey[];
-  /**
-   * A short bar with a label over it, between the text and the button (a bank's access: 180 days). The row's tags then
-   * sit on the title's line.
-   */
-  meter?: { label: string; pct: number; tone?: "good" | "acc" };
-  /**
-   * Labelled things in a grid of two columns in place of the detail (a day's four meals). The row's `lead` is then
-   * the bold first column, with the tags under it.
-   */
-  cells?: { label: string; value: string }[];
-  /** A tag under the value (Up 2.5 kg). */
-  valueTag?: Tag;
-  /** The value in green, amber or red (money in); with `dot`, a dot in it before the title (a review's check). */
-  tone?: "good" | "acc" | "bad";
-  dot?: boolean;
-};
-
 /** One part of a card or a window. */
 export type Part =
   /** `prices` sets each value larger, as a price to compare, close under a line of text above (a leg's flights). */
-  /** `two`: in two columns, filled down then across, one on a phone (bills due in the next 30 days). */
-  | { kind: "rows"; rows: Row[]; empty?: string; look?: "prices" | "two" }
+  | RowsPart
+  | NothingPart
   | StationPart
   | JourneyPart
   | { kind: "panel"; parts: Part[] }

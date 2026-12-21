@@ -1,7 +1,8 @@
 // What every Connector Worker offers the Hub over its service binding (ADR 0002). The Hub decides who is asking, from
 // the Person Access signed in; a Connector never reads that from anything an Agent sends.
 
-import type { Block, ConnectorPage, PageWindow, Part, Tag } from "./page";
+import type { Block, ConnectorPage, Part, Tag } from "./page";
+import type { PageWindow } from "./window";
 
 /** A JSON Schema object, as MCP carries a tool's input. */
 export type JsonSchema = { type: "object"; properties?: Record<string, unknown>; required?: string[] };
