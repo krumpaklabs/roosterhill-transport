@@ -14,6 +14,8 @@ export type Journey = {
   to: { time: string; place: string; plus?: string };
   bar: LegBar[];
   length: string;
+  /** Plain words right after the bold length (in all). */
+  lengthWords?: string;
   text?: string;
   warn?: string;
   /** The ends are places with no times (a train the Person entered): their names in `time`, `place` left empty. */
@@ -32,6 +34,9 @@ export type LegBar = {
   /** A leg by train, bus or ferry the Person entered: soft grey, with its icon before the label. */
   soft?: boolean;
   icon?: string;
+  /** Words under the piece: how long a flight flies (bold), or how long a wait is (in a pill, amber when `long`). */
+  note?: string;
+  long?: boolean;
 };
 
 /**
@@ -71,9 +76,14 @@ export type TimelineItem =
       detail?: string;
       by?: string;
       sub?: string;
+      /** How long it takes, bold at the right (4h 30m flight). */
+      length?: string;
     }
-  /** `icon`: in place of the walker (a clock, for a change of planes). */
-  | { kind: "walk"; text: string; icon?: string; tag?: Tag };
+  /**
+   * `icon`: in place of the walker (a clock, for a change of planes). `box`: the text bold in a soft box, with `detail`
+   * under it, amber when `long` (a wait between flights).
+   */
+  | { kind: "walk"; text: string; icon?: string; tag?: Tag; box?: boolean; detail?: string; long?: boolean };
 
 /** A line's badge: its short name in its own colours (the 2 of tram 2). */
 export type LineMark = { label: string; line: LineColour };

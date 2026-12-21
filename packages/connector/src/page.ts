@@ -798,7 +798,8 @@ export type Part =
       kind: "numbers";
       /** `big`: the stats look with large figures (a month's money); `small`: smaller figures, four in a row (a flight's facts). */
       look?: "stats" | "big" | "small";
-      items: { label: string; value: string; unit?: string; note?: string; share?: number }[];
+      /** `tone` acc: the tile in amber (a long wait between flights). */
+      items: { label: string; value: string; unit?: string; note?: string; share?: number; tone?: "acc" }[];
     }
   /**
    * A small form right in the card (a home airport to pick). With `auto` it sends itself as soon as a choice changes,
