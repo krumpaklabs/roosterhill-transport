@@ -72,6 +72,8 @@ export type Widget = {
   title: string;
   meta?: string;
   tag?: Tag;
+  /** A figure in bold at the head's end (a category's total). */
+  value?: string;
   parts: Part[];
   /**
    * Views to switch between under the parts, picked with a switch in the head (the passport's Globe and Stamps): the
