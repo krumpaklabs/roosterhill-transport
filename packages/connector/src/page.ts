@@ -4,9 +4,11 @@ import type { Colour } from "./colours";
 import type { DaysPart } from "./days";
 import type { MacrosPart } from "./macros";
 import type { MoneyPart } from "./money";
+import type { NumbersPart } from "./numbers";
 import type { PhotoCard } from "./photo-card";
 import type { KitItem, PlannerTab, StepsItem } from "./planner";
 import type { NothingPart, RowsPart } from "./rows";
+import type { ThingsPart } from "./things";
 import type { JourneyPart, LineColour, StationPart, TimelineItem } from "./transit";
 import type { PageWindow, WindowField } from "./window";
 
@@ -609,7 +611,7 @@ export type Part =
         today?: boolean;
         past?: boolean;
         cook?: boolean;
-        cells: { label: string; value: string }[];
+        cells: { label: string; value: string; href?: string }[];
         foot?: string;
         done?: boolean;
       }[];
@@ -706,18 +708,8 @@ export type Part =
       controls: Control[];
       next?: { label: string; kg?: number; reps: number };
     }
-  /** Figures as soft tiles side by side (a finished workout's kg lifted and records). */
-  /**
-   * `stats`: the label over the figure, its unit small after it, a grey line under it, and a bar when `share` (0 to
-   * 100) is given (the week's kcal and macros against the targets).
-   */
-  | {
-      kind: "numbers";
-      /** `big`: the stats look with large figures (a month's money); `small`: smaller figures, four in a row (a flight's facts). */
-      look?: "stats" | "big" | "small";
-      /** `tone` acc: the tile in amber (a long wait between flights). */
-      items: { label: string; value: string; unit?: string; note?: string; share?: number; tone?: "acc" }[];
-    }
+  | NumbersPart
+  | ThingsPart
   /**
    * A small form right in the card (a home airport to pick). With `auto` it sends itself as soon as a choice changes,
    * and its button shows only without a script.

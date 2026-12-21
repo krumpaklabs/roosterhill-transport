@@ -238,6 +238,8 @@ export * from "./colours";
 export * from "./days";
 export * from "./macros";
 export * from "./money";
+export * from "./numbers";
 export * from "./page";
 export * from "./photo-card";
+export * from "./things";
 export * from "./transit";
