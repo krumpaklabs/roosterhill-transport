@@ -5,6 +5,9 @@ import type { DaysPart } from "./days";
 import type { MoneyPart } from "./money";
 import type { PhotoCard } from "./photo-card";
 import type { Journey, JourneyPart, LegBar, LineColour, StationPart, TimelineItem } from "./transit";
+import type { PageWindow, WindowField } from "./window";
+
+export type { PageWindow, WindowField } from "./window";
 
 /** One figure on a page: a label, a value and a line of context. */
 export type Stat = { label: string; value: string; unit?: string; note?: string; accent?: boolean };
@@ -460,6 +463,8 @@ export type Control =
       small?: boolean;
       /** A slow form (a flight search): the wait window shows while it runs. */
       wait?: Wait;
+      /** Flips the card's tiles back or on (the recipes' arrows), with no address or form of its own. */
+      flip?: "back" | "on";
     }
   | {
       kind: "switch";
@@ -649,14 +654,15 @@ export type Part =
    * Parts side by side; `side` keeps the first column narrow (a small globe beside a trip's stops); `media`: the
    * first is a narrow photo beside the rest (a recipe in the chat); `aside`: the first fills the width beside a
    * narrow column (the passport's globe beside its totals); `pair`: each column a card of its own, the second wider
-   * (Bank's balance beside This month).
+   * (Bank's balance beside This month); `summary`: a big figure beside a line of bars (a day's kcal beside its macros).
    */
-  | { kind: "columns"; columns: Part[][]; look?: "side" | "media" | "aside" | "pair" }
+  | { kind: "columns"; columns: Part[][]; look?: "side" | "media" | "aside" | "pair" | "summary" }
   | { kind: "big"; value: string; of?: string; label?: string; note?: string }
   | {
       kind: "bars";
-      /** `rows`: one bar a row with a line between, as Bank's spending by category. */
-      look?: "rows";
+      /** `rows`: one bar a row with a line between, as Bank's spending by category; `inline`: side by side, each
+       * figure over its bar (a day's macros). */
+      look?: "rows" | "inline";
       bars: {
         label: string;
         value: number;
@@ -849,125 +855,6 @@ export type Part =
       items: TimelineItem[];
     }
   | MoneyPart;
-
-/** A field in a window's form. `chips` are choices as chips: one (radio) or many (`multiple`, checkboxes). */
-export type WindowField = {
-  name: string;
-  label: string;
-  /**
-   * A text field that suggests as the Person types, from the Connector's `suggest` (ConnectorWithSuggest) for this
-   * list, as in the search bar. The picked one's value is sent as `<name>Id` beside the text.
-   */
-  suggest?: string;
-  /** For `suggest`: the picked one's value that goes with `value`, when there is one. */
-  valueId?: string;
-  /** For `suggest`: the words when nothing matches (No airports found). */
-  suggestNone?: string;
-  /**
-   * `find` is a search over its form's chips as you type, with an Add button for a word none of them has: it adds a
-   * picked chip named `adds` to the form's `own` chips. Without a script it is a plain text field.
-   */
-  kind?:
-    | "text"
-    | "number"
-    | "select"
-    | "textarea"
-    | "hidden"
-    | "chips"
-    | "date"
-    | "time"
-    | "find"
-    | "switch"
-    | "checks"
-    | "rule"
-    | "amount"
-    | "file";
-  /** A short figure at the end of the label's line (a range, 145 to 218). */
-  note?: string;
-  /** A small link at the end of the label's line, to another window (`#<id>`): Measure it. */
-  link?: { label: string; href: string };
-  /**
-   * For `rule`: a line that follows what is picked in its form, the text of the first rule whose fields all match (a
-   * number within `[low, high]`); `set` fills in fields until the Person picks them. `value` is the line before any
-   * script runs.
-   */
-  rules?: { when: Record<string, string | [number, number]>; text: string; set?: Record<string, string> }[];
-  /** Two `half` fields in a row sit side by side (From and To). */
-  half?: boolean;
-  /** Folded under the form's `more` (the search's times, length, price and airlines). */
-  more?: boolean;
-  /** The label is for screen readers only (a row of option chips that speak for themselves). */
-  quiet?: boolean;
-  /**
-   * For a switch: a line under its label, and a word in a tile before it (Out, Back). For an `amount` (a row: the
-   * label after a dot in its `colour`, `detail` in grey, a short number box at its end; a budget): the grey words. A
-   * `file` is a box to drop a file on or choose one (a bank's CSV), sent as its text, 2 MB at most; `accept` says which.
-   */
-  detail?: string;
-  colour?: Colour;
-  accept?: string;
-  /** For a switch: drawn in a soft box of its own (an account's Savings). */
-  boxed?: boolean;
-  mark?: string;
-  adds?: string;
-  /** For chips: the group that `find` adds to (Your own); hidden while it has none. */
-  own?: boolean;
-  /** For chips with `multiple`: the picked values reach `act` as one field, one value a line. */
-  value?: string;
-  /** For chips with `multiple`: the values already picked. */
-  values?: string[];
-  /**
-   * `amount` asks a number right beside the chip once it is picked (dumbbells up to 24 kg), sent as its own field.
-   * For `checks` (a list of rows to tick, the stops a search found): `detail` is the line under a row's label, and
-   * `done` a word shown instead of its box when it can't be picked again (Added).
-   */
-  options?: {
-    value: string;
-    label: string;
-    detail?: string;
-    done?: string;
-    amount?: { name: string; label: string; unit: string; value?: string; max?: number; step?: number };
-  }[];
-  multiple?: boolean;
-  placeholder?: string;
-  required?: boolean;
-  min?: number;
-  max?: number;
-  step?: number;
-};
-
-/**
- * A pop-up window of the modern kit, opened by a link to `#<id>`: its parts, then a form (its fields and a submit
- * button), or only controls.
- */
-export type PageWindow = {
-  id: string;
-  title: string;
-  parts?: Part[];
-  /** `icon` goes on the submit button: `sparkles` marks one that writes something for Claude. */
-  form?: {
-    action: string;
-    fields: WindowField[];
-    /** A slow form (a flight search): the wait window shows while it runs. */
-    wait?: Wait;
-    submit: string;
-    danger?: boolean;
-    icon?: string;
-    cancel?: string;
-    /**
-     * A chips field whose chosen chip's words follow `submit` on the button (Link ING); the kit's script keeps them
-     * current as another is picked.
-     */
-    submitWith?: string;
-    /** The words of the fold that holds the `more` fields, open when `open` (one of them is set). */
-    more?: { label: string; open?: boolean };
-  };
-  /** Parts under the form (what a search found). */
-  below?: Part[];
-  controls?: Control[];
-  /** Wider than the usual 480px: 520px, or 560px with "more" (rows with a price and a button). */
-  wide?: boolean | "more";
-};
 
 export type ConnectorPage = {
   title?: string;
