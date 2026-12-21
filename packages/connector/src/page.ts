@@ -1,5 +1,6 @@
 // The page vocabulary: the blocks, parts, rows, controls and windows a Connector's page is made of. The Connector
 // gives the data and the Hub draws it (connector page kit), so every page looks and works alike.
+import type { DaysPart } from "./days";
 import type { Journey, JourneyPart, LegBar, LineColour, StationPart, TimelineItem } from "./transit";
 
 /** One figure on a page: a label, a value and a line of context. */
@@ -716,15 +717,7 @@ export type Part =
       /** Bold, as a value under a `label` (an app id). */
       strong?: boolean;
     }
-  /**
-   * The days of a week side by side, each with a mark in it (a workout's letter, Run): circles, or `squares` with
-   * room for a word. `done` is filled, `today` ringed, `soft` lightly tinted.
-   */
-  | {
-      kind: "days";
-      look?: "squares";
-      days: { label: string; mark?: string; tone?: "done" | "today" | "soft" }[];
-    }
+  | DaysPart
   /** A line chart of values in order, oldest first; `area` fills under it. `label` says what it shows. */
   | {
       kind: "line";
