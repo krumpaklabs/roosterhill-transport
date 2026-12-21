@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import type { Connector } from "@roosterhill/connector";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { call } from "../src/tools";
 import { Transitous } from "../src/transitous";
 import { fakeTransitous, GEOCODE, PLAN, STOPTIMES } from "./fake";
@@ -27,6 +27,17 @@ function withPlanner(answers: Record<string, unknown>) {
 }
 
 const json = (r: { text: string }) => JSON.parse(r.text);
+
+// The stand-in departures leave at fixed times on 21 Dec 2026, so every test runs a few minutes before them. On the
+// real clock a departure that has left drops off the card, and the test fails from then on.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-21T07:10:00Z"));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("the Transport Connector", () => {
   it("has no web address", async () => {
