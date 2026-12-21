@@ -231,6 +231,8 @@ export interface ConnectorWithMail extends Connector {
   mailSent(ids: number[]): void | Promise<void>;
 }
 
+export * from "./colours";
 export * from "./days";
 export * from "./page";
+export * from "./photo-card";
 export * from "./transit";

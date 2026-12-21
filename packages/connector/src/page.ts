@@ -1,6 +1,8 @@
 // The page vocabulary: the blocks, parts, rows, controls and windows a Connector's page is made of. The Connector
 // gives the data and the Hub draws it (connector page kit), so every page looks and works alike.
+import type { Colour } from "./colours";
 import type { DaysPart } from "./days";
+import type { PhotoCard } from "./photo-card";
 import type { Journey, JourneyPart, LegBar, LineColour, StationPart, TimelineItem } from "./transit";
 
 /** One figure on a page: a label, a value and a line of context. */
@@ -542,8 +544,14 @@ export type BarField = {
 
 /** A small label of the modern kit: grey, amber (`acc`) or green (`good`). */
 /** `bad` is red (over a budget). `big` draws it taller, as a state at a row's end (Under, 1.4 months). */
-/** `icon` draws a small icon before the words (a flight's bags). */
-export type Tag = { text: string; tone?: "acc" | "good" | "bad"; big?: boolean; icon?: string };
+/** `icon` draws a small icon before the words (a flight's bags); `colour` tints it (a Bank category). */
+export type Tag = {
+  text: string;
+  tone?: "acc" | "good" | "bad";
+  big?: boolean;
+  icon?: string;
+  colour?: Colour;
+};
 
 /**
  * A row of the modern kit: a tick that posts its form, a small label (the meal), a photo (a Connector file, or null
@@ -646,6 +654,8 @@ export type Part =
         unit: string;
         /** `ink` is a black bar (a month's spending within its usual), the others coloured. */
         tone?: "acc" | "good" | "violet" | "ink";
+        /** A thing's own colour, for the bar and a dot before its label (a Bank category); wins over `tone`. */
+        colour?: Colour;
         /** The figure as written in place of `value / target unit` (€312), with a grey `note` after it (usual €360). */
         shown?: string;
         note?: string;
@@ -860,6 +870,8 @@ export type Part =
         label: string;
         pct: number;
         tone: "good" | "acc" | "bad";
+        /** A dot before the name, in the thing's own colour (a Bank category). */
+        colour?: Colour;
         value: string;
         of: string;
         tag?: Tag;
@@ -883,21 +895,6 @@ export type Part =
   | { kind: "filter"; action: string; name: string; label: string; value?: string; controls: Control[] }
   /** Short sections, each a heading with a tag at its end and a line of text under it (a monthly review). */
   | { kind: "sections"; items: { title: string; tag?: Tag; text: string }[] };
-
-/** One card of a `cards` part. The photo is another site's https address (Unsplash), credited under the card. */
-export type PhotoCard = {
-  href?: string;
-  photo?: {
-    src: string;
-    alt: string;
-    credit?: { name: string; href: string; site: string; siteHref: string };
-  };
-  title: string;
-  tag?: Tag;
-  value?: string;
-  line?: string;
-  ask?: { text: string; controls: Control[] };
-};
 
 /** A field in a window's form. `chips` are choices as chips: one (radio) or many (`multiple`, checkboxes). */
 export type WindowField = {
@@ -949,10 +946,11 @@ export type WindowField = {
   quiet?: boolean;
   /**
    * For a switch: a line under its label, and a word in a tile before it (Out, Back). For an `amount` (a row: the
-   * label, `detail` in grey, a short number box at its end; a budget): the grey words. A `file` is a box to drop a
-   * file on or choose one (a bank's CSV), sent as its text, 2 MB at most; `accept` says which.
+   * label after a dot in its `colour`, `detail` in grey, a short number box at its end; a budget): the grey words. A
+   * `file` is a box to drop a file on or choose one (a bank's CSV), sent as its text, 2 MB at most; `accept` says which.
    */
   detail?: string;
+  colour?: Colour;
   accept?: string;
   /** For a switch: drawn in a soft box of its own (an account's Savings). */
   boxed?: boolean;
