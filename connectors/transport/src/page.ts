@@ -11,6 +11,8 @@ import type {
   TimelineItem,
 } from "@roosterhill/connector";
 import { COUNTRIES } from "./countries";
+import { badge, lineColour, MODE_WORD, RAIL, rideTitle } from "./lines";
+import { nextStop, stationPart } from "./station";
 import type { SavedRoute, SavedStop } from "./store";
 import { type Departure, type Journey, type Leg, minutesBetween, SOURCES_URL, type Stop } from "./transitous";
 
@@ -64,48 +66,6 @@ export type PageData = {
   /** Set when the planner couldn't be reached, so the page says so once. */
   down: boolean;
   now: Date;
-};
-
-export const RAIL = /RAIL|LONG_DISTANCE|COACH_RAIL|TRAIN/;
-
-/** A line's own colours, or the mode's when the operator sends none (GVB's open data has none). */
-export function lineColour(mode: string, color?: string, textColor?: string): LineColour {
-  if (color) return { color, ink: textColor ?? (dark(color) ? "#ffffff" : "#111111") };
-  if (RAIL.test(mode)) return { color: "#ffc917", ink: "#003082" };
-  if (mode === "TRAM") return { color: "#2f6fd6", ink: "#ffffff" };
-  if (mode === "SUBWAY" || mode === "METRO") return { color: "#1f8a4c", ink: "#ffffff" };
-  if (mode === "BUS") return { color: "#7a3fa0", ink: "#ffffff" };
-  if (mode === "FERRY") return { color: "#0e7490", ink: "#ffffff" };
-  return { color: "#555555", ink: "#ffffff" };
-}
-
-function dark(hex: string) {
-  const v = Number.parseInt(hex.slice(1), 16);
-  const lum = 0.299 * ((v >> 16) & 255) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255);
-  return lum < 150;
-}
-
-const MODE_WORD: Record<string, string> = {
-  TRAM: "Tram",
-  BUS: "Bus",
-  SUBWAY: "Metro",
-  METRO: "Metro",
-  FERRY: "Ferry",
-  TROLLEYBUS: "Trolleybus",
-};
-
-/** "Tram 2 to Centraal", or "Intercity to Utrecht Centraal" for a train whose line is its kind. */
-export function rideTitle(mode: string, line: string | undefined, headsign: string | undefined) {
-  const word = MODE_WORD[mode];
-  const name = word ? `${word} ${line ?? ""}`.trim() : (line ?? (RAIL.test(mode) ? "Train" : "Ride"));
-  return headsign ? `${name} to ${headsign}` : name;
-}
-
-/** The line's short name for its badge: "2", "IC", "52". */
-const BADGE: Record<string, string> = { intercity: "IC", sprinter: "SPR", stoptrein: "ST", sneltrein: "SNT" };
-export const badge = (line: string | undefined) => {
-  const word = (line ?? "").split(" ")[0] ?? "";
-  return BADGE[word.toLowerCase()] ?? (word.slice(0, 5) || "•");
 };
 
 /** A time as the stop's own clock shows it (08:12). */
@@ -243,44 +203,36 @@ function planBar(d: PageData): Block {
 }
 
 function soonCard(d: PageData): Block {
-  const row = (s: Soon, i: number): Row => {
-    const dep = s.first;
-    const tag = delayTag(dep.cancelled, dep.delayMin);
-    const where = [dep.track ? `Track ${dep.track}` : undefined, operator(dep.agency)]
-      .filter(Boolean)
-      .join(" · ");
-    return {
-      mark: { text: badge(dep.line), line: lineColour(dep.mode, dep.color, dep.textColor) },
-      title: rideTitle(dep.mode, dep.line, dep.headsign),
-      ...(tag ? { tags: [tag] } : {}),
-      ...(where ? { detail: where } : {}),
-      value: inMinutes(dep.time, d.now, s.tz),
-      ...(s.next ? { later: inMinutes(s.next.time, d.now, s.tz) } : {}),
-      href: `#dep-${i}`,
-    };
-  };
   const empty = d.down
     ? "The journey planner can't be reached right now."
     : "Add a stop to see what leaves soon.";
-  // One group per kept stop, in the Person's order: its name, then what leaves from it. The window ids stay those
-  // of d.soon, which lists the stops in the same order.
-  const groups: Part[] =
+  // One sign per kept stop, in the Person's order, its departures by direction. Each opens its window, whose id is
+  // its place in d.soon.
+  const parts: Part[] =
     d.down || d.stops.length === 0
       ? [{ kind: "rows", rows: [], empty }]
-      : d.stops.flatMap((stop): Part[] => [
-          { kind: "text", text: shortName(stop.name), label: true },
-          {
-            kind: "rows",
-            rows: d.soon.flatMap((s, i) => (s.stop.id === stop.id ? [row(s, i)] : [])),
+      : d.stops.map((stop) => {
+          const mine = d.soon.flatMap((s, i) => (s.stop.id === stop.id ? [{ s, i }] : []));
+          return stationPart({
+            name: shortName(stop.name),
+            tz: mine[0]?.s.tz,
+            waiting: mine.map(({ s, i }) => ({
+              dep: s.first,
+              next: nextStop(s.trip, stop.name),
+              href: `#dep-${i}`,
+            })),
+            now: d.now,
+            perWay: 2,
+            ways: 4,
             empty: "Nothing leaves here in the next while.",
-          },
-        ]);
+          });
+        });
   return {
     kind: "card",
-    title: "Leaving soon",
+    title: "Your stops",
     span: "wide",
     aside: [button("Stop", { icon: "plus", look: "sec", href: "#add-stop" })],
-    parts: groups,
+    parts,
   };
 }
 
@@ -290,24 +242,35 @@ function routesCard(d: PageData): Block {
     title: "Your routes",
     span: "narrow",
     aside: [button("Add a route", { icon: "plus", look: "icon", href: "#add-route" })],
-    parts: [
-      {
-        kind: "rows",
-        rows: d.routes.map((r, i): Row => {
+    parts: d.routes.length
+      ? d.routes.map((r, i): Part => {
           const j = r.journey;
-          if (!j) return { title: r.route.name, detail: "No journey found now" };
-          const tz = j.legs[0]?.from.tz;
-          return {
-            title: r.route.name,
-            detail: duration(j.minutes),
-            legs: legBars(j),
-            value: `Leave ${clockAt(j.start, tz)}`,
-            href: `#route-${i}`,
-          };
-        }),
-        empty: "Keep a trip you make often, such as home to work.",
-      },
-    ],
+          if (!j) return { kind: "rows", rows: [{ title: r.route.name, detail: "No journey found now" }] };
+          return { ...journeyPart(j), name: r.route.name, href: `#route-${i}` };
+        })
+      : [{ kind: "rows", rows: [], empty: "Keep a trip you make often, such as home to work." }],
+  };
+}
+
+/** A journey's times, length, bar and rides, each ride with its direction (kit/journey). */
+export function journeyPart(j: Journey): Extract<Part, { kind: "journey" }> {
+  const tz = j.legs[0]?.from.tz;
+  const rides = j.legs.filter((l) => l.mode !== "WALK");
+  return {
+    kind: "journey",
+    start: clockAt(j.start, tz),
+    end: clockAt(j.end, tz),
+    duration: duration(j.minutes),
+    note: transfers(j),
+    legs: legBars(j),
+    rides: rides.map((l) => ({
+      mark: { label: badge(l.line), line: lineColour(l.mode, l.color, l.textColor, l.line) },
+      title: rideTitle(l.mode, l.line, undefined),
+      to: l.headsign ?? shortName(l.to.name),
+      note: l.from.track
+        ? `${RAIL.test(l.mode) ? "track" : "platform"} ${l.from.track}`
+        : `${l.stops.length + 1} stops`,
+    })),
   };
 }
 
@@ -347,34 +310,39 @@ export function legBars(j: Journey): LegBar[] {
       : {
           minutes: Math.max(1, l.minutes),
           label: badge(l.line),
-          line: lineColour(l.mode, l.color, l.textColor),
+          line: lineColour(l.mode, l.color, l.textColor, l.line),
         },
   );
 }
 
-/** A journey as a timeline: each leg's first stop, the ride or walk, the stops passed, and the last stop. */
-export function journeyTimeline(j: Journey): TimelineItem[] {
+/**
+ * A journey as a timeline: each leg's first stop, the ride or walk, the stops passed, and the last stop. `brief` (a
+ * chat card) leaves out the stops passed and says each ride's direction, stops and minutes instead.
+ */
+export function journeyTimeline(j: Journey, brief = false): TimelineItem[] {
   const items: TimelineItem[] = [];
   const tz = j.legs[0]?.from.tz;
   const first = j.legs[0]?.from.name;
   const name = (n: string) => shortName(n, first);
   const seg = (l: Leg | undefined): LineColour | "walk" | undefined =>
-    !l ? undefined : l.mode === "WALK" ? "walk" : lineColour(l.mode, l.color, l.textColor);
+    !l ? undefined : l.mode === "WALK" ? "walk" : lineColour(l.mode, l.color, l.textColor, l.line);
   const rides = (l: Leg | undefined) => l !== undefined && l.mode !== "WALK";
   j.legs.forEach((leg, i) => {
     const before = j.legs[i - 1];
     const after = j.legs[i + 1];
     const own = seg(leg);
     // Where the last ride ends: get off after so many stops. A walk between two rides is a change.
+    // (A brief timeline says the stops on the ride itself.)
     const where = rides(before)
-      ? `Get off · ${(before as Leg).stops.length + 1} stops`
+      ? brief
+        ? undefined
+        : `Get off · ${(before as Leg).stops.length + 1} stops`
       : leg.from.track
         ? `Track ${leg.from.track}`
         : undefined;
-    // Where a run of NS trains starts: its ticket's price (ns.ts).
-    const detail = [where, leg.fare ? `2nd class ${euros(leg.fare.cents)}` : undefined]
-      .filter(Boolean)
-      .join(" · ");
+    // Where a run of NS trains starts: its ticket's price (ns.ts). A brief timeline says it on the ride.
+    const price = leg.fare ? `2nd class ${euros(leg.fare.cents)}` : undefined;
+    const detail = [where, brief ? undefined : price].filter(Boolean).join(" · ");
     items.push({
       kind: "stop",
       time: clockAt(leg.from.time, tz),
@@ -393,7 +361,7 @@ export function journeyTimeline(j: Journey): TimelineItem[] {
           rides(before) && rides(after) ? `Change · ${minutes} min${track}` : `Walk ${minutes} min${metres}`,
       });
     } else {
-      const line = lineColour(leg.mode, leg.color, leg.textColor);
+      const line = lineColour(leg.mode, leg.color, leg.textColor, leg.line);
       const tag =
         delayTag(leg.cancelled, leg.delayMin) ??
         (leg.live ? { text: "On time", tone: "good" as const } : undefined);
@@ -401,18 +369,28 @@ export function journeyTimeline(j: Journey): TimelineItem[] {
         kind: "ride",
         line,
         label: badge(leg.line),
-        title: rideTitle(leg.mode, leg.line, leg.headsign),
+        title: brief
+          ? `${rideTitle(leg.mode, leg.line, undefined)} → ${leg.headsign ?? name(leg.to.name)}`
+          : rideTitle(leg.mode, leg.line, leg.headsign),
+        ...(brief
+          ? {
+              sub: [`${leg.stops.length + 1} stops`, duration(Math.max(1, leg.minutes)), price]
+                .filter(Boolean)
+                .join(" · "),
+            }
+          : {}),
         ...(tag ? { tag } : {}),
       });
-      for (const stop of leg.stops)
-        items.push({
-          kind: "stop",
-          time: clockAt(stop.time, tz),
-          name: name(stop.name),
-          small: true,
-          up: line,
-          down: line,
-        });
+      if (!brief)
+        for (const stop of leg.stops)
+          items.push({
+            kind: "stop",
+            time: clockAt(stop.time, tz),
+            name: name(stop.name),
+            small: true,
+            up: line,
+            down: line,
+          });
     }
   });
   const last = j.legs[j.legs.length - 1];
@@ -549,7 +527,7 @@ const duration = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h 
 /** One departure: when it and the next two leave, and the stops around the Person's, with where it is now. */
 function departureWindow(s: Soon, i: number, now: Date): PageWindow {
   const dep = s.first;
-  const line = lineColour(dep.mode, dep.color, dep.textColor);
+  const line = lineColour(dep.mode, dep.color, dep.textColor, dep.line);
   const title = rideTitle(dep.mode, dep.line, dep.headsign);
   const later = [s.next, s.after]
     .filter((d): d is Departure => d !== undefined)

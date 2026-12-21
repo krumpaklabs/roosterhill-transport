@@ -2,7 +2,8 @@ import { env } from "cloudflare:workers";
 import type { Block, PageWindow, Part, Row } from "@roosterhill/connector";
 import { describe, expect, it } from "vitest";
 import { act, clockToday, loadPage, nextOfEachLine } from "../src/actions";
-import { lineColour, shortName, transportPage } from "../src/page";
+import { lineColour } from "../src/lines";
+import { shortName, transportPage } from "../src/page";
 import { transportStoreFor } from "../src/store";
 import { Transitous } from "../src/transitous";
 import { fakeTransitous, GEOCODE, PLAN, STOPTIMES, TRIP } from "./fake";
@@ -29,6 +30,8 @@ const card = (blocks: Block[], title: string) =>
   blocks.find((b): b is Extract<Block, { kind: "card" }> => b.kind === "card" && b.title === title);
 const rows = (parts: Part[] | undefined): Row[] =>
   (parts ?? []).flatMap((p) => (p.kind === "rows" ? p.rows : []));
+const stations = (parts: Part[] | undefined) =>
+  (parts ?? []).filter((p): p is Extract<Part, { kind: "station" }> => p.kind === "station");
 const win = (windows: PageWindow[] | undefined, id: string) => windows?.find((w) => w.id === id);
 
 describe("the Transport page", () => {
@@ -36,7 +39,7 @@ describe("the Transport page", () => {
     const page = transportPage(await loadPage(store(), planner(), NOW));
     expect(page.controls?.[0]).toMatchObject({ label: "Choose a country", href: "#country" });
     expect(page.blocks[0]).toMatchObject({ kind: "bar", action: "plan" });
-    const soon = card(page.blocks, "Leaving soon");
+    const soon = card(page.blocks, "Your stops");
     expect(soon?.parts[0]).toMatchObject({
       kind: "rows",
       rows: [],
@@ -73,19 +76,32 @@ describe("the Transport page", () => {
     });
 
     const page = transportPage(await loadPage(me, p, NOW));
-    const soon = card(page.blocks, "Leaving soon");
-    // Each kept stop under its own name.
-    expect(soon?.parts[0]).toEqual({ kind: "text", text: "Overtoom", label: true });
-    const [tram] = rows(soon?.parts);
-    expect(tram).toMatchObject({
-      mark: { text: "2", line: { color: "#004699", ink: "#ffffff" } },
-      title: "Tram 2 to Centraal Station",
-      tags: [{ text: "+3 min", tone: "acc" }],
-      detail: "Track B · GVB",
-      value: "2 min",
-      later: "7 min",
-      href: "#dep-0",
+    // Each kept stop as its sign: the mode's icon, its name, the lines that call there, live or not.
+    const [stop] = stations(card(page.blocks, "Your stops")?.parts);
+    expect(stop).toMatchObject({
+      name: "Overtoom",
+      icon: "tram",
+      live: true,
+      lines: [{ label: "2", line: { color: "#004699", ink: "#ffffff" } }],
     });
+    // Then its departures by direction: where they go and from which platform, minutes to go over the clock.
+    expect(stop?.directions).toEqual([
+      {
+        title: "Towards Centraal Station",
+        detail: "Platform B",
+        departures: [
+          {
+            mark: { label: "2", line: { color: "#004699", ink: "#ffffff" } },
+            to: "Centraal Station",
+            when: "2",
+            unit: "min",
+            note: "08:18",
+            late: "+3",
+            href: "#dep-0",
+          },
+        ],
+      },
+    ]);
   });
 
   it("adds several stops at once, marks those already kept, and stays open to add more", async () => {
@@ -138,12 +154,50 @@ describe("the Transport page", () => {
     await me.saveStop({ id: "b", name: "Amsterdam, Leidseplein", lat: 1, lon: 2 });
     await me.saveStop({ id: "a", name: "Amsterdam, Overtoom", lat: 1, lon: 2 });
     const page = transportPage(await loadPage(me, planner(ALL), NOW));
-    const parts = card(page.blocks, "Leaving soon")?.parts ?? [];
-    expect(parts.map((p) => p.kind)).toEqual(["text", "rows", "text", "rows"]);
-    expect(parts.filter((p) => p.kind === "text").map((p) => p.text)).toEqual(["Leidseplein", "Overtoom"]);
-    const [first, second] = parts.filter((p) => p.kind === "rows").map((p) => p.rows.map((r) => r.href));
+    const signs = stations(card(page.blocks, "Your stops")?.parts);
+    expect(signs.map((s) => s.name)).toEqual(["Leidseplein", "Overtoom"]);
+    const [first, second] = signs.map((s) => s.directions.flatMap((d) => d.departures.map((x) => x.href)));
     expect(first?.length).toBeGreaterThan(0);
     expect(second?.[0]).toBe(`#dep-${first?.length}`);
+  });
+
+  it("splits a stop by platform, each side named by where it goes and the stop it calls at next", async () => {
+    const me = store();
+    await me.saveStop({ id: "a", name: "Amsterdam, Overtoom", lat: 1, lon: 2 });
+    const [tram, later] = STOPTIMES.stopTimes;
+    const twoSides = {
+      ...STOPTIMES,
+      stopTimes: [
+        { ...tram, place: { ...tram?.place, track: undefined, stopId: "q-east" } },
+        {
+          ...later,
+          headsign: "Osdorp De Aker",
+          displayName: "1",
+          routeShortName: "1",
+          place: { ...later?.place, stopId: "q-west" },
+        },
+      ],
+    };
+    const page = transportPage(await loadPage(me, planner({ ...ALL, "/api/v6/stoptimes": twoSides }), NOW));
+    const [stop] = stations(card(page.blocks, "Your stops")?.parts);
+    expect(stop?.lines.map((l) => l.label)).toEqual(["1", "2"]);
+    expect(stop?.directions.map((d) => [d.title, d.detail, d.back])).toEqual([
+      ["Towards Centraal Station", "Next stop Dam", undefined],
+      ["Towards Osdorp De Aker", undefined, true],
+    ]);
+  });
+
+  it("shows a timetable's clock times over about how long, when the operator shares no live times", async () => {
+    const me = store();
+    await me.saveStop({ id: "a", name: "Amsterdam, Overtoom", lat: 1, lon: 2 });
+    const timetable = { ...STOPTIMES, stopTimes: STOPTIMES.stopTimes.slice(1) };
+    const page = transportPage(await loadPage(me, planner({ ...ALL, "/api/v6/stoptimes": timetable }), NOW));
+    const [stop] = stations(card(page.blocks, "Your stops")?.parts);
+    expect(stop?.live).toBe(false);
+    expect(stop?.directions[0]?.departures[0]).toMatchObject({ when: "08:23", note: "about 7 min" });
+    // A line with no colour of its own gets a steady one of its own, not the mode's.
+    expect(stop?.lines[0]?.line).toEqual(lineColour("TRAM", undefined, undefined, "2"));
+    expect(stop?.lines[0]?.line).not.toEqual(lineColour("TRAM"));
   });
 
   it("draws a departure's run as a timeline: where the tram is now, and the Person's stop", async () => {
@@ -216,10 +270,11 @@ describe("the Transport page", () => {
       notice: { kind: "ok", text: "Home to work kept." },
     });
     const page = transportPage(await loadPage(me, p, NOW));
-    expect(rows(card(page.blocks, "Your routes")?.parts)[0]).toMatchObject({
-      title: "Home to work",
-      detail: "46 min",
-      value: "Leave 08:16",
+    expect(card(page.blocks, "Your routes")?.parts[0]).toMatchObject({
+      kind: "journey",
+      name: "Home to work",
+      duration: "46 min",
+      start: "08:16",
       href: "#route-0",
     });
     expect(rows(card(page.blocks, "Disruptions")?.parts)[0]).toMatchObject({
@@ -297,7 +352,7 @@ describe("the Transport page", () => {
     await act(me, planner(ALL), "find-stop", { q: "Overtoom" });
     await act(me, planner(ALL), "add-stops", { ids: "nl-OpenOV_stoparea:1" });
     const page = transportPage(await loadPage(me, planner(), NOW));
-    expect(card(page.blocks, "Leaving soon")?.parts[0]).toMatchObject({
+    expect(card(page.blocks, "Your stops")?.parts[0]).toMatchObject({
       empty: "The journey planner can't be reached right now.",
     });
   });
@@ -346,5 +401,15 @@ describe("the Transport page", () => {
     expect(lineColour("TRAM")).toEqual({ color: "#2f6fd6", ink: "#ffffff" });
     expect(lineColour("REGIONAL_RAIL")).toEqual({ color: "#ffc917", ink: "#003082" });
     expect(lineColour("BUS", "#ffee00")).toEqual({ color: "#ffee00", ink: "#111111" });
+  });
+
+  it("gives lines 1 to 8 at a stop eight different colours", () => {
+    const colours = ["1", "2", "3", "4", "5", "6", "7", "8"].map(
+      (l) => lineColour("TRAM", undefined, undefined, l).color,
+    );
+    expect(new Set(colours).size).toBe(8);
+    expect(lineColour("BUS", undefined, undefined, "N85")).toEqual(
+      lineColour("BUS", undefined, undefined, "N85"),
+    );
   });
 });

@@ -24,8 +24,9 @@ const PAGE = "/c/transport";
 /** Stops and routes asked about per page: enough for a day's travel, few enough to stay a light Transitous user. */
 const MAX_STOPS = 4;
 const MAX_ROUTES = 5;
-/** Lines shown per stop under Leaving soon. */
-const MAX_SOON = 4;
+/** Under Your stops, per stop: the platforms (directions) shown, and the lines shown on each. */
+const MAX_WAYS = 4;
+const MAX_PER_WAY = 2;
 const MAX_SUGGEST = 8;
 
 /** A picked stop id as Transitous gave it (nl-OpenOV_stoparea:123): no spaces, and short. */
@@ -123,7 +124,7 @@ export async function loadPage(
   };
 }
 
-/** Per stop, each line to each place once, with its next two times; soonest first across all stops. */
+/** Per stop, each line to each place once, with its next two times; soonest first within each stop. */
 export function nextOfEachLine(
   boards: { stop: SavedStop; tz?: string | undefined; departures: Departure[] }[],
   now: Date,
@@ -140,12 +141,19 @@ export function nextOfEachLine(
       else if (!seen.next) seen.next = d;
       else if (!seen.after) seen.after = d;
     }
-    // Each stop on its own, soonest first, a few lines each so one busy station doesn't push the others off.
-    out.push(
-      ...[...byLine.values()]
-        .sort((a, b) => Date.parse(a.first.time) - Date.parse(b.first.time))
-        .slice(0, MAX_SOON),
-    );
+    // Each stop on its own, soonest first: a few platforms (each a direction), a few lines each, so one busy
+    // station doesn't push the others off.
+    const perWay = new Map<string, number>();
+    for (const s of [...byLine.values()].sort(
+      (a, b) => Date.parse(a.first.time) - Date.parse(b.first.time),
+    )) {
+      const way = s.first.quay ?? s.first.track ?? "";
+      const n = perWay.get(way) ?? 0;
+      if (n === 0 && perWay.size >= MAX_WAYS) continue;
+      if (n >= MAX_PER_WAY) continue;
+      perWay.set(way, n + 1);
+      out.push(s);
+    }
   }
   return out;
 }

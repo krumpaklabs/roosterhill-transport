@@ -1,6 +1,6 @@
 import { PersonStore, personStore } from "@roosterhill/connector/store";
 
-/** A stop the Person keeps on their page, for Leaving soon. */
+/** A stop the Person keeps on their page, under Your stops. */
 export type SavedStop = { id: string; name: string; lat: number; lon: number; country?: string | undefined };
 
 /** A trip the Person makes often, such as Home to work: two places, by stop id or `lat,lon`. */

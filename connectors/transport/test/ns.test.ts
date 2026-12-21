@@ -105,6 +105,10 @@ describe("NS train prices", () => {
       (i) => i.kind === "stop" && i.name === "Amsterdam Centraal" && i.down !== "walk",
     );
     expect(board).toMatchObject({ detail: "Track 5 · 2nd class €8.70" });
+    // A chat card's brief timeline says the price on the train ride, not on the stop.
+    const brief = journeyTimeline(js[0] as Journey, true);
+    expect(brief.find((i) => i.kind === "ride" && i.sub?.endsWith("2nd class €8.70"))).toBeDefined();
+    expect(brief.some((i) => i.kind === "stop" && i.detail?.includes("€"))).toBe(false);
 
     const me = transportStoreFor(env, "ns@example.com");
     const planner = new Transitous(fakeTransitous({ "/api/v6/plan": PLAN }).fetcher);

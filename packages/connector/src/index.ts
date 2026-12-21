@@ -82,6 +82,11 @@ export type Widget = {
   buttons?: WidgetButton[];
   /** Full screen, with a close button in the head that puts it back in the chat. */
   fullscreen?: boolean;
+  /**
+   * No head: the first part brings its own (a stop's sign, a journey's times), and the title only names the card for
+   * screen readers.
+   */
+  plain?: boolean;
 };
 
 /** A widget's button: `href` is one of the Connector's own pages (/c/<id>...), `ask` the words sent to Claude. */

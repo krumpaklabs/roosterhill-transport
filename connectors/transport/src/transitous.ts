@@ -42,6 +42,8 @@ export type Departure = {
   live: boolean;
   delayMin?: number | undefined;
   track?: string | undefined;
+  /** The platform's own stop id: each side of the street, or each platform, is a stop of its own in the feed. */
+  quay?: string | undefined;
   color?: string | undefined;
   textColor?: string | undefined;
   agency?: string | undefined;
@@ -185,6 +187,7 @@ export class Transitous {
         live,
         delayMin: live ? minutesBetween(scheduled, time) : undefined,
         track: s(p.track) ?? s(p.scheduledTrack),
+        quay: s(p.stopId),
         color: color(t.routeColor),
         textColor: color(t.routeTextColor),
         agency: s(t.agencyName),

@@ -83,15 +83,15 @@ describe("the Transport Connector", () => {
     const { run } = withPlanner({ "/api/v6/stoptimes": STOPTIMES });
     await run(me, "save_stop", { stop_id: "a", name: "Overtoom", lat: 52.36, lon: 4.87, country: "NL" });
     const card = (await run(me, "departures", { stop: "Overtoom" })).widget;
-    expect(card).toMatchObject({ title: "Overtoom", meta: "Tram · live from GVB", tag: { text: "Live" } });
-    const rows = card?.parts[0]?.kind === "rows" ? card.parts[0].rows : [];
-    expect(rows[0]).toMatchObject({
-      mark: { text: "2", tone: "acc" },
-      title: "Centraal Station",
-      detail: "Platform B · Tram 2",
-      value: "08:18",
-      valueDelay: "+3",
-    });
+    // No head of its own: the stop's sign is the card's head.
+    expect(card).toMatchObject({ title: "Overtoom", plain: true });
+    const stop = card?.parts[0]?.kind === "station" ? card.parts[0] : undefined;
+    expect(stop).toMatchObject({ name: "Overtoom", icon: "tram", live: true, lines: [{ label: "2" }] });
+    expect(stop?.directions[0]).toMatchObject({ title: "Towards Centraal Station", detail: "Platform B" });
+    const [tram] = stop?.directions[0]?.departures ?? [];
+    expect(tram).toMatchObject({ mark: { label: "2" }, to: "Centraal Station", late: "+3" });
+    // Minutes to go over the clock time, or the clock time alone once it is an hour or more away.
+    expect([tram?.when, tram?.note]).toContain("08:18");
     expect(card?.buttons?.map((b) => b.label)).toEqual(["Plan a journey", "Open Transport"]);
   });
 
@@ -105,6 +105,29 @@ describe("the Transport Connector", () => {
     expect(card?.title).toBe(name);
     const asks = card?.buttons?.flatMap((b) => (b.ask ? [b.ask] : []));
     expect(asks).toEqual(["Plan a journey from stop nl_stop:1.", "Save stop nl_stop:1 as one of my stops."]);
+  });
+
+  it("shows the first journey as a card: its times, a bar of its legs, and each ride with its direction", async () => {
+    const me = person();
+    const { run } = withPlanner({ "/api/v1/geocode": GEOCODE, "/api/v6/plan": PLAN });
+    await run(me, "save_stop", { stop_id: "nl-OpenOV_stoparea:1", name: "Overtoom", lat: 52.36, lon: 4.87 });
+    const card = (await run(me, "plan_journey", { from: "overtoom", to: "Utrecht" })).widget;
+    // (The stand-in planner finds Overtoom for any name.)
+    expect(card).toMatchObject({ plain: true, title: "Overtoom to Overtoom" });
+    expect(card?.parts[0]).toMatchObject({ kind: "journey", big: true, start: "08:16", duration: "46 min" });
+    const line = card?.parts[1];
+    const rides = line?.kind === "timeline" ? line.items.filter((i) => i.kind === "ride") : [];
+    expect(rides[0]).toMatchObject({
+      title: expect.stringContaining(" → "),
+      sub: expect.stringMatching(/stops · /),
+    });
+    // No stops passed on the way in the chat: the page's window has those.
+    expect(line?.kind === "timeline" && line.items.some((i) => i.kind === "stop" && i.small)).toBe(false);
+    // The buttons name the places by id, never by the names the feed wrote.
+    expect(card?.buttons?.map((b) => b.ask)).toEqual([
+      expect.stringMatching(/^Show later journeys from nl-OpenOV_stoparea:1 to /),
+      expect.stringMatching(/^Save the route from nl-OpenOV_stoparea:1 to /),
+    ]);
   });
 
   it("plans from a kept stop's name to a stop found by name", async () => {

@@ -1,7 +1,6 @@
 // The page vocabulary: the blocks, parts, rows, controls and windows a Connector's page is made of. The Connector
 // gives the data and the Hub draws it (connector page kit), so every page looks and works alike.
-
-import type { Journey, LegBar, LineColour, TimelineItem } from "./transit";
+import type { Journey, JourneyPart, LegBar, LineColour, StationPart, TimelineItem } from "./transit";
 
 /** One figure on a page: a label, a value and a line of context. */
 export type Stat = { label: string; value: string; unit?: string; note?: string; accent?: boolean };
@@ -625,6 +624,8 @@ export type Row = {
 export type Part =
   /** `prices` sets each value larger, as a price to compare, close under a line of text above (a leg's flights). */
   | { kind: "rows"; rows: Row[]; empty?: string; look?: "prices" }
+  | StationPart
+  | JourneyPart
   | { kind: "panel"; parts: Part[] }
   /**
    * Parts side by side; `side` keeps the first column narrow (a small globe beside a trip's stops); `media`: the

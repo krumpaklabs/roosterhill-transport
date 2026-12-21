@@ -3,9 +3,10 @@ import { failed } from "@roosterhill/connector/answer";
 import { ArgError, num, str } from "@roosterhill/connector/args";
 import { COUNTRIES, countryCode } from "./countries";
 import { GUIDE } from "./skill";
+import { nextStop } from "./station";
 import { type SavedStop, transportStoreFor } from "./store";
-import { SOURCES_URL, type Stop, Transitous, TransitousError } from "./transitous";
-import { departuresWidget } from "./widgets";
+import { type Departure, SOURCES_URL, type Stop, Transitous, TransitousError } from "./transitous";
+import { departuresWidget, journeyWidget } from "./widgets";
 
 const place = {
   type: "string",
@@ -67,7 +68,9 @@ export const TOOLS: ConnectorTool[] = [
     title: "Plan a journey",
     description:
       "Journeys door to door on public transport: each with its walks, lines, stops on the way, tracks and live " +
-      "delays. Leaves now unless a time is given. It finds no fares and never books.",
+      "delays. Leaves now unless a time is given. It finds no fares and never books. The Person sees the first " +
+      "journey as a card in the chat.",
+    widget: true,
     inputSchema: {
       type: "object",
       properties: {
@@ -98,7 +101,7 @@ export const TOOLS: ConnectorTool[] = [
   {
     name: "save_stop",
     title: "Keep a stop",
-    description: "Keeps a stop on the Person's page, for Leaving soon. Find it with find_stop first.",
+    description: "Keeps a stop on the Person's page, under Your stops. Find it with find_stop first.",
     inputSchema: {
       type: "object",
       properties: {
@@ -232,14 +235,17 @@ export async function call(
           (await store.country()) ?? undefined,
           kept,
         );
-        const { stop: name, tz, departures } = await planner.departures(stop.place, count);
+        // A few more than asked, so each direction has some; the card shows up to three per direction.
+        const { stop: name, tz, departures } = await planner.departures(stop.place, Math.max(count, 12));
+        const next = await nextStops(planner, departures, name);
         return {
-          ...ok({ stop: name, departures, source: SOURCES_URL }),
+          ...ok({ stop: name, departures: departures.slice(0, count), source: SOURCES_URL }),
           widget: departuresWidget({
             stop: name,
             id: stop.place,
             tz,
             departures,
+            next,
             saved: kept.some((k) => k.id === stop.place),
             now: new Date(),
           }),
@@ -254,7 +260,21 @@ export async function call(
           at: time(args),
           arriveBy: args.arrive_by === true,
         });
-        return ok({ from: from.name, to: to.name, journeys, source: SOURCES_URL });
+        const first = journeys[0];
+        return {
+          ...ok({ from: from.name, to: to.name, journeys, source: SOURCES_URL }),
+          ...(first
+            ? {
+                widget: journeyWidget({
+                  from: from.name,
+                  to: to.name,
+                  fromPlace: from.place,
+                  toPlace: to.place,
+                  journey: first,
+                }),
+              }
+            : {}),
+        };
       }
       case "leaving_soon": {
         const stops = await store.stops();
@@ -320,4 +340,22 @@ export async function call(
       return undefined;
     });
   }
+}
+
+/** The stop each platform's first vehicle calls at next, by trip id: one run looked up per platform, four at most. */
+async function nextStops(planner: Transitous, departures: Departure[], stop: string) {
+  const firsts = new Map<string, Departure>();
+  for (const d of departures) {
+    const way = d.quay ?? d.track ?? "";
+    if (!firsts.has(way) && d.tripId) firsts.set(way, d);
+  }
+  const next = new Map<string, string>();
+  await Promise.all(
+    [...firsts.values()].slice(0, 4).map(async (d) => {
+      const trip = await planner.trip(d.tripId as string).catch(() => undefined);
+      const after = nextStop(trip, stop);
+      if (after) next.set(d.tripId as string, after);
+    }),
+  );
+  return next;
 }
