@@ -2,6 +2,7 @@
 // gives the data and the Hub draws it (connector page kit), so every page looks and works alike.
 import type { Colour } from "./colours";
 import type { DaysPart } from "./days";
+import type { MoneyPart } from "./money";
 import type { PhotoCard } from "./photo-card";
 import type { Journey, JourneyPart, LegBar, LineColour, StationPart, TimelineItem } from "./transit";
 
@@ -508,6 +509,8 @@ export type Control =
       options: { value: string; label: string; on?: boolean }[];
       form: { action: string; fields?: Record<string, string> };
     }
+  /** A search box: Enter posts `action` with `name` set to what was typed (Payments). */
+  | { kind: "search"; label: string; name: string; value?: string; action: string }
   /** A − and + with the value between (a recipe's portions). */
   | {
       kind: "stepper";
@@ -564,8 +567,10 @@ export type Row = {
   /** A letter or number in a tile; `icon` draws an icon in place of the text (an exercise's, "ex-squat"). */
   /** `wide` makes room for a short word (Out, Back). */
   /** `square`: a 40px tile with a small icon, as Home's rows (a bill's repeat, a watch's bell). */
+  /** A tile in a thing's own colour (a payment's category): tinted ground, the icon in the colour. */
   mark?: {
     text: string;
+    colour?: Colour;
     round?: boolean;
     tone?: "acc";
     icon?: string;
@@ -627,21 +632,26 @@ export type Row = {
   cells?: { label: string; value: string }[];
   /** A tag under the value (Up 2.5 kg). */
   valueTag?: Tag;
+  /** The value in green, amber or red (money in); with `dot`, a dot in it before the title (a review's check). */
+  tone?: "good" | "acc" | "bad";
+  dot?: boolean;
 };
 
 /** One part of a card or a window. */
 export type Part =
   /** `prices` sets each value larger, as a price to compare, close under a line of text above (a leg's flights). */
-  | { kind: "rows"; rows: Row[]; empty?: string; look?: "prices" }
+  /** `two`: in two columns, filled down then across, one on a phone (bills due in the next 30 days). */
+  | { kind: "rows"; rows: Row[]; empty?: string; look?: "prices" | "two" }
   | StationPart
   | JourneyPart
   | { kind: "panel"; parts: Part[] }
   /**
    * Parts side by side; `side` keeps the first column narrow (a small globe beside a trip's stops); `media`: the
    * first is a narrow photo beside the rest (a recipe in the chat); `aside`: the first fills the width beside a
-   * narrow column (the passport's globe beside its totals).
+   * narrow column (the passport's globe beside its totals); `pair`: each column a card of its own, the second wider
+   * (Bank's balance beside This month).
    */
-  | { kind: "columns"; columns: Part[][]; look?: "side" | "media" | "aside" }
+  | { kind: "columns"; columns: Part[][]; look?: "side" | "media" | "aside" | "pair" }
   | { kind: "big"; value: string; of?: string; label?: string; note?: string }
   | {
       kind: "bars";
@@ -838,64 +848,7 @@ export type Part =
       head?: { line: LineColour; label: string; text: string };
       items: TimelineItem[];
     }
-  /**
-   * A total in big figures with soft tiles under it, each opening a window or page (Bank: all accounts, then each
-   * account with its mark, name, tag, amount and a line).
-   */
-  | {
-      kind: "total";
-      label: string;
-      value: string;
-      aside?: string;
-      tiles: {
-        href: string;
-        mark: string;
-        title: string;
-        label: string;
-        tag?: Tag;
-        value: string;
-        line?: string;
-      }[];
-    }
-  /** Figures side by side: a small label over each, `good` in green (In, Out, Left). */
-  | { kind: "split"; items: { label: string; value: string; tone?: "good" }[] }
-  /** Two bars per column, money in (green) beside money out (amber), scaled to the biggest (six months). */
-  | { kind: "pairs"; label: string; items: { label: string; a: number; b: number }[] }
-  /**
-   * Bars with a name before and "`value` of `of`" after (budgets): `good` green, `acc` amber, `bad` red; a tag after
-   * them when there is one (€28 over).
-   */
-  | {
-      kind: "gauges";
-      items: {
-        label: string;
-        pct: number;
-        tone: "good" | "acc" | "bad";
-        /** A dot before the name, in the thing's own colour (a Bank category). */
-        colour?: Colour;
-        value: string;
-        of: string;
-        tag?: Tag;
-      }[];
-      empty?: string;
-    }
-  /**
-   * A table (payments): cells in grey (`muted`), bold (`strong`), green (`good`) or as a tag. `right` columns line
-   * up their figures at the right.
-   */
-  | {
-      kind: "table";
-      columns: { label: string; right?: boolean }[];
-      rows: { text: string; muted?: boolean; strong?: boolean; good?: boolean; tag?: Tag }[][];
-      empty?: string;
-    }
-  /**
-   * A search box beside chips that narrow a list (Payments): Enter posts `action` with `name` set to what was typed;
-   * the chips are buttons of their own.
-   */
-  | { kind: "filter"; action: string; name: string; label: string; value?: string; controls: Control[] }
-  /** Short sections, each a heading with a tag at its end and a line of text under it (a monthly review). */
-  | { kind: "sections"; items: { title: string; tag?: Tag; text: string }[] };
+  | MoneyPart;
 
 /** A field in a window's form. `chips` are choices as chips: one (radio) or many (`multiple`, checkboxes). */
 export type WindowField = {
