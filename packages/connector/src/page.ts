@@ -5,6 +5,7 @@ import type { Control } from "./control";
 import type { DaysPart } from "./days";
 import type { BigPart, FiguresPart } from "./figures";
 import type { LiftsPart } from "./lifts";
+import type { LinePart } from "./line";
 import type { MacrosPart } from "./macros";
 import type { MoneyPart } from "./money";
 import type { NumbersPart } from "./numbers";
@@ -68,7 +69,7 @@ export type Block =
       /** An icon in a tile before the title (the exercise in a live workout). */
       icon?: string;
       aside?: Control[];
-      span?: "full" | "wide" | "narrow" | "half";
+      span?: "full" | "wide" | "narrow" | "half" | "third";
       /** A wide card as tall as the two narrow cards beside it, stacked (the passport's globe). */
       tall?: boolean;
       /** No card around the parts: they sit on the page itself (a rest timer, a workout's summary). */
@@ -77,6 +78,8 @@ export type Block =
       roomy?: boolean;
       /** Ends level with the card beside it, however little it holds (the Fitness page's cards). */
       level?: boolean;
+      /** One line across the page with its buttons beside it (a lift that has stalled). */
+      note?: boolean;
       /** Comes first where the cards stack, as on a phone (the Fitness page's week). */
       first?: boolean;
       parts: Part[];
@@ -558,23 +561,7 @@ export type Part =
     }
   | DaysPart
   | LiftsPart
-  /**
-   * A line chart of values in order, oldest first; `area` fills under it, with a ring on the point at `at` (the day
-   * shown). `label` says what it shows.
-   */
-  | {
-      kind: "line";
-      label: string;
-      points: number[];
-      area?: boolean;
-      at?: number;
-      /**
-       * A plain line with a dashed level across it (a price watch's target), and a line of small words under it:
-       * `start` at the left (30 days ago) and the level's `label` at the right.
-       */
-      level?: { value: number; label: string };
-      start?: string;
-    }
+  | LinePart
   /** One wide photo across the page (a trip's place) with its credit under it; an empty frame without one. */
   /** `file` is one of the Connector's own photos instead (a recipe's), drawn as a square beside other parts. */
   | { kind: "photo"; photo?: PhotoCard["photo"]; file?: string }
