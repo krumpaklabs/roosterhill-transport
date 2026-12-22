@@ -3,6 +3,7 @@
 import type { Colour } from "./colours";
 import type { Control } from "./control";
 import type { DaysPart } from "./days";
+import type { ExercisePart } from "./exercise";
 import type { BigPart, FiguresPart } from "./figures";
 import type { LiftsPart } from "./lifts";
 import type { LinePart } from "./line";
@@ -513,8 +514,6 @@ export type Part =
     }
   /** Tags in a line, with a grey note after them (from seriouseats.com). */
   | { kind: "tags"; tags: Tag[]; note?: string }
-  /** Numbered steps, in order (a recipe's). */
-  | { kind: "steps"; steps: string[]; empty?: string }
   | FiguresPart
   | {
       kind: "week";
@@ -561,6 +560,7 @@ export type Part =
     }
   | DaysPart
   | LiftsPart
+  | ExercisePart
   | LinePart
   /** One wide photo across the page (a trip's place) with its credit under it; an empty frame without one. */
   /** `file` is one of the Connector's own photos instead (a recipe's), drawn as a square beside other parts. */
