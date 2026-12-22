@@ -2,6 +2,7 @@ import type { Caller, ConnectorTool, ToolResult } from "@roosterhill/connector";
 import { failed } from "@roosterhill/connector/answer";
 import { ArgError, num, str } from "@roosterhill/connector/args";
 import { COUNTRIES, countryCode } from "./countries";
+import type { Journey } from "./legs";
 import { kindOf } from "./lines";
 import { GUIDE } from "./skill";
 import { linesOf } from "./station";
@@ -163,6 +164,15 @@ export const TOOLS: ConnectorTool[] = [
 const ok = (value: unknown): ToolResult => ({ text: JSON.stringify(value, null, 2) });
 const LATLON = /^-?\d{1,2}(\.\d+)?,\s*-?\d{1,3}(\.\d+)?$/;
 
+/** A journey as the Agent reads it: without the lines and spots that only the page's map draws. */
+const inWords = (j: Journey) => ({
+  ...j,
+  legs: j.legs.map(({ shape: _, ...leg }) => ({
+    ...leg,
+    stops: leg.stops.map(({ name, time }) => ({ name, time })),
+  })),
+});
+
 /** A place as Transitous takes it: a 'lat,lon' pair or a stop id, with a name to show. */
 export async function resolvePlace(
   planner: Transitous,
@@ -265,7 +275,7 @@ export async function call(
         });
         const first = journeys[0];
         return {
-          ...ok({ from: from.name, to: to.name, journeys, source: SOURCES_URL }),
+          ...ok({ from: from.name, to: to.name, journeys: journeys.map(inWords), source: SOURCES_URL }),
           ...(first
             ? {
                 widget: journeyWidget({

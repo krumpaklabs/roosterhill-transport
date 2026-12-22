@@ -2,6 +2,7 @@
 // the Person Access signed in; a Connector never reads that from anything an Agent sends.
 
 import type { Block, ConnectorPage, Part, Tag } from "./page";
+import type { MapSpot, MapStop } from "./transit";
 import type { PageWindow } from "./window";
 
 /** A JSON Schema object, as MCP carries a tool's input. */
@@ -200,7 +201,15 @@ export type Upload = { field: string; type: (typeof PHOTO_TYPES)[number]; bytes:
  * One suggestion as the Person types: what it is (a station), a line about it, and the value the form sends. In a list
  * of answers (WindowField `answers`) it has a tile with its `icon`, and opens `href`, a page or window of the Connector's.
  */
-export type Suggestion = { value: string; label: string; detail?: string; icon?: string; href?: string };
+export type Suggestion = {
+  value: string;
+  label: string;
+  detail?: string;
+  icon?: string;
+  href?: string;
+  /** Where it is, for a field that belongs to a map (PlanMapBlock). */
+  at?: MapSpot;
+};
 
 /**
  * Optional: a Connector whose page's text fields suggest as you type (stations, by name). The Hub calls `suggest` for
@@ -222,6 +231,14 @@ export interface ConnectorWithNotice extends Connector {
 
 export interface ConnectorWithSuggest extends Connector {
   suggest(caller: Caller, list: string, q: string): Suggestion[] | Promise<Suggestion[]>;
+}
+
+/**
+ * Optional: a Connector whose page has a map (PlanMapBlock). The Hub calls `stationsIn` for GET /c/<id>/map-stops, for
+ * the signed-in Person only, with two corners of the part looked at and its zoom (a whole number).
+ */
+export interface ConnectorWithMap extends Connector {
+  stationsIn(caller: Caller, min: MapSpot, max: MapSpot, zoom: number): MapStop[] | Promise<MapStop[]>;
 }
 
 export interface ConnectorWithFiles extends Connector {

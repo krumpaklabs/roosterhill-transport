@@ -1,10 +1,17 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
-import type { Caller, ConnectorWithActions, ConnectorWithSuggest } from "@roosterhill/connector";
+import type {
+  Caller,
+  ConnectorWithActions,
+  ConnectorWithMap,
+  ConnectorWithSuggest,
+  MapSpot,
+} from "@roosterhill/connector";
 import { cachedFetch } from "@roosterhill/connector/cached";
 import { outside } from "@roosterhill/connector/outside";
 import { act } from "./actions";
 import { freshFor } from "./cache";
 import { loadPage, suggestStops } from "./load";
+import { stationsIn } from "./map";
 import { NsPrices } from "./ns";
 import { transportPage } from "./page";
 import { SKILL } from "./skill";
@@ -17,7 +24,7 @@ export { TransportStore } from "./store";
 /** The Transport Connector the Hub calls over its service binding (packages/connector). */
 export default class TransportConnector
   extends WorkerEntrypoint<Env>
-  implements ConnectorWithActions, ConnectorWithSuggest
+  implements ConnectorWithActions, ConnectorWithMap, ConnectorWithSuggest
 {
   private planner() {
     return new Transitous(cachedFetch(caches.default, outside(), freshFor));
@@ -66,6 +73,11 @@ export default class TransportConnector
   async suggest(caller: Caller, list: string, q: string) {
     if (list !== "stops") return [];
     return suggestStops(transportStoreFor(this.env, caller.email), this.planner(), q);
+  }
+
+  /** The stations on the page's map: nothing about the Person is asked or answered. */
+  stationsIn(_caller: Caller, min: MapSpot, max: MapSpot, zoom: number) {
+    return stationsIn(this.planner(), min, max, zoom);
   }
 
   /** Deletes everything this Connector holds for the Person (Remove on the Admin page). */

@@ -155,3 +155,46 @@ export type TimelinePart = {
   head?: { line: LineColour; label: string; text: string };
   items: TimelineItem[];
 };
+
+/** A place on the map, in degrees. */
+export type MapSpot = { lat: number; lon: number };
+
+/** From or To on a plan map: a text field with suggestions, and the picked stop it holds, with its place on the map. */
+export type PlanMapField = { value?: string; valueId?: string; at?: MapSpot };
+
+/**
+ * A map to plan a journey on (Transport), across the page above the cards: From and To in a panel over it, each filled
+ * by typing or by tapping a stop, the time, and one main button. Posts to `act` as `action`, with the fields `from`,
+ * `fromId`, `to`, `toId`, `when` and `time`. The stops on the map come from `stationsIn` (ConnectorWithMap).
+ */
+export type PlanMapBlock = {
+  kind: "plan-map";
+  /** For screen readers: the map has no title on the page. */
+  title: string;
+  action: string;
+  submit: string;
+  placeholder: string;
+  /** The list both fields suggest from (ConnectorWithSuggest). */
+  suggest: string;
+  from: PlanMapField;
+  to: PlanMapField;
+  /** One of these at a time; one with `clock` shows a time field. */
+  times: { value: string; label: string; on?: boolean; clock?: boolean }[];
+  time?: string;
+  /** The clock those times are on (Europe/Amsterdam), when it is known: a time field starts at now there. */
+  tz?: string;
+  /** Which map it is (a country): what was typed on another one doesn't stay when this changes. */
+  place: string;
+  /** What the map shows when there is no journey on it. */
+  view: MapSpot & { zoom: number };
+  /**
+   * The journey between From and To, leg by leg: its `shape` (a polyline at six decimals), or a straight line between
+   * two spots when nobody knows its way; grey without a `line` (a walk).
+   */
+  ways: ({ line?: LineColour } & ({ shape: string } | { between: [MapSpot, MapSpot] }))[];
+  /** The stops the journey calls at; `change` where one gets on or off. */
+  calls: { name: string; at: MapSpot; change?: boolean }[];
+};
+
+/** A stop on the map: tapped, it fills From or To as its suggestion would. */
+export type MapStop = MapSpot & { value: string; label: string };

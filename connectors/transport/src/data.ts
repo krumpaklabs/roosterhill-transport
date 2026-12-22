@@ -1,7 +1,9 @@
 // What the Transport page is drawn from (load.ts gathers it).
+
+import type { Journey } from "./legs";
 import type { Leaving } from "./station";
 import type { SavedRoute, SavedStop } from "./store";
-import type { Journey, Stop } from "./transitous";
+import type { Stop } from "./transitous";
 
 /** One line leaving a kept stop, the stop it was kept as, and the next vehicle's whole run when it leaves soon. */
 export type Soon = Leaving & { stop: SavedStop; tz?: string | undefined; trip?: Journey | undefined };
@@ -18,7 +20,7 @@ export type LastPlan = {
   /** The stops' ids, so planning again from the bar asks for the same stops. */
   fromId?: string;
   toId?: string;
-  /** "0", "15", "30" or "60" minutes from now, or "leave" or "arrive" at `time`. */
+  /** "0" for now, or "leave" or "arrive" at `time`. */
   when: string;
   time?: string;
   journeys: Journey[];

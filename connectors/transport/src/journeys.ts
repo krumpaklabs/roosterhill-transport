@@ -10,8 +10,8 @@ import type {
   TimelineItem,
 } from "@roosterhill/connector";
 import type { LastPlan } from "./data";
+import type { Journey, Leg } from "./legs";
 import { badge, lineColour, RAIL, rideTitle } from "./lines";
-import type { Journey, Leg } from "./transitous";
 import { button, clockAt, duration, euros, shortName, transfers } from "./words";
 
 /** A journey's times, length, bar and rides, each ride with its direction (kit/journey). */

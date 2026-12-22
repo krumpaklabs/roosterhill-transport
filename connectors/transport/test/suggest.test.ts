@@ -37,8 +37,13 @@ describe("stops suggested as the Person types", () => {
     await me.saveStop({ id: "nl-kept", name: "Amsterdam, Overtoom Kept", lat: 1, lon: 2 });
     const { planner, asked } = watched({ "/api/v1/geocode": GEOCODE });
     expect(await suggestStops(me, planner, " Overtoom ")).toEqual([
-      { value: "nl-kept", label: "Overtoom Kept", detail: "Your stop" },
-      { value: "nl-OpenOV_stoparea:1", label: "Overtoom", detail: "Amsterdam · Tram, Bus" },
+      { value: "nl-kept", label: "Overtoom Kept", detail: "Your stop", at: { lat: 1, lon: 2 } },
+      {
+        value: "nl-OpenOV_stoparea:1",
+        label: "Overtoom",
+        detail: "Amsterdam · Tram, Bus",
+        at: { lat: 52.36, lon: 4.87 },
+      },
     ]);
     expect(new URL(asked[0]?.url ?? "").searchParams.get("text")).toBe("Overtoom");
   });
@@ -50,7 +55,7 @@ describe("stops suggested as the Person types", () => {
     expect(await suggestStops(me, planner, "O")).toEqual([]);
     expect(asked).toHaveLength(0);
     expect(await suggestStops(me, planner, "over")).toEqual([
-      { value: "nl-kept", label: "Overtoom", detail: "Your stop" },
+      { value: "nl-kept", label: "Overtoom", detail: "Your stop", at: { lat: 1, lon: 2 } },
     ]);
   });
 
@@ -59,7 +64,12 @@ describe("stops suggested as the Person types", () => {
     await me.setCountry("RS");
     const { planner, asked } = watched({ "/api/v1/geocode": SLAVIJA });
     expect(await suggestStops(me, planner, "Slavija")).toEqual([
-      { value: "rs-GSP_1", label: "Trg Slavija", detail: "Vračar · Tram, Trolleybus, Bus" },
+      {
+        value: "rs-GSP_1",
+        label: "Trg Slavija",
+        detail: "Vračar · Tram, Trolleybus, Bus",
+        at: { lat: 44.8, lon: 20.47 },
+      },
     ]);
     expect(new URL(asked[0]?.url ?? "").searchParams.get("language")).toBe("sr-Latn");
   });

@@ -1,9 +1,10 @@
-// The Transport page (board TransportMap): the plan bar, everything that leaves from the Person's stops, their routes
+// The Transport page (board TransportMap): From and To on a map (map.ts), everything that leaves from the Person's stops, their routes
 // with a bar per journey, and disruptions on those routes. Every row opens a window with the stops as a timeline.
 import type { Block, ConnectorPage, Control, Part, Row } from "@roosterhill/connector";
 import { COUNTRIES } from "./countries";
 import type { PageData } from "./data";
 import { journeyPart, journeysWindows, journeyWindow } from "./journeys";
+import { planMap } from "./map";
 import { stationPart } from "./station";
 import { SOURCES_URL } from "./transitous";
 import { addRouteWindow, addStopWindow, countryWindow, departureWindow, done } from "./windows";
@@ -16,7 +17,7 @@ const MAX_PER_WAY = 8;
 export function transportPage(d: PageData): ConnectorPage {
   return {
     controls: [countrySwitch(d)],
-    blocks: [planBar(d), soonCard(d), routesCard(d), alertsCard(d)],
+    blocks: [planMap(d), soonCard(d), routesCard(d), alertsCard(d)],
     windows: [
       countryWindow(d.country, d.recent),
       addStopWindow(d),
@@ -58,48 +59,6 @@ function countrySwitch(d: PageData): Control {
         form: { action: "country", fields: { country: c } },
       })),
       { label: "Another country", icon: "globe", href: "#country" },
-    ],
-  };
-}
-
-function planBar(d: PageData): Block {
-  const last = d.plan;
-  return {
-    kind: "bar",
-    title: "Plan a journey",
-    action: "plan",
-    submit: "Go",
-    fields: [
-      {
-        name: "from",
-        label: "From",
-        value: last?.from ?? "",
-        ...(last?.fromId ? { valueId: last.fromId } : {}),
-        placeholder: "Stop or station",
-        suggest: "stops",
-        required: true,
-      },
-      {
-        name: "to",
-        label: "To",
-        value: last?.to ?? "",
-        ...(last?.toId ? { valueId: last.toId } : {}),
-        placeholder: "Stop or station",
-        suggest: "stops",
-        required: true,
-      },
-      {
-        name: "when",
-        label: "When",
-        grow: 1,
-        value: last && /^\d+$/.test(last.when) ? last.when : "0",
-        options: [
-          { value: "0", label: "Leave now" },
-          { value: "15", label: "In 15 min" },
-          { value: "30", label: "In 30 min" },
-          { value: "60", label: "In an hour" },
-        ],
-      },
     ],
   };
 }

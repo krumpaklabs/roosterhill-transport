@@ -3,8 +3,9 @@
 // own stop in the feed (its quay), so departures are grouped by it: that is the direction the Person stands on.
 
 import type { Part, StopDirection } from "@roosterhill/connector";
+import { minutesBetween } from "./legs";
 import { badge, KINDS, kindOf, lineColour, RAIL } from "./lines";
-import { type Departure, minutesBetween } from "./transitous";
+import type { Departure } from "./transitous";
 import { clockAt, shortName } from "./words";
 
 /** One line to one place from one platform: its next departure and up to two after it. */

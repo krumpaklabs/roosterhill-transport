@@ -16,7 +16,7 @@ type Store = DurableObjectStub<TransportStore>;
 const PAGE = "/c/transport";
 
 /** A picked stop id as Transitous gave it (nl-OpenOV_stoparea:123): no spaces, and short. */
-const STOP_ID = /^[^\s]{3,120}$/;
+const STOP_ID = /^[^\s]{3,200}$/;
 
 const isStopId = (place: string) => STOP_ID.test(place);
 
@@ -36,18 +36,28 @@ async function placeOf(
 }
 
 /**
- * When to plan for: now or in so many minutes (the bar), or leaving at or arriving by a clock time (the options
- * window), read on the clock of the last plan's place.
+ * When to plan for: now, or leaving From at or arriving at To by a clock time, read on that stop's own clock (else the
+ * other stop's). A time more than an hour gone is tomorrow's.
  */
-function whenFrom(fields: Record<string, string>, now: Date, last: LastPlan | null) {
-  const when = fields.when ?? "0";
-  const time = fields.time ?? "";
-  if ((when === "leave" || when === "arrive") && /^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
-    const tz = last?.journeys[0]?.legs[0]?.from.tz ?? "UTC";
-    return { when, time, at: clockToday(time, tz, now), arriveBy: when === "arrive" };
-  }
-  const minutes = ["15", "30", "60"].includes(when) ? when : "0";
-  return { when: minutes, at: new Date(now.getTime() + Number(minutes) * 60_000), arriveBy: false };
+async function whenFrom(
+  planner: Transitous,
+  fields: Record<string, string>,
+  now: Date,
+  places: { from: string; to: string },
+) {
+  const { when, time = "" } = fields;
+  if (when !== "leave" && when !== "arrive") return { when: "0", at: now, arriveBy: false };
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new ArgError("Choose a time.");
+  const arriveBy = when === "arrive";
+  const [place, other] = arriveBy ? [places.to, places.from] : [places.from, places.to];
+  const clock = (p: string) => planner.timeZone(p).catch(() => undefined);
+  const tz = (await clock(place)) ?? (await clock(other));
+  // A guess would plan for another hour without a word.
+  if (!tz) throw new ArgError("The time there can't be looked up right now. Try again in a moment.");
+  const today = clockToday(time, tz, now);
+  const gone = now.getTime() - today.getTime() > 3_600_000;
+  const at = gone ? clockToday(time, tz, new Date(now.getTime() + 86_400_000)) : today;
+  return { when, time, at, arriveBy };
 }
 
 /** Today's `hh:mm` on the clock of `tz`, as a moment. */
@@ -170,7 +180,10 @@ export async function act(
         const code = country ?? undefined;
         const from = await placeOf(planner, fields, "from", "From", code, kept);
         const to = await placeOf(planner, fields, "to", "To", code, kept);
-        const { when, at, arriveBy, time } = whenFrom(fields, now, parse<LastPlan>(await store.memo("plan")));
+        const { when, at, arriveBy, time } = await whenFrom(planner, fields, now, {
+          from: from.place,
+          to: to.place,
+        });
         const journeys = await planner.plan(from.place, to.place, { at, arriveBy });
         if (prices) await prices.price(journeys).catch(() => undefined);
         const plan: LastPlan = {

@@ -2,10 +2,11 @@
 // again within a minute asks Transitous nothing new.
 import type { Suggestion } from "@roosterhill/connector";
 import type { Found, LastPlan, PageData, RouteNow, Soon } from "./data";
+import type { Journey } from "./legs";
 import type { NsPrices } from "./ns";
 import { linesOf } from "./station";
 import type { TransportStore } from "./store";
-import type { Journey, Stop, Transitous } from "./transitous";
+import type { Stop, Transitous } from "./transitous";
 import { shortName, stopDetail } from "./words";
 
 type Store = DurableObjectStub<TransportStore>;
@@ -45,7 +46,14 @@ export async function suggestStops(store: Store, planner: Transitous, q: string)
   const kept = all.filter((s) => inCountry(s, country, recent));
   const mine = kept
     .filter((s) => s.name.toLowerCase().includes(text))
-    .map((s): Suggestion => ({ value: s.id, label: shortName(s.name), detail: "Your stop" }));
+    .map(
+      (s): Suggestion => ({
+        value: s.id,
+        label: shortName(s.name),
+        detail: "Your stop",
+        at: { lat: s.lat, lon: s.lon },
+      }),
+    );
   const found = await planner.stops(q.trim(), { country: country ?? undefined }).catch(() => [] as Stop[]);
   const seen = new Set([...kept.map((s) => s.id), ...mine.map((s) => s.label)]);
   const more: Suggestion[] = [];
@@ -55,7 +63,7 @@ export async function suggestStops(store: Store, planner: Transitous, q: string)
     const key = `${label}|${detail ?? ""}`;
     if (seen.has(s.id) || seen.has(key)) continue;
     seen.add(key);
-    more.push({ value: s.id, label, ...(detail ? { detail } : {}) });
+    more.push({ value: s.id, label, ...(detail ? { detail } : {}), at: { lat: s.lat, lon: s.lon } });
   }
   return [...mine, ...more].slice(0, MAX_SUGGEST);
 }

@@ -38,10 +38,10 @@ const stations = (parts: Part[] | undefined) =>
 const win = (windows: PageWindow[] | undefined, id: string) => windows?.find((w) => w.id === id);
 
 describe("the Transport page", () => {
-  it("starts empty, with the plan bar, the country button and the Transitous credit", async () => {
+  it("starts empty, with From and To on a map, the country button and the Transitous credit", async () => {
     const page = transportPage(await loadPage(store(), planner(), NOW));
     expect(page.controls?.[0]).toMatchObject({ label: "Choose a country", href: "#country" });
-    expect(page.blocks[0]).toMatchObject({ kind: "bar", action: "plan" });
+    expect(page.blocks[0]).toMatchObject({ kind: "plan-map", action: "plan" });
     const soon = card(page.blocks, "Your stops");
     expect(soon?.parts[0]).toMatchObject({
       kind: "rows",
@@ -314,7 +314,10 @@ describe("the Transport page", () => {
     });
     const page = transportPage(await loadPage(me, p, NOW));
     expect(page.blocks[0]).toMatchObject({
-      fields: [{ value: "Overtoom" }, { value: "Overtoom" }, { value: "0" }],
+      kind: "plan-map",
+      from: { value: "Overtoom" },
+      to: { value: "Overtoom" },
+      times: [{ on: true }, { on: false }, { on: false }],
     });
     const [option] = rows(win(page.windows, "journeys")?.parts);
     expect(option).toMatchObject({ title: "08:16 → 09:02", detail: "46 min · 1 change", href: "#journey-0" });

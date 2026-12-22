@@ -2,8 +2,8 @@
 import type { PageWindow, Row, TimelineItem } from "@roosterhill/connector";
 import { COUNTRIES } from "./countries";
 import type { PageData, Soon } from "./data";
+import type { Journey } from "./legs";
 import { badge, lineColour, MODE_WORD, rideTitle } from "./lines";
-import type { Journey } from "./transitous";
 import { button, clockAt, inMinutes, shortName, stopDetail } from "./words";
 
 export const done = button("Done", { look: "pri", href: "#close" });

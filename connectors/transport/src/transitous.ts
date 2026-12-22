@@ -3,7 +3,21 @@
 // the app and a contact, a visible link to https://transitous.org/sources/, and a word with them before more than
 // 720 journey plans a day. This file only reads; it never sends anything about the Person but the places asked for.
 
+import {
+  called,
+  color,
+  type Journey,
+  type LegStop,
+  minutesBetween,
+  n,
+  type Raw,
+  type Spot,
+  s,
+  spot,
+  toJourney,
+} from "./legs";
 import { trainLine } from "./lines";
+import { type MapStation, stationsOf } from "./map-stations";
 import { metres, ownStops } from "./same-station";
 
 const BASE = "https://api.transitous.org";
@@ -69,60 +83,8 @@ export type Departure = {
   onward?: LegStop[] | undefined;
 };
 
-export type LegStop = { name: string; time: string };
-
-/** One part of a journey: a walk, or a ride on one line. */
-export type Leg = {
-  mode: string;
-  line?: string | undefined;
-  headsign?: string | undefined;
-  color?: string | undefined;
-  textColor?: string | undefined;
-  agency?: string | undefined;
-  from: {
-    name: string;
-    time: string;
-    track?: string | undefined;
-    tz?: string | undefined;
-    lat?: number | undefined;
-    lon?: number | undefined;
-  };
-  to: {
-    name: string;
-    time: string;
-    track?: string | undefined;
-    lat?: number | undefined;
-    lon?: number | undefined;
-  };
-  stops: LegStop[];
-  minutes: number;
-  meters?: number | undefined;
-  live: boolean;
-  delayMin?: number | undefined;
-  cancelled: boolean;
-  alerts: string[];
-  /** What the ride costs from here to the end of its run of trains, where the operator says (NS, in ns.ts). */
-  fare?: { cents: number } | undefined;
-};
-
-export type Journey = { start: string; end: string; minutes: number; transfers: number; legs: Leg[] };
-
 /** A Transitous answer we couldn't use: shown to the Agent as it is, never thrown past a tool. */
 export class TransitousError extends Error {}
-
-type Raw = Record<string, unknown>;
-const s = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
-const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
-const color = (v: unknown) =>
-  typeof v === "string" && /^[0-9a-f]{6}$/i.test(v) ? `#${v.toLowerCase()}` : undefined;
-
-/** Whole minutes between two ISO times; undefined when either is missing. */
-export function minutesBetween(from?: string | undefined, to?: string): number | undefined {
-  if (!from || !to) return undefined;
-  const a = Date.parse(from);
-  const b = Date.parse(to);
-  return Number.isNaN(a) || Number.isNaN(b) ? undefined : Math.round((b - a) / 60_000);
-}
 
 export class Transitous {
   constructor(private readonly fetcher: Fetch = (r) => fetch(r)) {}
@@ -144,7 +106,7 @@ export class Transitous {
    */
   async stops(
     text: string,
-    opts: { country?: string | undefined; near?: { lat: number; lon: number } | undefined } = {},
+    opts: { country?: string | undefined; near?: Spot | undefined } = {},
   ): Promise<Stop[]> {
     const raw = await this.get("/api/v1/geocode", {
       text,
@@ -199,7 +161,7 @@ export class Transitous {
       around.departures.map((d) => d.stop ?? ""),
     );
     // On a vehicle's way, a name alone isn't enough: every big city has a Centraal.
-    const here = (p: Called | undefined) =>
+    const here = (p: LegStop | undefined) =>
       p !== undefined && own(p.name) && (p.name === stop || (at && p.at ? metres(at, p.at) < 1_000 : false));
     const leaves = (d: Calling) => !(d.arrives && here(d.endsAt));
     const near = around.departures.filter((d) => own(d.stop ?? ""));
@@ -238,6 +200,23 @@ export class Transitous {
     };
   }
 
+  /** The clock a stop keeps (Europe/Amsterdam): "leave at 08:00" is eight o'clock there. */
+  async timeZone(stopId: string): Promise<string | undefined> {
+    const raw = (await this.get("/api/v6/stoptimes", { stopId, n: "1" })) as Raw;
+    return s(((raw?.place ?? {}) as Raw).tz);
+  }
+
+  /** The stations between two corners of the map, as many kinds as fit at `zoom` (map-stations.ts). */
+  async stationsIn(min: Spot, max: Spot, zoom: number): Promise<MapStation[]> {
+    const raw = await this.get("/api/v1/map/stops", {
+      min: `${min.lat},${min.lon}`,
+      max: `${max.lat},${max.lon}`,
+      zoom: String(zoom),
+    });
+    if (!Array.isArray(raw)) throw new TransitousError("The journey planner sent no stops.");
+    return stationsOf(raw as Raw[], zoom, (modes) => modes.some((m) => !BOOKED.has(m)));
+  }
+
   /** Journeys from one place to another, by `lat,lon` or stop id, leaving (or arriving by) a time. */
   async plan(
     from: string,
@@ -270,24 +249,10 @@ export class Transitous {
 
 /** A departure with where its vehicle ends, and whether it comes from elsewhere (it doesn't start here). */
 type Calling = Omit<Departure, "onward"> & {
-  onward: Called[];
-  endsAt?: Called | undefined;
+  onward: LegStop[];
+  endsAt?: LegStop | undefined;
   arrives: boolean;
 };
-
-/** A stop on a vehicle's way, and where it is. */
-type Called = LegStop & { at?: { lat: number; lon: number } | undefined };
-
-const spot = (p: Raw) => {
-  const lat = n(p.lat);
-  const lon = n(p.lon);
-  return lat === undefined || lon === undefined ? undefined : { lat, lon };
-};
-const called = (p: Raw): Called => ({
-  name: s(p.name) ?? "",
-  time: s(p.departure) ?? s(p.arrival) ?? "",
-  at: spot(p),
-});
 
 function toDeparture(t: Raw): Calling {
   const p = (t.place ?? {}) as Raw;
@@ -330,65 +295,4 @@ function oncePerTrip(departures: Calling[]): Calling[] {
     if (d.tripId && (!seen || (!seen.track && d.track))) best.set(d.tripId, d);
   }
   return departures.filter((d) => !d.tripId || best.get(d.tripId) === d);
-}
-
-function toJourney(it: Raw): Journey {
-  const legs = (Array.isArray(it.legs) ? (it.legs as Raw[]) : []).map(toLeg);
-  return {
-    start: s(it.startTime) ?? "",
-    end: s(it.endTime) ?? "",
-    minutes: Math.round((n(it.duration) ?? 0) / 60),
-    transfers: n(it.transfers) ?? 0,
-    legs,
-  };
-}
-
-const legStops = (stops: unknown): LegStop[] =>
-  (Array.isArray(stops) ? (stops as Raw[]) : []).map((p) => ({
-    name: s(p.name) ?? "",
-    time: s(p.departure) ?? s(p.arrival) ?? "",
-  }));
-
-function toLeg(l: Raw): Leg {
-  const from = (l.from ?? {}) as Raw;
-  const to = (l.to ?? {}) as Raw;
-  const mode = s(l.mode) ?? "WALK";
-  const live = l.realTime === true;
-  const stops = legStops(l.intermediateStops);
-  const alerts = (Array.isArray(l.alerts) ? (l.alerts as Raw[]) : [])
-    .map((a) => s(a.headerText))
-    .filter((a): a is string => a !== undefined);
-  return {
-    mode,
-    line:
-      mode === "WALK"
-        ? undefined
-        : trainLine(s(l.agencyName), s(l.displayName) ?? s(l.routeShortName) ?? s(l.tripShortName)),
-    headsign: s(l.headsign),
-    color: color(l.routeColor),
-    textColor: color(l.routeTextColor),
-    agency: s(l.agencyName),
-    from: {
-      name: s(from.name) ?? "",
-      time: s(l.startTime) ?? "",
-      track: s(from.track) ?? s(from.scheduledTrack),
-      tz: s(from.tz),
-      lat: n(from.lat),
-      lon: n(from.lon),
-    },
-    to: {
-      name: s(to.name) ?? "",
-      time: s(l.endTime) ?? "",
-      track: s(to.track) ?? s(to.scheduledTrack),
-      lat: n(to.lat),
-      lon: n(to.lon),
-    },
-    stops,
-    minutes: Math.round((n(l.duration) ?? 0) / 60),
-    live,
-    meters: n(l.distance) === undefined ? undefined : Math.round(n(l.distance) as number),
-    delayMin: live ? minutesBetween(s(l.scheduledStartTime), s(l.startTime)) : undefined,
-    cancelled: l.cancelled === true,
-    alerts,
-  };
 }

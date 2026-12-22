@@ -23,7 +23,7 @@ import type { ScanPart } from "./scan";
 import type { ThingsPart } from "./things";
 import type { TilesPart } from "./tiles";
 import type { TitlesPart } from "./titles";
-import type { JourneyPart, StationPart, TimelinePart } from "./transit";
+import type { JourneyPart, PlanMapBlock, StationPart, TimelinePart } from "./transit";
 import type { PageWindow, WindowField } from "./window";
 
 export type { CardBlock } from "./card";
@@ -87,20 +87,7 @@ export type Block =
       /** In the cards' grid, as wide as a wide card (a recipe's photos beside its portion). */
       span?: "wide";
     }
-  /**
-   * A search bar of the modern kit, across the page above the cards (Transport's From, To, When and Go): each field a
-   * small label over its value, and one main button. Posts to `act` as `action` with its fields.
-   */
-  | {
-      kind: "bar";
-      /** For screen readers: the bar has no title on the page. */
-      title: string;
-      action: string;
-      submit: string;
-      fields: BarField[];
-      /** Choices that text fields offer as the Person types, by name (kept stops). */
-      lists?: Record<string, { value: string; label?: string }[]>;
-    }
+  | PlanMapBlock
   /** Text the Person copies somewhere else, such as a public key, shown read-only with a Copy button. */
   | { kind: "copy"; title: string; note?: string; label: string; value: string; side?: boolean }
   /**
@@ -405,28 +392,6 @@ export type Field = {
  * A Connector's page: a line under its title, then its blocks in order. A sub page (/c/<id>/<sub>) also gives its own
  * `title`, shown after the Connector's name in the breadcrumb.
  */
-/** One field of a search bar: text (with an optional list to pick from as you type), or a choice (`options`). */
-export type BarField = {
-  name: string;
-  label: string;
-  value?: string;
-  placeholder?: string;
-  list?: string;
-  options?: { value: string; label: string }[];
-  required?: boolean;
-  /**
-   * Suggestions as the Person types, from the Connector's `suggest` (ConnectorWithSuggest) for this list. The picked
-   * one's value is sent as `<name>Id` beside the text.
-   */
-  suggest?: string;
-  /** The picked suggestion's value that goes with `value`, when the page already has one. */
-  valueId?: string;
-  /** The words when nothing matches (No airports found). */
-  suggestNone?: string;
-  /** How much of the bar's width it takes beside the others: 1 is a short field (When), 2 a long one (From). */
-  grow?: 1 | 2;
-};
-
 /** A small label: grey, amber (`acc`), green (`good`) or red (`bad`). `big` draws it taller, as a state at a row's end. */
 /** `icon` draws a small icon before the words (a flight's bags); `colour` tints it (a Bank category). */
 export type Tag = {

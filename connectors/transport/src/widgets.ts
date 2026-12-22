@@ -4,8 +4,8 @@
 
 import type { Widget } from "@roosterhill/connector";
 import { journeyPart, journeyTimeline } from "./journeys";
+import type { Journey } from "./legs";
 import { type Leaving, stationPart } from "./station";
-import type { Journey } from "./transitous";
 import { shortName } from "./words";
 
 /** A stop id as Transitous writes one (nl-OpenOV_stoparea:123): nothing in it but letters, digits and . _ : - */

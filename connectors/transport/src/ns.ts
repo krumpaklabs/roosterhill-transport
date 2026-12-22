@@ -2,8 +2,9 @@
 // plans the journey; NS says what its trains on it cost. Only the price is asked: from one station to another at the
 // time the journey's train leaves. The key is the deploy's secret NS_API_KEY, sent in a header, never in a URL.
 
+import type { Journey, Leg } from "./legs";
 import { metres } from "./same-station";
-import type { Fetch, Journey, Leg } from "./transitous";
+import type { Fetch } from "./transitous";
 
 const BASE = "https://gateway.apiportal.ns.nl/reisinformatie-api/api";
 
