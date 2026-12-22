@@ -1,0 +1,134 @@
+// Gathers what the Transport page shows. Departures and plans come from Transitous through the cache, so a page drawn
+// again within a minute asks Transitous nothing new.
+import type { Suggestion } from "@roosterhill/connector";
+import type { Found, LastPlan, PageData, RouteNow, Soon } from "./data";
+import type { NsPrices } from "./ns";
+import { linesOf } from "./station";
+import type { TransportStore } from "./store";
+import type { Journey, Stop, Transitous } from "./transitous";
+import { shortName, stopDetail } from "./words";
+
+type Store = DurableObjectStub<TransportStore>;
+
+/** Stops and routes asked about per page: enough for a day's travel, few enough to stay a light Transitous user. */
+export const MAX_STOPS = 4;
+const MAX_ROUTES = 5;
+/** Vehicles whose whole run is looked up per page, the soonest ones, to say where each is now: one question each. */
+const MAX_TRIPS = 12;
+const MAX_SUGGEST = 8;
+
+export const parse = <T>(json: string | null): T | null => (json === null ? null : (JSON.parse(json) as T));
+
+/**
+ * Whether something kept shows in the country chosen. One kept before its country was goes by its stop id
+ * ("rs-Beograd_20199"), but only when that names another country the Person uses: a Dutch station can have a German id.
+ */
+export function inCountry(
+  kept: { country?: string | undefined; id: string },
+  country: string | null,
+  recent: string[],
+): boolean {
+  if (!country) return true;
+  if (kept.country) return kept.country === country;
+  const named = /^([a-z]{2})-/.exec(kept.id)?.[1]?.toUpperCase();
+  return named === undefined || named === country || !recent.includes(named);
+}
+
+/**
+ * Stops for From and To as the Person types: their own stops that match first, then every stop Transitous knows in
+ * their country. Each one's value is its stop id, so the plan doesn't have to guess which "Centraal" was meant.
+ */
+export async function suggestStops(store: Store, planner: Transitous, q: string): Promise<Suggestion[]> {
+  const text = q.trim().toLowerCase();
+  if (text.length < 2) return [];
+  const [all, country, recent] = await Promise.all([store.stops(), store.country(), store.recentCountries()]);
+  const kept = all.filter((s) => inCountry(s, country, recent));
+  const mine = kept
+    .filter((s) => s.name.toLowerCase().includes(text))
+    .map((s): Suggestion => ({ value: s.id, label: shortName(s.name), detail: "Your stop" }));
+  const found = await planner.stops(q.trim(), { country: country ?? undefined }).catch(() => [] as Stop[]);
+  const seen = new Set([...kept.map((s) => s.id), ...mine.map((s) => s.label)]);
+  const more: Suggestion[] = [];
+  for (const s of found) {
+    const label = shortName(s.name);
+    const detail = stopDetail(s);
+    const key = `${label}|${detail ?? ""}`;
+    if (seen.has(s.id) || seen.has(key)) continue;
+    seen.add(key);
+    more.push({ value: s.id, label, ...(detail ? { detail } : {}) });
+  }
+  return [...mine, ...more].slice(0, MAX_SUGGEST);
+}
+
+export async function loadPage(
+  store: Store,
+  planner: Transitous,
+  now = new Date(),
+  prices?: NsPrices,
+): Promise<PageData> {
+  const [country, recent, allStops, allRoutes, found, plan] = await Promise.all([
+    store.country(),
+    store.recentCountries(),
+    store.stops(),
+    store.routes(),
+    store.memo("found").then((v) => parse<Found>(v)),
+    store.memo("plan").then((v) => parse<LastPlan>(v)),
+  ]);
+  const stops = allStops.filter((s) => inCountry(s, country, recent));
+  const routes = allRoutes.filter((r) =>
+    inCountry({ country: r.country, id: r.from.place }, country, recent),
+  );
+  const elsewhere = (made: { country?: string } | null) =>
+    Boolean(made?.country && country && made.country !== country);
+  let down = false;
+  const boards = await Promise.all(
+    stops.slice(0, MAX_STOPS).map((stop) =>
+      planner.departures(stop.id).then(
+        (b) => ({ ...b, stop }),
+        () => {
+          down = true;
+          return null;
+        },
+      ),
+    ),
+  );
+  const soon = boards.flatMap((b) =>
+    b ? linesOf(b.departures, now).map((l): Soon => ({ ...l, stop: b.stop, tz: b.tz })) : [],
+  );
+  await Promise.all(
+    soon
+      .filter((s) => s.first.tripId)
+      .sort((a, b) => Date.parse(a.first.time) - Date.parse(b.first.time))
+      .slice(0, MAX_TRIPS)
+      .map(async (s) => {
+        s.trip = await planner.trip(s.first.tripId as string).catch(() => undefined);
+      }),
+  );
+  const routesNow: RouteNow[] = await Promise.all(
+    routes.slice(0, MAX_ROUTES).map(async (route) => {
+      const journeys = await planner.plan(route.from.place, route.to.place, { at: now }).catch(() => {
+        down = true;
+        return [] as Journey[];
+      });
+      return {
+        route,
+        journey: journeys.find((j) => Date.parse(j.start) >= now.getTime() - 60_000) ?? journeys[0],
+      };
+    }),
+  );
+  // NS prices for the routes' NS train rides; the last plan has its own from when it was made.
+  if (prices)
+    await prices.price(routesNow.flatMap((r) => (r.journey ? [r.journey] : []))).catch(() => undefined);
+  return {
+    country,
+    recent,
+    stops,
+    soon,
+    routes: routesNow,
+    found: elsewhere(found) ? null : found,
+    // (A search or plan made in another country waits there.)
+    plan: elsewhere(plan) ? null : plan,
+    down: down && soon.length === 0,
+    now,
+  };
+}

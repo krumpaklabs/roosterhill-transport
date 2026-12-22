@@ -90,22 +90,23 @@ export type TimelineItem =
 export type LineMark = { label: string; line: LineColour };
 
 /**
- * One way out of a stop (Transport): where it goes, the platform or next stop, and what leaves that way. `back` draws
- * its arrow pointing left, for the other side of the street.
+ * One way out of a station (Transport): its heading, "Track" with the track's number in a box as `mark` ("Next stop
+ * Uilenstede" where there are no platforms; `lead` puts the box first: "C Next stop A.J. Ernststraat"), and each line
+ * that leaves that way.
  */
 export type StopDirection = {
   title: string;
-  detail?: string;
-  back?: boolean;
+  mark?: string;
+  lead?: boolean;
   departures: {
     mark: LineMark;
     to: string;
     /** The big figure: minutes to go (`unit` "min") when live, the clock time from a timetable. */
     when: string;
     unit?: string;
-    /** The small line under it: the clock time, or "about 6 min". */
-    note: string;
-    /** Late by, in the warning colour after the note (+2). */
+    /** The times after it: "11, 21", or clock times. */
+    after?: string;
+    /** In the warning colour under where it goes: "2 min late". */
     late?: string;
     cancelled?: boolean;
     /** A window on the page (`#dep-0`). */
@@ -114,16 +115,15 @@ export type StopDirection = {
 };
 
 /**
- * A stop (Transport): its sign (the mode's icon, its name, the lines that call there, live or timetable), then a
- * column per direction.
+ * A station (Transport): its sign (an icon, its name), a tab per kind of transport when it has more than one (Train,
+ * Metro), each live or from the timetable, and under it a column per direction. `id` tells it from others on the page. The Hub folds what doesn't fit at a glance.
  */
 export type StationPart = {
   kind: "station";
+  id: string;
   name: string;
   icon: string;
-  lines: LineMark[];
-  live: boolean;
-  directions: StopDirection[];
+  kinds: { label: string; live: boolean; directions: StopDirection[] }[];
   empty?: string;
 };
 

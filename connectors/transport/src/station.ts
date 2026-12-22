@@ -1,121 +1,149 @@
-// A stop as its sign and a column per direction (kit/station): on the Transport page under Your stops, and in the
-// chat card for a stop's departures. Each side of the street, or each platform, is its own stop in the feed (its
-// quay), so departures are grouped by it: that is the direction the Person stands on.
+// A station as its sign, a tab per kind of transport and a column per direction (kit/station): on the Transport page
+// under Your stops, and in the chat card for a stop's departures. Each side of the street, or each platform, is its
+// own stop in the feed (its quay), so departures are grouped by it: that is the direction the Person stands on.
 
-import type { LineMark, Part, StopDirection } from "@roosterhill/connector";
-import { badge, lineColour, RAIL } from "./lines";
-import { clockAt, shortName } from "./page";
-import { type Departure, type Journey, minutesBetween } from "./transitous";
+import type { Part, StopDirection } from "@roosterhill/connector";
+import { badge, KINDS, kindOf, lineColour, RAIL } from "./lines";
+import { type Departure, minutesBetween } from "./transitous";
+import { clockAt, shortName } from "./words";
 
-/** One departure to show, with the stop its vehicle calls at next (from its run) and the window it opens. */
-export type Waiting = { dep: Departure; next?: string | undefined; href?: string };
+/** One line to one place from one platform: its next departure and up to two after it. */
+export type Leaving = {
+  first: Departure;
+  later: Departure[];
+  /** The window it opens on the page. */
+  href?: string;
+};
 
-/** The icon of a stop's sign: its most frequent mode. */
-function iconOf(deps: Departure[]) {
-  const count = new Map<string, number>();
-  for (const d of deps) {
-    const icon = RAIL.test(d.mode)
-      ? "train"
-      : d.mode === "TRAM"
-        ? "tram"
-        : d.mode === "SUBWAY" || d.mode === "METRO"
-          ? "metro"
-          : d.mode === "FERRY"
-            ? "ship"
-            : "bus";
-    count.set(icon, (count.get(icon) ?? 0) + 1);
+/** The platform a departure leaves from, among those of its kind. */
+export const wayOf = (d: Departure) =>
+  `${kindOf(d.mode)}|${(RAIL.test(d.mode) ? d.track : undefined) ?? d.quay ?? d.track ?? ""}`;
+
+/** Each line to each place once per platform, soonest first, with the next two after it. */
+export function linesOf(departures: Departure[], now: Date): Leaving[] {
+  const lines = new Map<string, Leaving>();
+  // Transitous also sends what left in the last minute: gone is gone.
+  for (const d of departures.filter((x) => Date.parse(x.time) >= now.getTime() - 30_000)) {
+    const key = `${wayOf(d)}|${d.line}|${d.headsign}`;
+    const seen = lines.get(key);
+    if (!seen) lines.set(key, { first: d, later: [] });
+    // One that is cancelled is no time to wait for.
+    else if (seen.later.length < 2 && !d.cancelled) seen.later.push(d);
   }
-  return [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "bus";
+  return [...lines.values()].sort((a, b) => Date.parse(a.first.time) - Date.parse(b.first.time));
 }
 
-/** "1 h 38 min" or "38 min". */
-const span = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`);
-
-/** The stop after `stop` on a vehicle's run, by name; none when the run doesn't pass it or ends there. */
-export function nextStop(trip: Journey | undefined, stop: string): string | undefined {
-  const leg = trip?.legs.find((l) => l.mode !== "WALK");
-  if (!leg) return undefined;
-  const all = [leg.from, ...leg.stops, leg.to];
-  const mine = all.findIndex(
-    (p) => p.name === stop || p.name.endsWith(`, ${stop}`) || stop.endsWith(`, ${p.name}`),
-  );
-  const after = mine === -1 ? undefined : all[mine + 1];
-  return after ? shortName(after.name, stop) : undefined;
+/** A direction's heading: "Track 1", "C Next stop A.J. Ernststraat", "Platform A", or where its first one goes. */
+function heading({ first }: Leaving): Pick<StopDirection, "title" | "mark" | "lead"> {
+  if (RAIL.test(first.mode) && first.track) return { title: "Track", mark: first.track };
+  const next = first.onward?.[0]?.name;
+  if (next)
+    return {
+      title: `Next stop ${shortName(next, first.stop)}`,
+      ...(first.track ? { mark: first.track, lead: true } : {}),
+    };
+  if (first.track) return { title: "Platform", mark: first.track };
+  return { title: first.headsign ? `To ${first.headsign}` : "Departures" };
 }
 
-/**
- * A stop's sign and its directions: departures grouped by platform, soonest platform first, at most `perWay` each
- * and `ways` platforms. Live times show minutes to go over the clock; a timetable shows the clock over "about".
- */
+/** When a line leaves: minutes to go when the station is live, clock times from a timetable. */
+function times({ first, later }: Leaving, live: boolean, now: Date, tz: string | undefined) {
+  const soon = (d: Departure) => {
+    const m = Math.max(0, minutesBetween(now.toISOString(), d.time) ?? 0);
+    return live && m < 60 ? m : undefined;
+  };
+  const say = (d: Departure) => String(soon(d) ?? clockAt(d.time, tz));
+  const m = soon(first);
+  return {
+    ...(m === 0
+      ? { when: "Now" }
+      : m === undefined
+        ? { when: say(first) }
+        : { when: say(first), unit: "min" }),
+    ...(later.length ? { after: later.map(say).join(", ") } : {}),
+  };
+}
+
+const ICONS: Record<string, string> = { Train: "train", Metro: "metro", Tram: "tram", Ferry: "ship" };
+
+/** A station: its kinds in a set order (trains first), and each kind's directions, `ways` and `perWay` at most. */
 export function stationPart(o: {
+  id: string;
   name: string;
   tz?: string | undefined;
-  waiting: Waiting[];
+  lines: Leaving[];
   now: Date;
   perWay: number;
   ways: number;
   empty?: string;
 }): Extract<Part, { kind: "station" }> {
-  const now = o.now.getTime();
-  const shown = o.waiting.filter((w) => Date.parse(w.dep.time) >= now - 30_000);
-  const groups = new Map<string, Waiting[]>();
-  for (const w of shown) {
-    const key = w.dep.quay ?? w.dep.track ?? "";
-    groups.set(key, [...(groups.get(key) ?? []), w]);
-  }
-  const live = shown.some((w) => w.dep.live);
-  const directions: StopDirection[] = [...groups.values()]
-    .map((g) => g.sort((a, b) => Date.parse(a.dep.time) - Date.parse(b.dep.time)))
-    .sort((a, b) => Date.parse((a[0] as Waiting).dep.time) - Date.parse((b[0] as Waiting).dep.time))
-    .slice(0, o.ways)
-    .map((g, i): StopDirection => {
-      const first = g[0] as Waiting;
-      const rail = RAIL.test(first.dep.mode);
-      const detail = first.dep.track
-        ? `${rail ? "Track" : "Platform"} ${first.dep.track}`
-        : first.next
-          ? `Next stop ${first.next}`
-          : undefined;
-      return {
-        title: first.dep.headsign ? `Towards ${first.dep.headsign}` : "Departures",
-        ...(detail ? { detail } : {}),
-        ...(i % 2 === 1 ? { back: true } : {}),
-        departures: g.slice(0, o.perWay).map(({ dep, href }) => {
-          const m = Math.max(0, minutesBetween(o.now.toISOString(), dep.time) ?? 0);
-          const clock = clockAt(dep.time, o.tz);
-          const when = live
-            ? m === 0
-              ? { when: "Now", note: clock }
-              : m < 60
-                ? { when: String(m), unit: "min", note: clock }
-                : { when: clock, note: `in ${span(m)}` }
-            : { when: clock, note: m === 0 ? "now" : `about ${span(m)}` };
+  const kinds = KINDS.flatMap((label) => {
+    const ways = new Map<string, { head: ReturnType<typeof heading>; lines: Leaving[] }>();
+    const byQuay = new Map<string, Leaving[]>();
+    const own = o.lines.filter((l) => kindOf(l.first.mode) === label);
+    // Each kind has its own operators: live trains say nothing of the buses.
+    const live = own.some((l) => l.first.live);
+    for (const l of own) byQuay.set(wayOf(l.first), [...(byQuay.get(wayOf(l.first)) ?? []), l]);
+    for (const [way, lines] of byQuay) {
+      const head = heading(lines[0] as Leaving);
+      // Two sides of a square with no platforms, both on to the same next stop, are one direction.
+      const key = head.mark ? way : head.title;
+      const seen = ways.get(key);
+      if (seen) seen.lines.push(...lines);
+      else ways.set(key, { head, lines: [...lines] });
+    }
+    if (!ways.size) return [];
+    const time = (l: Leaving | undefined) => Date.parse(l?.first.time ?? "");
+    let all = [...ways.values()];
+    for (const w of all) w.lines = merged(w.lines).sort((a, b) => time(a) - time(b));
+    // The ones that leave soonest, then in the order the tracks lie.
+    all = all.sort((a, b) => time(a.lines[0]) - time(b.lines[0])).slice(0, o.ways);
+    if (all.every((w) => w.head.mark))
+      all.sort((a, b) => (a.head.mark ?? "").localeCompare(b.head.mark ?? "", "en", { numeric: true }));
+    const directions = all.map(
+      ({ head, lines }): StopDirection => ({
+        ...head,
+        departures: lines.slice(0, o.perWay).map((l) => {
+          const d = l.first;
           return {
-            mark: { label: badge(dep.line), line: lineColour(dep.mode, dep.color, dep.textColor, dep.line) },
-            to: dep.headsign || badge(dep.line),
-            ...when,
-            ...(dep.delayMin && dep.delayMin > 0 && !dep.cancelled ? { late: `+${dep.delayMin}` } : {}),
-            ...(dep.cancelled ? { cancelled: true } : {}),
-            ...(href ? { href } : {}),
+            mark: { label: badge(d.line), line: lineColour(d.mode, d.color, d.textColor, d.line) },
+            to: d.headsign ? shortName(d.headsign, d.stop ?? o.name) : badge(d.line),
+            ...times(l, live, o.now, o.tz),
+            ...(d.delayMin && d.delayMin > 0 && !d.cancelled ? { late: `${d.delayMin} min late` } : {}),
+            ...(d.cancelled ? { cancelled: true } : {}),
+            ...(l.href ? { href: l.href } : {}),
           };
         }),
-      };
-    });
-  const lines = new Map<string, LineMark>();
-  for (const w of o.waiting) {
-    const label = badge(w.dep.line);
-    if (!lines.has(label))
-      lines.set(label, { label, line: lineColour(w.dep.mode, w.dep.color, w.dep.textColor, w.dep.line) });
-  }
+      }),
+    );
+    return [{ label, live, directions }];
+  });
   return {
     kind: "station",
+    id: o.id,
     name: o.name,
-    icon: iconOf(o.waiting.map((w) => w.dep)),
-    lines: [...lines.values()]
-      .sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true }))
-      .slice(0, 12),
-    live,
-    directions,
+    icon: ICONS[kinds[0]?.label ?? ""] ?? "bus",
+    kinds,
     ...(o.empty ? { empty: o.empty } : {}),
   };
+}
+
+/** The same line to the same place from two sides joined into one, its times in order. */
+function merged(lines: Leaving[]): Leaving[] {
+  const out = new Map<string, Leaving>();
+  for (const l of lines) {
+    const key = `${l.first.line}|${l.first.headsign}`;
+    const seen = out.get(key);
+    if (!seen) {
+      out.set(key, l);
+      continue;
+    }
+    const [early, late] = Date.parse(seen.first.time) <= Date.parse(l.first.time) ? [seen, l] : [l, seen];
+    const later = [...early.later, late.first, ...late.later]
+      .filter((d) => !d.cancelled)
+      .sort((a, b) => Date.parse(a.time) - Date.parse(b.time))
+      .slice(0, 2);
+    out.set(key, { ...early, later });
+  }
+  return [...out.values()];
 }

@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { act, suggestStops } from "../src/actions";
+import { act } from "../src/actions";
+import { suggestStops } from "../src/load";
 import { transportStoreFor } from "../src/store";
 import { Transitous } from "../src/transitous";
 import { fakeTransitous, GEOCODE, PLAN } from "./fake";

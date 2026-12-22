@@ -3,6 +3,9 @@
 // the app and a contact, a visible link to https://transitous.org/sources/, and a word with them before more than
 // 720 journey plans a day. This file only reads; it never sends anything about the Person but the places asked for.
 
+import { trainLine } from "./lines";
+import { metres, ownStops } from "./same-station";
+
 const BASE = "https://api.transitous.org";
 
 /** Names the app and where to reach its makers, as Transitous asks. */
@@ -31,8 +34,21 @@ const AREA_PREFIX = /^(gradska opština|opština|grad|gemeente|općina)\s+/i;
 /** Asks for Latin script where the map's own names are in another one (Serbia writes Cyrillic). */
 const LANGUAGE: Record<string, string> = { RS: "sr-Latn" };
 
+/** Rides that need booking or a coach ticket: a stop with nothing else is rarely one to travel from. */
+const BOOKED = new Set(["COACH", "ODM", "FLEX", "RIDE_SHARING"]);
+
+/** How far a station reaches from the stop asked for, and how far ahead its departures go. */
+const STATION_METRES = "250";
+const AHEAD_SECONDS = "3600";
+/** At least so many, however quiet the hour (the first trams of the morning). */
+const AT_LEAST = "20";
+/** The stops after the Person's that a departure keeps. */
+const ONWARD = 3;
+
 /** One vehicle leaving a stop. Times are ISO; `delayMin` is set only when the time is live. */
 export type Departure = {
+  /** The name of the part of the station it leaves from ("Amsterdam, Station Zuid WTC-zijde"). */
+  stop?: string | undefined;
   line: string;
   mode: string;
   headsign: string;
@@ -49,6 +65,8 @@ export type Departure = {
   agency?: string | undefined;
   cancelled: boolean;
   tripId?: string | undefined;
+  /** The next few stops it calls at after this station. */
+  onward?: LegStop[] | undefined;
 };
 
 export type LegStop = { name: string; time: string };
@@ -119,7 +137,11 @@ export class Transitous {
     return response.json();
   }
 
-  /** Stops matching what the Person typed, best first; only stops, and only in `country` when given (ISO code). */
+  /**
+   * Stops matching what the Person typed, best first, and only in `country` when given (ISO code). Only stops one can
+   * travel from: Transitous also lists stops nothing calls at any more, and coach stops named after a whole city
+   * ("Rotterdam"), which look like the city itself. Stops with coaches alone come last.
+   */
   async stops(
     text: string,
     opts: { country?: string | undefined; near?: { lat: number; lon: number } | undefined } = {},
@@ -132,70 +154,88 @@ export class Transitous {
     });
     if (!Array.isArray(raw)) throw new TransitousError("The journey planner sent no stops.");
     const country = opts.country?.toUpperCase();
-    return (
-      (raw as Raw[])
-        .map((m): Stop | null => {
-          const id = s(m.id);
-          const name = s(m.name);
-          const lat = n(m.lat);
-          const lon = n(m.lon);
-          if (!id || !name || lat === undefined || lon === undefined) return null;
-          const areas = Array.isArray(m.areas) ? (m.areas as Raw[]) : [];
-          // The town: the area Transitous marks as the default, else the most local one up to a municipality.
-          const town =
-            areas.find((a) => a.default === true) ??
-            areas
-              .filter((a) => (n(a.adminLevel) ?? 99) <= 8)
-              .sort((a, b) => (n(b.adminLevel) ?? 0) - (n(a.adminLevel) ?? 0))[0];
-          const area = s(town?.name)?.replace(AREA_PREFIX, "");
-          const modes = Array.isArray(m.modes)
-            ? m.modes.filter((x): x is string => typeof x === "string")
-            : undefined;
-          return { id, name, lat, lon, country: s(m.country)?.toUpperCase(), area, modes };
-        })
-        // Transitous can send the same stop many times over (Leidseplein ten times): each id once.
-        .filter((m, i, all): m is Stop => m !== null && all.findIndex((o) => o?.id === m.id) === i)
-        .filter((m) => !country || !m.country || m.country === country)
-    );
+    const found = (raw as Raw[])
+      .map((m): Stop | null => {
+        const id = s(m.id);
+        const name = s(m.name);
+        const lat = n(m.lat);
+        const lon = n(m.lon);
+        if (!id || !name || lat === undefined || lon === undefined) return null;
+        const areas = Array.isArray(m.areas) ? (m.areas as Raw[]) : [];
+        // The town: the area Transitous marks as the default, else the most local one up to a municipality.
+        const town =
+          areas.find((a) => a.default === true) ??
+          areas
+            .filter((a) => (n(a.adminLevel) ?? 99) <= 8)
+            .sort((a, b) => (n(b.adminLevel) ?? 0) - (n(a.adminLevel) ?? 0))[0];
+        const area = s(town?.name)?.replace(AREA_PREFIX, "");
+        const modes = Array.isArray(m.modes)
+          ? m.modes.filter((x): x is string => typeof x === "string")
+          : undefined;
+        if (modes?.length === 0) return null;
+        const booked = modes?.every((x) => BOOKED.has(x)) ?? false;
+        if (booked && areas.some((a) => s(a.name)?.toLowerCase() === name.toLowerCase())) return null;
+        return { id, name, lat, lon, country: s(m.country)?.toUpperCase(), area, modes };
+      })
+      // Transitous can send the same stop many times over (Leidseplein ten times): each id once.
+      .filter((m, i, all): m is Stop => m !== null && all.findIndex((o) => o?.id === m.id) === i)
+      .filter((m) => !country || !m.country || m.country === country);
+    const coachOnly = (m: Stop) => m.modes?.every((x) => BOOKED.has(x)) ?? false;
+    return [...found.filter((m) => !coachOnly(m)), ...found.filter(coachOnly)];
   }
 
-  /** The next departures from a stop, soonest first. */
+  /**
+   * Everything that leaves from a station in the next hour, soonest first. A big station is many stops in the feeds
+   * (its trains, metro, trams and buses each have their own), so this asks around the stop and keeps the ones that
+   * are the same station by name.
+   */
   async departures(
     stopId: string,
-    count = 8,
-    at?: Date,
   ): Promise<{ stop: string; tz?: string | undefined; departures: Departure[] }> {
+    const around = await this.stopTimes(stopId, STATION_METRES);
+    const { stop, tz, at } = around;
+    const own = ownStops(
+      stop,
+      around.departures.map((d) => d.stop ?? ""),
+    );
+    // On a vehicle's way, a name alone isn't enough: every big city has a Centraal.
+    const here = (p: Called | undefined) =>
+      p !== undefined && own(p.name) && (p.name === stop || (at && p.at ? metres(at, p.at) < 1_000 : false));
+    const leaves = (d: Calling) => !(d.arrives && here(d.endsAt));
+    const near = around.departures.filter((d) => own(d.stop ?? ""));
+    // A stop named unlike everything around it (a coach stop): what leaves from that stop alone.
+    const from = (near.length ? near : (await this.stopTimes(stopId)).departures).filter(leaves);
+    return {
+      stop,
+      tz,
+      departures: oncePerTrip(from).map(({ endsAt: _, arrives: __, ...d }) => ({
+        ...d,
+        onward: d.onward
+          .filter((p) => !here(p))
+          .slice(0, ONWARD)
+          .map(({ name, time }) => ({ name, time })),
+      })),
+    };
+  }
+
+  private async stopTimes(stopId: string, radius?: string) {
     const raw = (await this.get("/api/v6/stoptimes", {
       stopId,
-      n: String(count),
-      time: at?.toISOString(),
+      radius,
+      window: AHEAD_SECONDS,
+      n: AT_LEAST,
+      // Each one's stops from here on, so a direction's next stop takes no question of its own.
+      fetchStops: "true",
     })) as Raw;
     if (!raw || !Array.isArray(raw.stopTimes))
       throw new TransitousError("The journey planner sent no departures.");
     const place = (raw.place ?? {}) as Raw;
-    const departures = (raw.stopTimes as Raw[]).map((t): Departure => {
-      const p = (t.place ?? {}) as Raw;
-      const time = s(p.departure) ?? s(p.arrival) ?? "";
-      const scheduled = s(p.scheduledDeparture) ?? s(p.scheduledArrival) ?? time;
-      const live = t.realTime === true;
-      return {
-        line: s(t.displayName) ?? s(t.routeShortName) ?? s(t.tripShortName) ?? s(t.routeLongName) ?? "",
-        mode: s(t.mode) ?? "TRANSIT",
-        headsign: s(t.headsign) ?? s(t.tripTo && (t.tripTo as Raw).name) ?? "",
-        time,
-        scheduled,
-        live,
-        delayMin: live ? minutesBetween(scheduled, time) : undefined,
-        track: s(p.track) ?? s(p.scheduledTrack),
-        quay: s(p.stopId),
-        color: color(t.routeColor),
-        textColor: color(t.routeTextColor),
-        agency: s(t.agencyName),
-        cancelled: t.cancelled === true || t.tripCancelled === true,
-        tripId: s(t.tripId),
-      };
-    });
-    return { stop: s(place.name) ?? stopId, tz: s(place.tz), departures };
+    return {
+      stop: s(place.name) ?? stopId,
+      tz: s(place.tz),
+      at: spot(place),
+      departures: (raw.stopTimes as Raw[]).map(toDeparture),
+    };
   }
 
   /** Journeys from one place to another, by `lat,lon` or stop id, leaving (or arriving by) a time. */
@@ -228,6 +268,70 @@ export class Transitous {
   }
 }
 
+/** A departure with where its vehicle ends, and whether it comes from elsewhere (it doesn't start here). */
+type Calling = Omit<Departure, "onward"> & {
+  onward: Called[];
+  endsAt?: Called | undefined;
+  arrives: boolean;
+};
+
+/** A stop on a vehicle's way, and where it is. */
+type Called = LegStop & { at?: { lat: number; lon: number } | undefined };
+
+const spot = (p: Raw) => {
+  const lat = n(p.lat);
+  const lon = n(p.lon);
+  return lat === undefined || lon === undefined ? undefined : { lat, lon };
+};
+const called = (p: Raw): Called => ({
+  name: s(p.name) ?? "",
+  time: s(p.departure) ?? s(p.arrival) ?? "",
+  at: spot(p),
+});
+
+function toDeparture(t: Raw): Calling {
+  const p = (t.place ?? {}) as Raw;
+  const time = s(p.departure) ?? s(p.arrival) ?? "";
+  const scheduled = s(p.scheduledDeparture) ?? s(p.scheduledArrival) ?? time;
+  const live = t.realTime === true;
+  const agency = s(t.agencyName);
+  const endsAt = t.tripTo ? called(t.tripTo as Raw) : undefined;
+  return {
+    stop: s(p.name),
+    line:
+      trainLine(
+        agency,
+        s(t.displayName) ?? s(t.routeShortName) ?? s(t.tripShortName) ?? s(t.routeLongName),
+      ) ?? "",
+    mode: s(t.mode) ?? "TRANSIT",
+    headsign: s(t.headsign) ?? (endsAt?.name || ""),
+    time,
+    scheduled,
+    live,
+    delayMin: live ? minutesBetween(scheduled, time) : undefined,
+    track: s(p.track) ?? s(p.scheduledTrack),
+    quay: s(p.stopId),
+    color: color(t.routeColor),
+    textColor: color(t.routeTextColor),
+    agency,
+    cancelled: t.cancelled === true || t.tripCancelled === true,
+    tripId: s(t.tripId),
+    onward: (Array.isArray(t.nextStops) ? (t.nextStops as Raw[]) : []).map(called),
+    endsAt,
+    arrives: s(p.arrival) !== undefined,
+  };
+}
+
+/** A tram that calls at both sides of a station leaves once: from the side with a platform, else the first. */
+function oncePerTrip(departures: Calling[]): Calling[] {
+  const best = new Map<string, Calling>();
+  for (const d of departures) {
+    const seen = d.tripId ? best.get(d.tripId) : undefined;
+    if (d.tripId && (!seen || (!seen.track && d.track))) best.set(d.tripId, d);
+  }
+  return departures.filter((d) => !d.tripId || best.get(d.tripId) === d);
+}
+
 function toJourney(it: Raw): Journey {
   const legs = (Array.isArray(it.legs) ? (it.legs as Raw[]) : []).map(toLeg);
   return {
@@ -239,21 +343,27 @@ function toJourney(it: Raw): Journey {
   };
 }
 
+const legStops = (stops: unknown): LegStop[] =>
+  (Array.isArray(stops) ? (stops as Raw[]) : []).map((p) => ({
+    name: s(p.name) ?? "",
+    time: s(p.departure) ?? s(p.arrival) ?? "",
+  }));
+
 function toLeg(l: Raw): Leg {
   const from = (l.from ?? {}) as Raw;
   const to = (l.to ?? {}) as Raw;
   const mode = s(l.mode) ?? "WALK";
   const live = l.realTime === true;
-  const stops = (Array.isArray(l.intermediateStops) ? (l.intermediateStops as Raw[]) : []).map((p) => ({
-    name: s(p.name) ?? "",
-    time: s(p.departure) ?? s(p.arrival) ?? "",
-  }));
+  const stops = legStops(l.intermediateStops);
   const alerts = (Array.isArray(l.alerts) ? (l.alerts as Raw[]) : [])
     .map((a) => s(a.headerText))
     .filter((a): a is string => a !== undefined);
   return {
     mode,
-    line: mode === "WALK" ? undefined : (s(l.displayName) ?? s(l.routeShortName) ?? s(l.tripShortName)),
+    line:
+      mode === "WALK"
+        ? undefined
+        : trainLine(s(l.agencyName), s(l.displayName) ?? s(l.routeShortName) ?? s(l.tripShortName)),
     headsign: s(l.headsign),
     color: color(l.routeColor),
     textColor: color(l.routeTextColor),

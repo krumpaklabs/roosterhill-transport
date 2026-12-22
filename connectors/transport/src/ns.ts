@@ -2,6 +2,7 @@
 // plans the journey; NS says what its trains on it cost. Only the price is asked: from one station to another at the
 // time the journey's train leaves. The key is the deploy's secret NS_API_KEY, sent in a header, never in a URL.
 
+import { metres } from "./same-station";
 import type { Fetch, Journey, Leg } from "./transitous";
 
 const BASE = "https://gateway.apiportal.ns.nl/reisinformatie-api/api";
@@ -22,14 +23,6 @@ const plain = (name: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
-
-/** Metres between two points, near enough for "the station at this spot". */
-function metres(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
-  const k = Math.PI / 180;
-  const x = (b.lon - a.lon) * k * Math.cos(((a.lat + b.lat) / 2) * k);
-  const y = (b.lat - a.lat) * k;
-  return Math.sqrt(x * x + y * y) * 6_371_000;
-}
 
 /** A leg on an NS train: Transitous names NS as the agency of its trains. */
 export const isNsTrain = (leg: Leg) =>

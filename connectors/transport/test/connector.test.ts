@@ -3,7 +3,7 @@ import type { Connector } from "@roosterhill/connector";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { call } from "../src/tools";
 import { Transitous } from "../src/transitous";
-import { fakeTransitous, GEOCODE, PLAN, STOPTIMES } from "./fake";
+import { fakeTransitous, GEOCODE, PLAN, STOPTIMES, ZUID } from "./fake";
 
 // The entrypoint over RPC, as the Hub sees it through its service binding.
 const connector = exports.default as unknown as Connector & {
@@ -97,13 +97,23 @@ describe("the Transport Connector", () => {
     // No head of its own: the stop's sign is the card's head.
     expect(card).toMatchObject({ title: "Overtoom", plain: true });
     const stop = card?.parts[0]?.kind === "station" ? card.parts[0] : undefined;
-    expect(stop).toMatchObject({ name: "Overtoom", icon: "tram", live: true, lines: [{ label: "2" }] });
-    expect(stop?.directions[0]).toMatchObject({ title: "Towards Centraal Station", detail: "Platform B" });
-    const [tram] = stop?.directions[0]?.departures ?? [];
-    expect(tram).toMatchObject({ mark: { label: "2" }, to: "Centraal Station", late: "+3" });
-    // Minutes to go over the clock time, or the clock time alone once it is an hour or more away.
-    expect([tram?.when, tram?.note]).toContain("08:18");
+    expect(stop).toMatchObject({ name: "Overtoom", icon: "tram", kinds: [{ label: "Tram", live: true }] });
+    const [side] = stop?.kinds[0]?.directions ?? [];
+    expect(side).toMatchObject({ title: "Next stop Dam", mark: "B", lead: true });
+    const [tram] = side?.departures ?? [];
+    expect(tram).toMatchObject({ mark: { label: "2" }, to: "Centraal Station", late: "3 min late" });
     expect(card?.buttons?.map((b) => b.label)).toEqual(["Plan a journey", "Open Transport"]);
+  });
+
+  it("gives at least two departures of every kind, so a station's buses never hide its trains", async () => {
+    const { run } = withPlanner({ "/api/v6/stoptimes": ZUID });
+    const answer = json(await run(person(), "departures", { stop: "nl_zuid:1", count: 1 }));
+    expect(answer.departures.map((d: { mode: string }) => d.mode)).toEqual([
+      "REGIONAL_RAIL",
+      "SUBWAY",
+      "TRAM",
+      "REGIONAL_RAIL",
+    ]);
   });
 
   it("never puts a stop's name, which the feed wrote, into the words a card's button sends as the Person's", async () => {

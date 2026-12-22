@@ -1,0 +1,49 @@
+// What the Transport page is drawn from (load.ts gathers it).
+import type { Leaving } from "./station";
+import type { SavedRoute, SavedStop } from "./store";
+import type { Journey, Stop } from "./transitous";
+
+/** One line leaving a kept stop, the stop it was kept as, and the next vehicle's whole run when it leaves soon. */
+export type Soon = Leaving & { stop: SavedStop; tz?: string | undefined; trip?: Journey | undefined };
+
+/** One kept route and the journey to take now (none when the planner found none or failed). */
+export type RouteNow = { route: SavedRoute; journey?: Journey | undefined };
+
+/** The last plan made on the page, shown in the Journeys window. */
+export type LastPlan = {
+  from: string;
+  to: string;
+  /** The country it was made in. */
+  country?: string;
+  /** The stops' ids, so planning again from the bar asks for the same stops. */
+  fromId?: string;
+  toId?: string;
+  /** "0", "15", "30" or "60" minutes from now, or "leave" or "arrive" at `time`. */
+  when: string;
+  time?: string;
+  journeys: Journey[];
+};
+
+/** A search in the Add a stop window, kept until the next one so the window shows it after the page reloads. */
+export type Found = {
+  q: string;
+  /** The country it looked in. */
+  country?: string;
+  stops: Stop[];
+  /** The stop picked from the suggestions as the Person typed: ticked already. */
+  picked?: string;
+};
+
+export type PageData = {
+  country: string | null;
+  recent: string[];
+  stops: SavedStop[];
+  soon: Soon[];
+  routes: RouteNow[];
+  /** The last search in the Add a stop window: what was typed and the stops it found. */
+  found: Found | null;
+  plan: LastPlan | null;
+  /** Set when the planner couldn't be reached, so the page says so once. */
+  down: boolean;
+  now: Date;
+};

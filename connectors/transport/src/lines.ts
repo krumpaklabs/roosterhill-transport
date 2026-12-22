@@ -1,7 +1,7 @@
 // A transit line as the page and the chat cards show it: its colours, its badge and its ride's title.
 import type { LineColour } from "@roosterhill/connector";
 
-export const RAIL = /RAIL|LONG_DISTANCE|COACH_RAIL|TRAIN/;
+export const RAIL = /RAIL|LONG_DISTANCE|SUBURBAN|TRAIN/;
 
 /**
  * Calm colours for lines whose operator sends none (GVB's open data has none), so each line on a stop's sign still
@@ -41,7 +41,20 @@ export const MODE_WORD: Record<string, string> = {
   METRO: "Metro",
   FERRY: "Ferry",
   TROLLEYBUS: "Trolleybus",
+  COACH: "Coach",
 };
+
+/** The kinds of transport a station's tabs and a stop's line name, in the order they show. */
+export const KINDS = ["Train", "Metro", "Tram", "Trolleybus", "Bus", "Coach", "Ferry", "Other"];
+export const kindOf = (mode: string) => (RAIL.test(mode) ? "Train" : (MODE_WORD[mode] ?? "Other"));
+
+/** NS's own words for its trains: the feed writes a series ("IC31", "S44"), which no sign at a station shows. */
+export function trainLine(agency: string | undefined, line: string | undefined) {
+  if (!line || !agency || !/^NS\b/.test(agency)) return line;
+  if (/^ICD?\s?\d*$/.test(line)) return "Intercity";
+  if (/^S\s?\d+$/.test(line)) return "Sprinter";
+  return /^ECD\b/.test(line) ? "Eurocity Direct" : line;
+}
 
 /** "Tram 2 to Centraal", or "Intercity to Utrecht Centraal" for a train whose line is its kind. */
 export function rideTitle(mode: string, line: string | undefined, headsign: string | undefined) {
@@ -51,7 +64,13 @@ export function rideTitle(mode: string, line: string | undefined, headsign: stri
 }
 
 /** The line's short name for its badge: "2", "IC", "52". */
-const BADGE: Record<string, string> = { intercity: "IC", sprinter: "SPR", stoptrein: "ST", sneltrein: "SNT" };
+const BADGE: Record<string, string> = {
+  intercity: "IC",
+  sprinter: "SPR",
+  stoptrein: "ST",
+  sneltrein: "SNT",
+  eurocity: "EC",
+};
 export const badge = (line: string | undefined) => {
   const word = (line ?? "").split(" ")[0] ?? "";
   return BADGE[word.toLowerCase()] ?? (word.slice(0, 5) || "•");

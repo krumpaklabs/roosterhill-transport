@@ -8,6 +8,8 @@ export type SavedRoute = {
   name: string;
   from: { name: string; place: string };
   to: { name: string; place: string };
+  /** Its country (ISO code): the one chosen when it was kept. Routes kept before 22 Dec 2026 have none. */
+  country?: string | undefined;
 };
 
 /**
@@ -84,7 +86,7 @@ export class TransportStore extends PersonStore<Env> {
     this.ctx.storage.sql.exec(
       `INSERT INTO stop (id, name, lat, lon, country, position)
        VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM stop))
-       ON CONFLICT (id) DO UPDATE SET name = excluded.name`,
+       ON CONFLICT (id) DO UPDATE SET name = excluded.name, country = COALESCE(excluded.country, country)`,
       stop.id,
       stop.name,
       stop.lat,
@@ -105,19 +107,45 @@ export class TransportStore extends PersonStore<Env> {
       .map((r) => JSON.parse(String(r.body)) as SavedRoute);
   }
 
-  /** Adds a route at the end, or replaces the one with the same name. */
+  /** The routes by this name, in any country, each with its key in the table. */
+  private named(name: string) {
+    return this.ctx.storage.sql
+      .exec("SELECT name AS key, body FROM route")
+      .toArray()
+      .map((r) => ({ key: String(r.key), route: JSON.parse(String(r.body)) as SavedRoute }))
+      .filter((r) => r.route.name.toLowerCase() === name.toLowerCase());
+  }
+
+  /** Adds a route at the end, or replaces the one with the same name in its country: Home to work may be in two. */
   saveRoute(route: SavedRoute) {
+    const { country, name } = route;
+    const same = this.named(name);
+    // One kept before routes had a country, unless its stop id names another one ("rs-Beograd_20199").
+    const old = same.find(
+      (r) =>
+        !r.route.country &&
+        (!country ||
+          !/^[a-z]{2}-/.test(r.route.from.place) ||
+          r.route.from.place.startsWith(`${country.toLowerCase()}-`)),
+    );
+    const replaces = same.find((r) => r.route.country === country) ?? old;
     this.ctx.storage.sql.exec(
       `INSERT INTO route (name, body, position) VALUES (?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM route))
        ON CONFLICT (name) DO UPDATE SET body = excluded.body`,
-      route.name,
+      replaces?.key ?? (country ? `${country}/${name}` : name),
       JSON.stringify(route),
     );
   }
 
-  /** True when a route was removed. */
-  removeRoute(name: string): boolean {
-    return this.ctx.storage.sql.exec("DELETE FROM route WHERE name = ?", name).rowsWritten > 0;
+  /** Removes the route by this name in the country chosen; true when there was one. */
+  removeRoute(name: string, country: string | null): boolean {
+    const same = this.named(name);
+    const key = (
+      same.find((r) => r.route.country === country) ?? same.find((r) => !country || !r.route.country)
+    )?.key;
+    return (
+      key !== undefined && this.ctx.storage.sql.exec("DELETE FROM route WHERE name = ?", key).rowsWritten > 0
+    );
   }
 }
 

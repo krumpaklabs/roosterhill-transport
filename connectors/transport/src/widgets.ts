@@ -1,31 +1,31 @@
 // The Transport cards Claude shows in the chat (board ModernWidgetTransportStations): a stop as its sign with a
-// column per direction, live where the operator shares times; and a journey as its times, a bar of its legs and a
+// tab per kind of transport and a column per direction, live where the operator shares times; and a journey as its times, a bar of its legs and a
 // timeline. Drawn by the Hub from these parts; nothing in them posts a form.
 
 import type { Widget } from "@roosterhill/connector";
-import { journeyPart, journeyTimeline, shortName } from "./page";
-import { stationPart } from "./station";
-import type { Departure, Journey } from "./transitous";
+import { journeyPart, journeyTimeline } from "./journeys";
+import { type Leaving, stationPart } from "./station";
+import type { Journey } from "./transitous";
+import { shortName } from "./words";
 
 /** A stop id as Transitous writes one (nl-OpenOV_stoparea:123): nothing in it but letters, digits and . _ : - */
 const STOP_ID = /^[A-Za-z0-9._:-]{1,80}$/;
 
-/** A stop's next departures, by direction: each platform's next three, with the stop each vehicle calls at next. */
+/** A stop's next departures, by kind and direction: each platform's next three lines. */
 export function departuresWidget(o: {
   stop: string;
   /** The stop's id: what the buttons name it by, since its name is the feed's text. */
   id: string;
   tz?: string | undefined;
-  departures: Departure[];
-  /** The next stop after this one, by the departure's trip id (looked up for the first on each platform). */
-  next?: Map<string, string>;
+  lines: Leaving[];
   saved: boolean;
   now: Date;
 }): Widget {
   const station = stationPart({
+    id: o.id,
     name: shortName(o.stop),
     tz: o.tz,
-    waiting: o.departures.map((dep) => ({ dep, next: dep.tripId ? o.next?.get(dep.tripId) : undefined })),
+    lines: o.lines,
     now: o.now,
     perWay: 3,
     ways: 4,

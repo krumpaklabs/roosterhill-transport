@@ -1,12 +1,15 @@
 import { env } from "cloudflare:workers";
 import type { Block, PageWindow, Part, Row } from "@roosterhill/connector";
 import { describe, expect, it } from "vitest";
-import { act, clockToday, loadPage, nextOfEachLine } from "../src/actions";
+import { act, clockToday } from "../src/actions";
 import { lineColour } from "../src/lines";
-import { shortName, transportPage } from "../src/page";
+import { inCountry, loadPage } from "../src/load";
+import { transportPage } from "../src/page";
+import { linesOf, stationPart } from "../src/station";
 import { transportStoreFor } from "../src/store";
 import { Transitous } from "../src/transitous";
-import { fakeTransitous, GEOCODE, PLAN, STOPTIMES, TRIP } from "./fake";
+import { shortName } from "../src/words";
+import { fakeTransitous, GEOCODE, PLAN, STOPTIMES, TRIP, ZUID } from "./fake";
 
 /** A stand-in planner that also says what it was asked. */
 const watched = (answers: Record<string, unknown>) => {
@@ -45,9 +48,10 @@ describe("the Transport page", () => {
       rows: [],
       empty: "Add a stop to see what leaves soon.",
     });
-    expect(rows(card(page.blocks, "Disruptions")?.parts)).toEqual([
-      { title: "None on your routes", end: { text: "All clear", tone: "good" } },
-    ]);
+    expect(card(page.blocks, "Disruptions")).toMatchObject({
+      aside: [{ text: "No routes yet", tone: "status" }],
+      parts: [],
+    });
     expect(page.credit).toEqual({ text: "Transitous", href: "https://transitous.org/sources/" });
   });
 
@@ -76,32 +80,94 @@ describe("the Transport page", () => {
     });
 
     const page = transportPage(await loadPage(me, p, NOW));
-    // Each kept stop as its sign: the mode's icon, its name, the lines that call there, live or not.
     const [stop] = stations(card(page.blocks, "Your stops")?.parts);
-    expect(stop).toMatchObject({
+    expect(stop).toEqual({
+      kind: "station",
+      id: "nl-OpenOV_stoparea:1",
       name: "Overtoom",
       icon: "tram",
-      live: true,
-      lines: [{ label: "2", line: { color: "#004699", ink: "#ffffff" } }],
+      empty: "Nothing leaves here in the next while.",
+      kinds: [
+        {
+          label: "Tram",
+          live: true,
+          directions: [
+            // The tram's platform and the stop it calls at next.
+            {
+              title: "Next stop Dam",
+              mark: "B",
+              lead: true,
+              departures: [
+                {
+                  mark: { label: "2", line: { color: "#004699", ink: "#ffffff" } },
+                  to: "Centraal Station",
+                  when: "2",
+                  unit: "min",
+                  after: "7",
+                  late: "3 min late",
+                  href: "#dep-0",
+                },
+              ],
+            },
+          ],
+        },
+      ],
     });
-    // Then its departures by direction: where they go and from which platform, minutes to go over the clock.
-    expect(stop?.directions).toEqual([
-      {
-        title: "Towards Centraal Station",
-        detail: "Platform B",
-        departures: [
-          {
-            mark: { label: "2", line: { color: "#004699", ink: "#ffffff" } },
-            to: "Centraal Station",
-            when: "2",
-            unit: "min",
-            note: "08:18",
-            late: "+3",
-            href: "#dep-0",
-          },
-        ],
-      },
+  });
+
+  it("shows a station's trains, metro and trams, a tab each, by track or platform", async () => {
+    const me = store();
+    await me.saveStop({ id: "zuid", name: "Amsterdam, Station Zuid", lat: 1, lon: 2 });
+    const page = transportPage(await loadPage(me, planner({ "/api/v6/stoptimes": ZUID }), NOW));
+    const [stop] = stations(card(page.blocks, "Your stops")?.parts);
+    expect(stop?.icon).toBe("train");
+    expect(
+      stop?.kinds.map((k) => [
+        k.label,
+        ...k.directions.map((d) => [d.title, d.mark, ...d.departures.map((x) => `${x.mark.label} ${x.to}`)]),
+      ]),
+    ).toEqual([
+      ["Train", ["Track", "1", "IC Venlo"], ["Track", "2", "SPR Utrecht Centraal"]],
+      ["Metro", ["To Noord", undefined, "52 Noord"]],
+      ["Tram", ["Next stop Prinses Irenestraat", "C", "5 Westergasfabriek"]],
     ]);
+  });
+
+  it("follows the country: its stops, its routes, its last plan, and room for four stops in each", async () => {
+    const me = store();
+    const p = planner(ALL);
+    await act(me, p, "country", { country: "NL" });
+    await act(me, p, "find-stop", { q: "Overtoom" });
+    await act(me, p, "save-route", { name: "Home to work", from: "Overtoom", to: "Overtoom" }, NOW);
+    await act(me, p, "plan", { from: "Overtoom", to: "Overtoom" }, NOW);
+    for (const id of ["a", "b", "c", "d"])
+      await me.saveStop({ id, name: `Stop ${id}`, lat: 1, lon: 2, country: "NL" });
+    await act(me, p, "country", { country: "RS" });
+    const serbia = await loadPage(me, p, NOW);
+    expect([serbia.stops, serbia.routes, serbia.plan, serbia.found]).toEqual([[], [], null, null]);
+    // The same name in another country is another route.
+    await act(me, p, "save-route", { name: "Home to work", from: "Overtoom", to: "Overtoom" }, NOW);
+    expect((await loadPage(me, p, NOW)).routes).toHaveLength(1);
+    await act(me, p, "remove-route", { name: "home to work" });
+    expect((await loadPage(me, p, NOW)).routes).toHaveLength(0);
+    await act(me, p, "find-stop", { q: "Overtoom" });
+    expect(await act(me, p, "add-stops", { ids: "rs-Beograd_1" })).toMatchObject({ notice: { kind: "ok" } });
+    expect((await loadPage(me, p, NOW)).stops.map((s) => s.id)).toEqual(["rs-Beograd_1"]);
+    await act(me, p, "country", { country: "NL" });
+    const back = await loadPage(me, p, NOW);
+    expect(back.stops).toHaveLength(4);
+    expect(back.routes).toHaveLength(1);
+    expect(back.plan?.from).toBe("Overtoom");
+  });
+
+  it("places something kept before countries were by its stop id, but never hides it on a guess", () => {
+    const recent = ["NL", "RS"];
+    expect(inCountry({ id: "rs-Beograd_1" }, "NL", recent)).toBe(false);
+    expect(inCountry({ id: "rs-Beograd_1" }, "RS", recent)).toBe(true);
+    // Utrecht Centraal has a German feed's id: the Person doesn't use Germany, so it shows.
+    expect(inCountry({ id: "de-DELFI_000008400621" }, "NL", recent)).toBe(true);
+    expect(inCountry({ id: "52.1,4.9" }, "NL", recent)).toBe(true);
+    expect(inCountry({ id: "rs-Beograd_1" }, null, [])).toBe(true);
   });
 
   it("adds several stops at once, marks those already kept, and stays open to add more", async () => {
@@ -156,12 +222,14 @@ describe("the Transport page", () => {
     const page = transportPage(await loadPage(me, planner(ALL), NOW));
     const signs = stations(card(page.blocks, "Your stops")?.parts);
     expect(signs.map((s) => s.name)).toEqual(["Leidseplein", "Overtoom"]);
-    const [first, second] = signs.map((s) => s.directions.flatMap((d) => d.departures.map((x) => x.href)));
+    const [first, second] = signs.map((s) =>
+      s.kinds.flatMap((k) => k.directions).flatMap((d) => d.departures.map((x) => x.href)),
+    );
     expect(first?.length).toBeGreaterThan(0);
     expect(second?.[0]).toBe(`#dep-${first?.length}`);
   });
 
-  it("splits a stop by platform, each side named by where it goes and the stop it calls at next", async () => {
+  it("splits a stop by platform, each side named by the stop it calls at next", async () => {
     const me = store();
     await me.saveStop({ id: "a", name: "Amsterdam, Overtoom", lat: 1, lon: 2 });
     const [tram, later] = STOPTIMES.stopTimes;
@@ -174,30 +242,29 @@ describe("the Transport page", () => {
           headsign: "Osdorp De Aker",
           displayName: "1",
           routeShortName: "1",
-          place: { ...later?.place, stopId: "q-west" },
+          place: { ...later?.place, track: undefined, stopId: "q-west" },
         },
       ],
     };
     const page = transportPage(await loadPage(me, planner({ ...ALL, "/api/v6/stoptimes": twoSides }), NOW));
     const [stop] = stations(card(page.blocks, "Your stops")?.parts);
-    expect(stop?.lines.map((l) => l.label)).toEqual(["1", "2"]);
-    expect(stop?.directions.map((d) => [d.title, d.detail, d.back])).toEqual([
-      ["Towards Centraal Station", "Next stop Dam", undefined],
-      ["Towards Osdorp De Aker", undefined, true],
-    ]);
+    // The second doesn't say its next stop, so it goes by where it is bound for.
+    expect(stop?.kinds[0]?.directions.map((d) => d.title)).toEqual(["Next stop Dam", "To Osdorp De Aker"]);
   });
 
-  it("shows a timetable's clock times over about how long, when the operator shares no live times", async () => {
+  it("shows a timetable's clock times, when the operator shares no live times", async () => {
     const me = store();
     await me.saveStop({ id: "a", name: "Amsterdam, Overtoom", lat: 1, lon: 2 });
     const timetable = { ...STOPTIMES, stopTimes: STOPTIMES.stopTimes.slice(1) };
     const page = transportPage(await loadPage(me, planner({ ...ALL, "/api/v6/stoptimes": timetable }), NOW));
     const [stop] = stations(card(page.blocks, "Your stops")?.parts);
-    expect(stop?.live).toBe(false);
-    expect(stop?.directions[0]?.departures[0]).toMatchObject({ when: "08:23", note: "about 7 min" });
+    expect(stop?.kinds[0]?.live).toBe(false);
+    const [tram] = stop?.kinds[0]?.directions[0]?.departures ?? [];
+    expect(tram).toMatchObject({ when: "08:23" });
+    expect(tram).not.toHaveProperty("unit");
     // A line with no colour of its own gets a steady one of its own, not the mode's.
-    expect(stop?.lines[0]?.line).toEqual(lineColour("TRAM", undefined, undefined, "2"));
-    expect(stop?.lines[0]?.line).not.toEqual(lineColour("TRAM"));
+    expect(tram?.mark.line).toEqual(lineColour("TRAM", undefined, undefined, "2"));
+    expect(tram?.mark.line).not.toEqual(lineColour("TRAM"));
   });
 
   it("draws a departure's run as a timeline: where the tram is now, and the Person's stop", async () => {
@@ -223,6 +290,20 @@ describe("the Transport page", () => {
     expect(items[2]).not.toHaveProperty("small");
     expect(items[3]).toMatchObject({ small: true });
     expect(items[3]).not.toHaveProperty("down");
+  });
+
+  it("shows a later departure's next stops when its whole run isn't looked up", async () => {
+    const me = store();
+    await me.saveStop({ id: "a", name: "Amsterdam, Overtoom", lat: 1, lon: 2 });
+    const p = planner({ "/api/v6/stoptimes": STOPTIMES });
+    const dep = win(transportPage(await loadPage(me, p, NOW)).windows, "dep-0");
+    const line = dep?.parts?.find((x) => x.kind === "timeline");
+    const items = line?.kind === "timeline" ? line.items : [];
+    expect(items.map((i) => (i.kind === "stop" ? [i.time, i.name, i.tag?.text] : []))).toEqual([
+      ["08:18", "Overtoom", "Your stop"],
+      ["08:25", "Dam", undefined],
+      ["08:30", "Centraal Station", undefined],
+    ]);
   });
 
   it("plans a journey into the Journeys window, each option with its legs and a timeline", async () => {
@@ -333,7 +414,15 @@ describe("the Transport page", () => {
     await act(me, planner(), "country", { country: "NL" });
     expect(await act(me, planner(), "country", { country: "RS" })).toEqual({ redirect: "/c/transport" });
     const page = transportPage(await loadPage(me, planner(), NOW));
-    expect(page.controls?.[0]).toMatchObject({ label: "Serbia" });
+    // One tap each, always in the same order, and a globe for the rest.
+    expect(page.controls?.[0]).toMatchObject({
+      kind: "switch",
+      items: [
+        { label: "Netherlands", on: false, form: { action: "country", fields: { country: "NL" } } },
+        { label: "Serbia", on: true },
+        { icon: "globe", href: "#country" },
+      ],
+    });
     const pick = win(page.windows, "country")?.parts?.[0];
     expect(pick?.kind === "pick" ? pick.groups[0] : null).toEqual({
       label: "Recent",
@@ -358,36 +447,60 @@ describe("the Transport page", () => {
   });
 
   it("leaves out what has already gone, and shows each line to each place once with its next two", () => {
-    const stop = { id: "a", name: "Overtoom", lat: 0, lon: 0 };
-    const dep = (line: string, time: string) => ({
+    const dep = (line: string, minute: string) => ({
       line,
       mode: "TRAM",
       headsign: "Centraal",
-      time,
-      scheduled: time,
+      time: `2026-12-21T07:${minute}:00Z`,
+      scheduled: `2026-12-21T07:${minute}:00Z`,
       live: false,
       cancelled: false,
     });
-    const soon = nextOfEachLine(
-      [
-        {
-          stop,
-          departures: [
-            dep("2", "2026-12-21T07:14:00Z"),
-            dep("2", "2026-12-21T07:18:00Z"),
-            dep("12", "2026-12-21T07:17:00Z"),
-            dep("2", "2026-12-21T07:25:00Z"),
-            dep("2", "2026-12-21T07:31:00Z"),
-            dep("2", "2026-12-21T07:40:00Z"),
-          ],
-        },
-      ],
+    const lines = linesOf(
+      [dep("2", "14"), dep("2", "18"), dep("12", "17"), dep("2", "25"), dep("2", "31"), dep("2", "40")],
       NOW,
     );
-    expect(soon.map((s) => [s.first.line, s.first.time, s.next?.time, s.after?.time])).toEqual([
-      ["12", "2026-12-21T07:17:00Z", undefined, undefined],
-      ["2", "2026-12-21T07:18:00Z", "2026-12-21T07:25:00Z", "2026-12-21T07:31:00Z"],
+    expect(lines.map((l) => [l.first, ...l.later].map((d) => `${d.line} ${d.time.slice(14, 16)}`))).toEqual([
+      ["12 17"],
+      ["2 18", "2 25", "2 31"],
     ]);
+  });
+
+  it("says live per kind, never counts a cancelled one, and keeps the soonest tracks when some are left out", () => {
+    const dep = (mode: string, track: string, minute: string, more = {}) => ({
+      line: "1",
+      mode,
+      headsign: "Centraal",
+      track,
+      time: `2026-12-21T07:${minute}:00Z`,
+      scheduled: `2026-12-21T07:${minute}:00Z`,
+      live: mode === "RAIL",
+      cancelled: false,
+      ...more,
+    });
+    const part = stationPart({
+      id: "a",
+      name: "Utrecht Centraal",
+      now: NOW,
+      perWay: 3,
+      ways: 2,
+      lines: linesOf(
+        [
+          dep("RAIL", "18", "18"),
+          dep("RAIL", "18", "28", { cancelled: true }),
+          dep("RAIL", "7", "20"),
+          dep("RAIL", "18", "38"),
+          dep("RAIL", "1", "40"),
+          dep("BUS", "A", "21"),
+        ],
+        NOW,
+      ),
+    });
+    const [train, bus] = part.kinds;
+    expect(train?.directions.map((d) => d.mark)).toEqual(["7", "18"]);
+    expect(train?.directions[1]?.departures[0]).toMatchObject({ when: "2", after: "22" });
+    expect([train?.live, bus?.live]).toEqual([true, false]);
+    expect(bus?.directions[0]?.departures[0]?.when).toMatch(/^\d\d:21$/);
   });
 
   it("drops a town in front of a stop's name, but only the journey's own town", () => {

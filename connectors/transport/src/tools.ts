@@ -2,8 +2,9 @@ import type { Caller, ConnectorTool, ToolResult } from "@roosterhill/connector";
 import { failed } from "@roosterhill/connector/answer";
 import { ArgError, num, str } from "@roosterhill/connector/args";
 import { COUNTRIES, countryCode } from "./countries";
+import { kindOf } from "./lines";
 import { GUIDE } from "./skill";
-import { nextStop } from "./station";
+import { linesOf } from "./station";
 import { type SavedStop, transportStoreFor } from "./store";
 import { type Departure, SOURCES_URL, type Stop, Transitous, TransitousError } from "./transitous";
 import { departuresWidget, journeyWidget } from "./widgets";
@@ -50,14 +51,18 @@ export const TOOLS: ConnectorTool[] = [
     outside: FROM_OPERATORS,
     title: "Departures from a stop",
     description:
-      "The next departures from a stop, with live delays and tracks where the operator shares them. The Person sees " +
+      "What leaves next from a whole station (its trains, metro, trams and buses), with live delays and tracks where the " +
+      "operator shares them. The Person sees " +
       "them as a card in the chat.",
     widget: true,
     inputSchema: {
       type: "object",
       properties: {
         stop: place,
-        count: { type: "number", description: "How many, 1 to 20; 8 when left out." },
+        count: {
+          type: "number",
+          description: "How many, 1 to 20; 8 when left out. At least two of each kind come too.",
+        },
       },
       required: ["stop"],
     },
@@ -235,19 +240,17 @@ export async function call(
           (await store.country()) ?? undefined,
           kept,
         );
-        // A few more than asked, so each direction has some; the card shows up to three per direction.
-        const { stop: name, tz, departures } = await planner.departures(stop.place, Math.max(count, 12));
-        const next = await nextStops(planner, departures, name);
+        const { stop: name, tz, departures } = await planner.departures(stop.place);
+        const now = new Date();
         return {
-          ...ok({ stop: name, departures: departures.slice(0, count), source: SOURCES_URL }),
+          ...ok({ stop: name, departures: soonest(departures, count), source: SOURCES_URL }),
           widget: departuresWidget({
             stop: name,
             id: stop.place,
             tz,
-            departures,
-            next,
+            lines: linesOf(departures, now),
             saved: kept.some((k) => k.id === stop.place),
-            now: new Date(),
+            now,
           }),
         };
       }
@@ -281,7 +284,7 @@ export async function call(
         const each = await Promise.all(
           stops.map(async (s) => {
             try {
-              return { stop: s.name, departures: (await planner.departures(s.id, 3)).departures };
+              return { stop: s.name, departures: soonest((await planner.departures(s.id)).departures, 3) };
             } catch {
               return { stop: s.name, error: "No times right now." };
             }
@@ -304,7 +307,7 @@ export async function call(
           name: str(args, "name"),
           lat: num(args, "lat"),
           lon: num(args, "lon"),
-          country: code ? countryCode(code) : undefined,
+          country: (code ? countryCode(code) : undefined) ?? (await store.country()) ?? undefined,
         });
         return { text: `Kept ${str(args, "name")}.` };
       }
@@ -318,11 +321,11 @@ export async function call(
         const name = str(args, "name");
         const from = await resolvePlace(planner, str(args, "from"), code, kept);
         const to = await resolvePlace(planner, str(args, "to"), code, kept);
-        await store.saveRoute({ name, from, to });
+        await store.saveRoute({ name, from, to, country: code });
         return { text: `Saved ${name}: ${from.name} to ${to.name}.` };
       }
       case "remove_route":
-        return (await store.removeRoute(str(args, "name")))
+        return (await store.removeRoute(str(args, "name"), await store.country()))
           ? { text: "Removed." }
           : { text: "No route has that name.", isError: true };
       case "set_country": {
@@ -342,20 +345,14 @@ export async function call(
   }
 }
 
-/** The stop each platform's first vehicle calls at next, by trip id: one run looked up per platform, four at most. */
-async function nextStops(planner: Transitous, departures: Departure[], stop: string) {
-  const firsts = new Map<string, Departure>();
-  for (const d of departures) {
-    const way = d.quay ?? d.track ?? "";
-    if (!firsts.has(way) && d.tripId) firsts.set(way, d);
-  }
-  const next = new Map<string, string>();
-  await Promise.all(
-    [...firsts.values()].slice(0, 4).map(async (d) => {
-      const trip = await planner.trip(d.tripId as string).catch(() => undefined);
-      const after = nextStop(trip, stop);
-      if (after) next.set(d.tripId as string, after);
-    }),
-  );
-  return next;
+/** The next `count` departures, and at least two of every kind: a station's many buses never hide its trains. */
+export function soonest(departures: Departure[], count: number): Departure[] {
+  const perKind = new Map<string, number>();
+  return departures
+    .filter((d, i) => {
+      const n = perKind.get(kindOf(d.mode)) ?? 0;
+      perKind.set(kindOf(d.mode), n + 1);
+      return i < count || n < 2;
+    })
+    .map(({ onward: _, ...d }) => d);
 }

@@ -67,6 +67,10 @@ export const STOPTIMES = {
       routeTextColor: "FFFFFF",
       agencyName: "GVB",
       tripId: "t1",
+      nextStops: [
+        { name: "Dam", arrival: "2026-12-21T07:25:00Z" },
+        { name: "Centraal Station", arrival: "2026-12-21T07:30:00Z" },
+      ],
       cancelled: false,
       tripCancelled: false,
     },
@@ -77,6 +81,7 @@ export const STOPTIMES = {
         lon: 4.87,
         departure: "2026-12-21T07:23:00Z",
         scheduledDeparture: "2026-12-21T07:23:00Z",
+        track: "B",
       },
       mode: "TRAM",
       realTime: false,
@@ -183,5 +188,65 @@ export const TRIP = {
       ],
       legGeometry: {},
     },
+  ],
+};
+
+/** What leaves around Station Zuid: a train, a metro, a tram that calls at both sides, a bus that ends there. */
+const around = (
+  mode: string,
+  line: string,
+  headsign: string,
+  minute: string,
+  place: { name: string; track?: string; stopId: string; arrival?: string },
+  more: Record<string, unknown> = {},
+) => ({
+  mode,
+  displayName: line,
+  headsign,
+  tripId: `${line}-${headsign}`,
+  tripTo: { name: headsign },
+  realTime: true,
+  agencyName: mode.includes("RAIL") ? "NS" : "GVB",
+  cancelled: false,
+  tripCancelled: false,
+  place: {
+    departure: `2026-12-21T07:${minute}:00Z`,
+    scheduledDeparture: `2026-12-21T07:${minute}:00Z`,
+    ...place,
+  },
+  ...more,
+});
+const AT = { lat: 52.339, lon: 4.873 };
+const METRO_SIDE = "Amsterdam, Station Zuid";
+const WTC_SIDE = "Amsterdam, Station Zuid WTC-zijde";
+export const ZUID = {
+  place: { name: METRO_SIDE, ...AT, tz: "Europe/Amsterdam" },
+  stopTimes: [
+    around("REGIONAL_RAIL", "IC31", "Venlo", "17", { name: "Amsterdam Zuid", track: "1", stopId: "r1" }),
+    around("SUBWAY", "52", "Noord", "18", { name: METRO_SIDE, stopId: "m1" }),
+    around("TRAM", "5", "Westergasfabriek", "19", { name: METRO_SIDE, stopId: "t1" }),
+    around("BUS", "461", "Zuidas", "20", { name: "Amsterdam, Benjamin Brittenstraat", stopId: "b1" }),
+    around(
+      "TRAM",
+      "5",
+      "Westergasfabriek",
+      "21",
+      { name: WTC_SIDE, track: "C", stopId: "t2" },
+      // Its other side comes next, which is still Station Zuid.
+      { nextStops: [{ name: WTC_SIDE, ...AT }, { name: "Amsterdam, Prinses Irenestraat" }] },
+    ),
+    around(
+      "BUS",
+      "346",
+      "Amsterdam Station Zuid",
+      "22",
+      { name: METRO_SIDE, stopId: "b2", arrival: "2026-12-21T07:22:00Z" },
+      { tripTo: { name: WTC_SIDE, ...AT } },
+    ),
+    around("REGIONAL_RAIL", "S44", "Utrecht Centraal", "24", {
+      name: "Amsterdam Zuid",
+      track: "2",
+      stopId: "r2",
+    }),
   ],
 };
