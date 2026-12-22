@@ -247,6 +247,7 @@ export * from "./narrow";
 export * from "./numbers";
 export * from "./page";
 export * from "./photo-card";
+export * from "./scan";
 export * from "./things";
 export * from "./tiles";
 export * from "./titles";

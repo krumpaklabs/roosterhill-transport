@@ -16,6 +16,7 @@ import type { NumbersPart } from "./numbers";
 import type { PhotoCard } from "./photo-card";
 import type { KitItem, PlannerTab, StepsItem } from "./planner";
 import type { NothingPart, RowsPart } from "./rows";
+import type { ScanPart } from "./scan";
 import type { ThingsPart } from "./things";
 import type { TilesPart } from "./tiles";
 import type { TitlesPart } from "./titles";
@@ -536,6 +537,7 @@ export type Part =
   | TilesPart
   | TitlesPart
   | NarrowPart
+  | ScanPart
   | { kind: "chips"; label?: string; chips: { label: string; on?: boolean }[]; empty?: string }
   /**
    * A line of text: `muted` grey, `label` a small heading, `acc` or `good` coloured; `good-note` sits in a soft green
@@ -555,8 +557,7 @@ export type Part =
   | LiftsPart
   | ExercisePart
   | LinePart
-  /** One wide photo across the page (a trip's place) with its credit under it; an empty frame without one. */
-  /** `file` is one of the Connector's own photos instead (a recipe's), drawn as a square beside other parts. */
+  /** One wide photo (a trip's place) with its credit, an empty frame without one; `file`, a Connector's own, is square. */
   | { kind: "photo"; photo?: PhotoCard["photo"]; file?: string }
   | GlobePart
   | StampsPart
