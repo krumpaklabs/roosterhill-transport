@@ -1,5 +1,6 @@
 // The page vocabulary: the blocks, parts, rows, controls and windows a Connector's page is made of. The Connector
 // gives the data and the Hub draws it (connector page kit), so every page looks and works alike.
+import type { CardBlock } from "./card";
 import type { Colour } from "./colours";
 import type { Control } from "./control";
 import type { DayPricesPart } from "./day-prices";
@@ -23,6 +24,7 @@ import type { TitlesPart } from "./titles";
 import type { JourneyPart, StationPart, TimelinePart } from "./transit";
 import type { PageWindow, WindowField } from "./window";
 
+export type { CardBlock } from "./card";
 export type { Control, Wait } from "./control";
 export type { KitItem, PlannerTab, StepsItem } from "./planner";
 export type { NothingPart, Row, RowsPart } from "./rows";
@@ -65,32 +67,7 @@ export type Block =
       side?: boolean;
     }
   | { kind: "empty"; title: string; text: string; side?: boolean }
-  /**
-   * A card of the modern kit: a title with controls beside it, then its parts. `span` places it in the page's grid:
-   * the wide column, the narrow one beside it, or across both (the default).
-   */
-  | {
-      kind: "card";
-      /** With no title, the aside sits beside the first part (today's workout and Start workout). */
-      title?: string;
-      /** An icon in a tile before the title (the exercise in a live workout). */
-      icon?: string;
-      aside?: Control[];
-      span?: "full" | "wide" | "narrow" | "half" | "third";
-      /** A wide card as tall as the two narrow cards beside it, stacked (the passport's globe). */
-      tall?: boolean;
-      /** No card around the parts: they sit on the page itself (a rest timer, a workout's summary). */
-      bare?: boolean;
-      /** More room inside (24px) and a 17px title, as Home's cards (the Bank page). */
-      roomy?: boolean;
-      /** Ends level with the card beside it, however little it holds (the Fitness page's cards). */
-      level?: boolean;
-      /** One line across the page with its buttons beside it (a lift that has stalled). */
-      note?: boolean;
-      /** Comes first where the cards stack, as on a phone (the Fitness page's week). */
-      first?: boolean;
-      parts: Part[];
-    }
+  | CardBlock
   /**
    * Photos as slides, one at a time with dots under them. Each is one of the Connector's own files (its `file`
    * method), by name; `form` is a button beside the title (Add a photo), `remove` an action posted with the shown
@@ -546,6 +523,8 @@ export type Part =
   | {
       kind: "text";
       text: string;
+      /** Words in bold before it (Next time:). */
+      lead?: string;
       muted?: boolean;
       tone?: "acc" | "good" | "good-note" | "soft-note" | "small";
       label?: boolean;
