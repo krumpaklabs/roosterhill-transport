@@ -158,9 +158,15 @@ export type Visit = { ip?: string; userAgent?: string };
 
 /**
  * What a page action answers: a line to show on the page, or where to send the browser next. `redirect` is either a
- * path on the Connector's own page (`/c/<id>...`) or an https address elsewhere, such as a bank's sign-in.
+ * path on the Connector's own page (`/c/<id>...`) or an https address elsewhere, such as a bank's sign-in. With `show`,
+ * what is drawn there is this view of the page (search-12) while the address stays `redirect`'s, so a full refresh
+ * starts over.
  */
-export type ActionResult = { notice?: { kind: "ok" | "error"; text: string }; redirect?: string };
+export type ActionResult = {
+  notice?: { kind: "ok" | "error"; text: string };
+  redirect?: string;
+  show?: string;
+};
 
 /**
  * Optional: a Connector whose page has forms. The Hub calls `act` for a form post to /c/<id>/act/<action>, and as
