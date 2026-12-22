@@ -1,6 +1,7 @@
 // The page vocabulary: the blocks, parts, rows, controls and windows a Connector's page is made of. The Connector
 // gives the data and the Hub draws it (connector page kit), so every page looks and works alike.
 import type { Colour } from "./colours";
+import type { Control } from "./control";
 import type { DaysPart } from "./days";
 import type { BigPart, FiguresPart } from "./figures";
 import type { LiftsPart } from "./lifts";
@@ -14,6 +15,7 @@ import type { ThingsPart } from "./things";
 import type { JourneyPart, LineColour, StationPart, TimelineItem } from "./transit";
 import type { PageWindow, WindowField } from "./window";
 
+export type { Control, Wait } from "./control";
 export type { KitItem, PlannerTab, StepsItem } from "./planner";
 export type { NothingPart, Row, RowsPart } from "./rows";
 export type { PageWindow, WindowField } from "./window";
@@ -75,6 +77,8 @@ export type Block =
       roomy?: boolean;
       /** Ends level with the card beside it, however little it holds (the Fitness page's cards). */
       level?: boolean;
+      /** Comes first where the cards stack, as on a phone (the Fitness page's week). */
+      first?: boolean;
       parts: Part[];
     }
   /**
@@ -425,96 +429,6 @@ export type Field = {
  * A Connector's page: a line under its title, then its blocks in order. A sub page (/c/<id>/<sub>) also gives its own
  * `title`, shown after the Connector's name in the breadcrumb.
  */
-/**
- * A button or a few of the modern kit. A button links (`href`: a window on the page as `#<id>`, or a page of the
- * Connector's own) or posts `form` to `act`. A switch is a row of choices, the chosen one raised.
- */
-export type Control =
-  | {
-      kind: "button";
-      label: string;
-      icon?: string;
-      look?: "pri" | "sec" | "ghost" | "icon" | "chip";
-      href?: string;
-      form?: { action: string; fields?: Record<string, string> };
-      /** In a chat widget: words sent to Claude as the Person's message when pressed (Sort by cheapest). */
-      ask?: string;
-      danger?: boolean;
-      /** A chevron after the label: it opens a choice (the country), whatever its icon. */
-      menu?: boolean;
-      /** A chip that is chosen (the filter in use). */
-      on?: boolean;
-      /** An icon button with no ground of its own until hovered (a row's bin). */
-      quiet?: boolean;
-      /** A smaller button, for the end of a row (Pick, Search). */
-      small?: boolean;
-      /** A slow form (a flight search): the wait window shows while it runs. */
-      wait?: Wait;
-      /** Flips the card's tiles back or on (the recipes' arrows), with no address or form of its own. */
-      flip?: "back" | "on";
-    }
-  | {
-      kind: "switch";
-      label: string;
-      items: {
-        label: string;
-        on?: boolean;
-        href?: string;
-        form?: { action: string; fields?: Record<string, string> };
-        /** In a chat widget: words sent to Claude as the Person's message when chosen. */
-        ask?: string;
-      }[];
-    }
-  /** `status` and `acc-status` are a larger tag, as for whether goals update themselves. */
-  | {
-      kind: "text";
-      text: string;
-      tone?: "acc" | "good" | "muted" | "tag" | "good-tag" | "status" | "acc-status";
-      icon?: string;
-    }
-  /** A button that copies `text` (a shopping list); with `share`, also one that opens the device's share menu. */
-  | { kind: "copy"; label: string; text: string; look?: "sec"; share?: boolean }
-  /**
-   * An on/off switch (email alerts): a tap posts `form`, whose fields say what to turn on or off. With `push`
-   * (notifications), turning it on first asks the browser: it subscribes with `key`, the Connector's VAPID public key,
-   * for the Connector's own service worker (/c/<id>/sw.js), and the Hub posts the subscription to `action` as
-   * `endpoint`, `p256dh` and `auth`. Hidden where the browser can't do Web Push.
-   */
-  | {
-      kind: "toggle";
-      label: string;
-      on: boolean;
-      form: { action: string; fields?: Record<string, string> };
-      push?: { key: string; action: string };
-    }
-  /**
-   * A button that turns on notifications on this phone (a rest that ends): the browser subscribes with `key`, the
-   * Connector's VAPID public key, and the Hub posts the subscription to `action` as `endpoint`, `p256dh` and `auth`.
-   * It hides itself where the browser can't, and says when it is on.
-   */
-  | { kind: "push"; label: string; on: string; key: string; action: string }
-  /** A dropdown (the month shown): picking one posts `form` with the choice as `name`. */
-  | {
-      kind: "select";
-      label: string;
-      name: string;
-      options: { value: string; label: string; on?: boolean }[];
-      form: { action: string; fields?: Record<string, string> };
-    }
-  /** A search box: Enter posts `action` with `name` set to what was typed (Payments). */
-  | { kind: "search"; label: string; name: string; value?: string; action: string }
-  /** A − and + with the value between (a recipe's portions). */
-  | {
-      kind: "stepper";
-      label: string;
-      value: string;
-      less: { action: string; fields?: Record<string, string> };
-      more: { action: string; fields?: Record<string, string> };
-    };
-
-/** The wait window's title and line while a slow form runs (Amsterdam → Tokyo, Searching flights on Tue 2 Mar). */
-export type Wait = { title: string; text: string };
-
 /** One field of a search bar: text (with an optional list to pick from as you type), or a choice (`options`). */
 export type BarField = {
   name: string;
@@ -644,12 +558,16 @@ export type Part =
     }
   | DaysPart
   | LiftsPart
-  /** A line chart of values in order, oldest first; `area` fills under it. `label` says what it shows. */
+  /**
+   * A line chart of values in order, oldest first; `area` fills under it, with a ring on the point at `at` (the day
+   * shown). `label` says what it shows.
+   */
   | {
       kind: "line";
       label: string;
       points: number[];
       area?: boolean;
+      at?: number;
       /**
        * A plain line with a dashed level across it (a price watch's target), and a line of small words under it:
        * `start` at the left (30 days ago) and the level's `label` at the right.
