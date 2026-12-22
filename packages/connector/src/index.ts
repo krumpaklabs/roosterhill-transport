@@ -250,6 +250,7 @@ export * from "./exercise";
 export * from "./figures";
 export * from "./globe";
 export * from "./lifts";
+export * from "./lights";
 export * from "./macros";
 export * from "./money";
 export * from "./muscles";

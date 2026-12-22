@@ -9,6 +9,7 @@ import type { ExercisePart } from "./exercise";
 import type { BigPart, FiguresPart } from "./figures";
 import type { GlobePart, StampsPart } from "./globe";
 import type { LiftsPart } from "./lifts";
+import type { LightingPart } from "./lights";
 import type { LinePart } from "./line";
 import type { MacrosPart } from "./macros";
 import type { MoneyPart } from "./money";
@@ -16,6 +17,7 @@ import type { NarrowPart } from "./narrow";
 import type { NumbersPart } from "./numbers";
 import type { PhotoCard } from "./photo-card";
 import type { KitItem, PlannerTab, StepsItem } from "./planner";
+import type { RouteAside, RouteHop, RouteStop } from "./route";
 import type { GuidePart, NothingPart, RowsPart } from "./rows";
 import type { ScanPart } from "./scan";
 import type { ThingsPart } from "./things";
@@ -27,6 +29,7 @@ import type { PageWindow, WindowField } from "./window";
 export type { CardBlock } from "./card";
 export type { Control, Wait } from "./control";
 export type { KitItem, PlannerTab, StepsItem } from "./planner";
+export type { RouteAside, RouteHop, RouteStop } from "./route";
 export type { GuidePart, NothingPart, Row, RowsPart } from "./rows";
 export type { PageWindow, WindowField } from "./window";
 
@@ -318,15 +321,6 @@ export type InlineForm = {
   danger?: boolean;
 };
 
-/** Beside a route: a heading with a figure (a total, say) and one card per hop. */
-export type RouteAside = {
-  label: string;
-  figureLabel?: string;
-  figure?: string;
-  cards: { title: string; detail?: string; line?: string; state?: string; tone?: Tone; anchor?: string }[];
-  note?: string;
-};
-
 /** A colour for a short state: good news, bad news, or the accent for "watching". */
 export type Tone = "in" | "out" | "up";
 
@@ -382,11 +376,6 @@ export type ListItem = {
   /** A short figure before the title, in its own column, such as an ingredient's amount. */
   lead?: string;
 };
-
-/** A stop on a route, by position, with a label and a line under it (dates, for example). */
-export type RouteStop = { label: string; note?: string; lat: number; lon: number };
-/** A flight between two stops, by their index; `lead` marks the one to draw first. */
-export type RouteHop = { from: number; to: number; lead?: boolean };
 
 /** One field of a page form: a line of text, or a choice from a list. */
 export type Field = {
@@ -534,6 +523,7 @@ export type Part =
     }
   | DaysPart
   | LiftsPart
+  | LightingPart
   | ExercisePart
   | LinePart
   /** One wide photo (a trip's place) with its credit, an empty frame without one; `file`, a Connector's own, is square. */
