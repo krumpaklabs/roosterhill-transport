@@ -695,7 +695,7 @@ export type Part =
     }
   /**
    * A countdown ring (a rest between sets) to `until`, a time in ms since 1970, out of `total` seconds. When it ends the
-   * page reloads. `next` shows what comes after it.
+   * page is asked for again. `next` shows what comes after it.
    */
   | {
       kind: "timer";
