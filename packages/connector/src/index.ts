@@ -190,8 +190,11 @@ export type Upload = { field: string; type: (typeof PHOTO_TYPES)[number]; bytes:
  * Optional: a Connector with files of the Person's own, such as a recipe's photos, which the Hub serves at
  * /c/<id>/file/<name> to that Person only. Null when there is no such file. Only PHOTO_TYPES are served.
  */
-/** One suggestion as the Person types: what it is (a station), a line about it, and the value the form sends. */
-export type Suggestion = { value: string; label: string; detail?: string };
+/**
+ * One suggestion as the Person types: what it is (a station), a line about it, and the value the form sends. In a list
+ * of answers (WindowField `answers`) it has a tile with its `icon`, and opens `href`, a page or window of the Connector's.
+ */
+export type Suggestion = { value: string; label: string; detail?: string; icon?: string; href?: string };
 
 /**
  * Optional: a Connector whose page's text fields suggest as you type (stations, by name). The Hub calls `suggest` for
