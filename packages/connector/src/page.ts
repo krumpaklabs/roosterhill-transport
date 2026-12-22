@@ -537,16 +537,15 @@ export type Part =
   | TitlesPart
   | NarrowPart
   | { kind: "chips"; label?: string; chips: { label: string; on?: boolean }[]; empty?: string }
-  /** A line of text: `muted` is grey, `acc` stands out on a soft amber ground, `good` is green. */
   /**
    * A line of text: `muted` grey, `label` a small heading, `acc` or `good` coloured; `good-note` sits in a soft green
-   * box (a price that came down). `href` makes it a link to one of the Connector's pages or its Settings section.
+   * box (a price that came down), and `small` is fine print (a source's credit). `href` makes it a link to one of the Connector's pages or its Settings section.
    */
   | {
       kind: "text";
       text: string;
       muted?: boolean;
-      tone?: "acc" | "good" | "good-note" | "soft-note";
+      tone?: "acc" | "good" | "good-note" | "soft-note" | "small";
       label?: boolean;
       href?: string;
       /** Bold, as a value under a `label` (an app id). */
