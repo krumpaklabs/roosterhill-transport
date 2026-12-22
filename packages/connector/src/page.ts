@@ -9,11 +9,13 @@ import type { LiftsPart } from "./lifts";
 import type { LinePart } from "./line";
 import type { MacrosPart } from "./macros";
 import type { MoneyPart } from "./money";
+import type { NarrowPart } from "./narrow";
 import type { NumbersPart } from "./numbers";
 import type { PhotoCard } from "./photo-card";
 import type { KitItem, PlannerTab, StepsItem } from "./planner";
 import type { NothingPart, RowsPart } from "./rows";
 import type { ThingsPart } from "./things";
+import type { TilesPart } from "./tiles";
 import type { JourneyPart, LineColour, StationPart, TimelineItem } from "./transit";
 import type { PageWindow, WindowField } from "./window";
 
@@ -528,20 +530,8 @@ export type Part =
         done?: boolean;
       }[];
     }
-  | {
-      kind: "tiles";
-      tiles: {
-        href: string;
-        photos: string[];
-        title: string;
-        tags?: Tag[];
-        line?: string;
-        /** Quieter, after the line (the macros after the kcal). */
-        note?: string;
-        sub?: string;
-      }[];
-      empty?: string;
-    }
+  | TilesPart
+  | NarrowPart
   | { kind: "chips"; label?: string; chips: { label: string; on?: boolean }[]; empty?: string }
   /** A line of text: `muted` is grey, `acc` stands out on a soft amber ground, `good` is green. */
   /**
