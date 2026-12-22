@@ -527,7 +527,7 @@ export type Part =
         today?: boolean;
         past?: boolean;
         cook?: boolean;
-        cells: { label: string; value: string; href?: string }[];
+        cells: { label: string; value: string; href?: string; empty?: boolean }[];
         foot?: string;
         done?: boolean;
       }[];
