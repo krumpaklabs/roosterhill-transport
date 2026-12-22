@@ -7,13 +7,14 @@ export type LineColour = { color: string; ink: string };
 /**
  * One journey on a row: `when` (Sun 14), where and when it starts and ends (`plus`: +1 for a later day), its legs as a
  * bar, and a summary under the bar: `length` in bold, then `text`, then `warn` in amber (a short change).
+ * Without a `length` there is no summary.
  */
 export type Journey = {
   when?: string;
   from: { time: string; place: string };
   to: { time: string; place: string; plus?: string };
   bar: LegBar[];
-  length: string;
+  length?: string;
   /** Plain words right after the bold length (in all). */
   lengthWords?: string;
   text?: string;
