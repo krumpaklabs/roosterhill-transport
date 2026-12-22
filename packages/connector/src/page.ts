@@ -5,6 +5,7 @@ import type { Control } from "./control";
 import type { DaysPart } from "./days";
 import type { ExercisePart } from "./exercise";
 import type { BigPart, FiguresPart } from "./figures";
+import type { GlobePart, StampsPart } from "./globe";
 import type { LiftsPart } from "./lifts";
 import type { LinePart } from "./line";
 import type { MacrosPart } from "./macros";
@@ -16,6 +17,7 @@ import type { KitItem, PlannerTab, StepsItem } from "./planner";
 import type { NothingPart, RowsPart } from "./rows";
 import type { ThingsPart } from "./things";
 import type { TilesPart } from "./tiles";
+import type { TitlesPart } from "./titles";
 import type { JourneyPart, LineColour, StationPart, TimelineItem } from "./transit";
 import type { PageWindow, WindowField } from "./window";
 
@@ -531,6 +533,7 @@ export type Part =
       }[];
     }
   | TilesPart
+  | TitlesPart
   | NarrowPart
   | { kind: "chips"; label?: string; chips: { label: string; on?: boolean }[]; empty?: string }
   /** A line of text: `muted` is grey, `acc` stands out on a soft amber ground, `good` is green. */
@@ -555,23 +558,8 @@ export type Part =
   /** One wide photo across the page (a trip's place) with its credit under it; an empty frame without one. */
   /** `file` is one of the Connector's own photos instead (a recipe's), drawn as a square beside other parts. */
   | { kind: "photo"; photo?: PhotoCard["photo"]; file?: string }
-  /**
-   * A globe of places, turned to face them, with routes between them as curves and home as a filled dot (the
-   * passport). `label` says what it shows; `note` is a line under it. It turns by dragging where script runs.
-   * `countries` (ISO codes) draws every country's outline with these filled in.
-   */
-  | {
-      kind: "globe";
-      label: string;
-      stops: { lat: number; lon: number; label: string; home?: boolean }[];
-      arcs: { from: number; to: number; ground?: boolean }[];
-      countries?: string[];
-      /** A smaller globe (320 across), for beside a list. */
-      small?: boolean;
-      note?: string;
-    }
-  /** Countries as dashed stamps: the code, the name, then two quiet lines (first visit, how many). */
-  | { kind: "stamps"; stamps: { code: string; name: string; lines: string[] }[]; empty?: string }
+  | GlobePart
+  | StampsPart
   /**
    * Work sets to tick off, each with its weight and reps editable (a live workout). The tick posts `form` with the
    * set's `kg` and `reps` fields; on a done set it posts `undo` instead.
