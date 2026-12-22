@@ -16,7 +16,7 @@ import type { NarrowPart } from "./narrow";
 import type { NumbersPart } from "./numbers";
 import type { PhotoCard } from "./photo-card";
 import type { KitItem, PlannerTab, StepsItem } from "./planner";
-import type { NothingPart, RowsPart } from "./rows";
+import type { GuidePart, NothingPart, RowsPart } from "./rows";
 import type { ScanPart } from "./scan";
 import type { ThingsPart } from "./things";
 import type { TilesPart } from "./tiles";
@@ -27,7 +27,7 @@ import type { PageWindow, WindowField } from "./window";
 export type { CardBlock } from "./card";
 export type { Control, Wait } from "./control";
 export type { KitItem, PlannerTab, StepsItem } from "./planner";
-export type { NothingPart, Row, RowsPart } from "./rows";
+export type { GuidePart, NothingPart, Row, RowsPart } from "./rows";
 export type { PageWindow, WindowField } from "./window";
 
 /** One figure on a page: a label, a value and a line of context. */
@@ -438,8 +438,7 @@ export type BarField = {
   grow?: 1 | 2;
 };
 
-/** A small label of the modern kit: grey, amber (`acc`) or green (`good`). */
-/** `bad` is red (over a budget). `big` draws it taller, as a state at a row's end (Under, 1.4 months). */
+/** A small label: grey, amber (`acc`), green (`good`) or red (`bad`). `big` draws it taller, as a state at a row's end. */
 /** `icon` draws a small icon before the words (a flight's bags); `colour` tints it (a Bank category). */
 export type Tag = {
   text: string;
@@ -454,6 +453,7 @@ export type Part =
   /** `prices` sets each value larger, as a price to compare, close under a line of text above (a leg's flights). */
   | RowsPart
   | NothingPart
+  | GuidePart
   | MacrosPart
   | StationPart
   | JourneyPart
