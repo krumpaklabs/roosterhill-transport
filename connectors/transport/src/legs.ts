@@ -5,10 +5,20 @@ import { trainLine } from "./lines";
 /** A place on the map. */
 export type Spot = { lat: number; lon: number };
 
-export type LegStop = { name: string; time: string; at?: Spot | undefined };
+export type LegStop = {
+  name: string;
+  time: string;
+  at?: Spot | undefined;
+  /** The stop's own id, and the platform and arrival there, to find it again in the vehicle's whole run. */
+  id?: string | undefined;
+  track?: string | undefined;
+  arrives?: string | undefined;
+};
 
 /** One part of a journey: a walk, or a ride on one line. */
 export type Leg = {
+  /** The vehicle's run, to ask for its times again (`Transitous.trip`). */
+  tripId?: string | undefined;
   mode: string;
   line?: string | undefined;
   headsign?: string | undefined;
@@ -16,6 +26,7 @@ export type Leg = {
   textColor?: string | undefined;
   agency?: string | undefined;
   from: {
+    id?: string | undefined;
     name: string;
     time: string;
     track?: string | undefined;
@@ -24,8 +35,11 @@ export type Leg = {
     lon?: number | undefined;
   };
   to: {
+    id?: string | undefined;
     name: string;
     time: string;
+    /** When the timetable has it there. */
+    due?: string | undefined;
     track?: string | undefined;
     lat?: number | undefined;
     lon?: number | undefined;
@@ -81,6 +95,9 @@ export const called = (p: Raw): LegStop => ({
   name: s(p.name) ?? "",
   time: s(p.departure) ?? s(p.arrival) ?? "",
   at: spot(p),
+  id: s(p.stopId),
+  track: s(p.track) ?? s(p.scheduledTrack),
+  arrives: s(p.arrival),
 });
 
 function toLeg(l: Raw): Leg {
@@ -94,6 +111,7 @@ function toLeg(l: Raw): Leg {
     .map((a) => s(a.headerText))
     .filter((a): a is string => a !== undefined);
   return {
+    tripId: s(l.tripId),
     mode,
     line:
       mode === "WALK"
@@ -104,6 +122,7 @@ function toLeg(l: Raw): Leg {
     textColor: color(l.routeTextColor),
     agency: s(l.agencyName),
     from: {
+      id: s(from.stopId),
       name: s(from.name) ?? "",
       time: s(l.startTime) ?? "",
       track: s(from.track) ?? s(from.scheduledTrack),
@@ -112,8 +131,10 @@ function toLeg(l: Raw): Leg {
       lon: n(from.lon),
     },
     to: {
+      id: s(to.stopId),
       name: s(to.name) ?? "",
       time: s(l.endTime) ?? "",
+      due: s(l.scheduledEndTime),
       track: s(to.track) ?? s(to.scheduledTrack),
       lat: n(to.lat),
       lon: n(to.lon),

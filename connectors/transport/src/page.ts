@@ -3,6 +3,7 @@
 import type { Block, ConnectorPage, Control, Part, Row } from "@roosterhill/connector";
 import { COUNTRIES } from "./countries";
 import type { PageData } from "./data";
+import { endOf, FOLLOWING } from "./follow";
 import { journeyPart, journeysWindows, journeyWindow } from "./journeys";
 import { planMap } from "./map";
 import { stationPart } from "./station";
@@ -37,6 +38,9 @@ export function transportPage(d: PageData): ConnectorPage {
           : [],
       ),
       ...(d.plan ? journeysWindows(d.plan) : []),
+      ...(d.follow
+        ? [journeyWindow(FOLLOWING, `To ${endOf(d.follow.journey)}`, d.follow.journey, [done])]
+        : []),
     ],
     credit: { text: "Transitous", href: SOURCES_URL },
   };

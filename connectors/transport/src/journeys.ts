@@ -169,6 +169,9 @@ const fare = (j: Journey) => {
   return priced.length ? euros(priced.reduce((sum, l) => sum + (l.fare?.cents ?? 0), 0)) : undefined;
 };
 
+/** Tells one of a plan's journeys from the others, and from those of another plan. */
+export const journeyKey = (j: Journey, i: number) => `${j.start}/${j.end}/${i}`;
+
 /** The Journeys window (every option the plan found), one window per option, and the time pickers. */
 export function journeysWindows(p: LastPlan): PageWindow[] {
   const tz = (j: Journey) => j.legs[0]?.from.tz;
@@ -247,8 +250,8 @@ export function journeysWindows(p: LastPlan): PageWindow[] {
     picker("arrive-by", "Arrive by", "arrive"),
     ...p.journeys.map((j, i) =>
       journeyWindow(`journey-${i}`, journeyTitle(j), j, [
-        button("Close", { look: "ghost", href: "#journeys" }),
-        button("Save as route", { look: "pri", form: { action: "save-route", fields: keep } }),
+        button("Save as route", { look: "sec", form: { action: "save-route", fields: keep } }),
+        button("Follow", { look: "pri", form: { action: "follow", fields: { key: journeyKey(j, i) } } }),
       ]),
     ),
   ];

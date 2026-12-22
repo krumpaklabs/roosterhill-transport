@@ -1,7 +1,9 @@
 import type { ActionResult } from "@roosterhill/connector";
 import { ArgError } from "@roosterhill/connector/args";
 import { countryCode } from "./countries";
-import type { Found, LastPlan } from "./data";
+import type { Following, Found, LastPlan } from "./data";
+import { over, stepsOf } from "./follow";
+import { journeyKey } from "./journeys";
 import { inCountry, MAX_STOPS, parse } from "./load";
 import type { NsPrices } from "./ns";
 import type { SavedStop, TransportStore } from "./store";
@@ -198,6 +200,30 @@ export async function act(
         };
         await store.setMemo("plan", JSON.stringify(plan));
         return { redirect: `${PAGE}#journeys` };
+      }
+      case "follow": {
+        const plan = parse<LastPlan>(await store.memo("plan"));
+        const journey = plan?.journeys.find((j, i) => journeyKey(j, i) === fields.key);
+        if (!plan || !journey || over({ journey }, now)) throw new ArgError("Plan the journey again.");
+        const following: Following = {
+          key: fields.key ?? "",
+          journey,
+          ...(plan.country ? { country: plan.country } : {}),
+          step: 0,
+          last: stepsOf(journey).length - 1,
+          at: now.getTime(),
+        };
+        await store.setMemo("follow", JSON.stringify(following));
+        return { redirect: PAGE };
+      }
+      case "follow-step": {
+        const at = Math.min(Number(fields.at) || now.getTime(), now.getTime());
+        await store.followStep(fields.key ?? "", Number(fields.step), at);
+        return { redirect: PAGE };
+      }
+      case "follow-stop": {
+        await store.stopFollowing(fields.key ?? "");
+        return { redirect: PAGE };
       }
       default:
         return { notice: { kind: "error", text: "That button isn't known." } };

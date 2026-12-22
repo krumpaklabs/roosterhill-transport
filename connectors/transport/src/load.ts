@@ -1,7 +1,8 @@
 // Gathers what the Transport page shows. Departures and plans come from Transitous through the cache, so a page drawn
 // again within a minute asks Transitous nothing new.
 import type { Suggestion } from "@roosterhill/connector";
-import type { Found, LastPlan, PageData, RouteNow, Soon } from "./data";
+import type { Following, Found, LastPlan, PageData, RouteNow, Soon } from "./data";
+import { liveJourney, over } from "./follow";
 import type { Journey } from "./legs";
 import type { NsPrices } from "./ns";
 import { linesOf } from "./station";
@@ -17,6 +18,7 @@ const MAX_ROUTES = 5;
 /** Vehicles whose whole run is looked up per page, the soonest ones, to say where each is now: one question each. */
 const MAX_TRIPS = 12;
 const MAX_SUGGEST = 8;
+const FIVE_MINUTES = 5 * 60_000;
 
 export const parse = <T>(json: string | null): T | null => (json === null ? null : (JSON.parse(json) as T));
 
@@ -74,13 +76,14 @@ export async function loadPage(
   now = new Date(),
   prices?: NsPrices,
 ): Promise<PageData> {
-  const [country, recent, allStops, allRoutes, found, plan] = await Promise.all([
+  const [country, recent, allStops, allRoutes, found, plan, following] = await Promise.all([
     store.country(),
     store.recentCountries(),
     store.stops(),
     store.routes(),
     store.memo("found").then((v) => parse<Found>(v)),
     store.memo("plan").then((v) => parse<LastPlan>(v)),
+    store.memo("follow").then((v) => parse<Following>(v)),
   ]);
   const stops = allStops.filter((s) => inCountry(s, country, recent));
   const routes = allRoutes.filter((r) =>
@@ -88,6 +91,10 @@ export async function loadPage(
   );
   const elsewhere = (made: { country?: string } | null) =>
     Boolean(made?.country && country && made.country !== country);
+  const followed = !following || elsewhere(following) || over(following, now) ? null : following;
+  const live = followed && liveJourney(planner, followed.journey);
+  // While a journey is followed the page is drawn every minute: the kept routes are planned once in five.
+  const from = followed ? new Date(Math.floor(now.getTime() / FIVE_MINUTES) * FIVE_MINUTES) : now;
   let down = false;
   const boards = await Promise.all(
     stops.slice(0, MAX_STOPS).map((stop) =>
@@ -114,7 +121,7 @@ export async function loadPage(
   );
   const routesNow: RouteNow[] = await Promise.all(
     routes.slice(0, MAX_ROUTES).map(async (route) => {
-      const journeys = await planner.plan(route.from.place, route.to.place, { at: now }).catch(() => {
+      const journeys = await planner.plan(route.from.place, route.to.place, { at: from }).catch(() => {
         down = true;
         return [] as Journey[];
       });
@@ -136,6 +143,7 @@ export async function loadPage(
     found: elsewhere(found) ? null : found,
     // (A search or plan made in another country waits there.)
     plan: elsewhere(plan) ? null : plan,
+    follow: followed && live ? { ...followed, journey: await live } : null,
     down: down && soon.length === 0,
     now,
   };

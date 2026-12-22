@@ -26,6 +26,20 @@ export type LastPlan = {
   journeys: Journey[];
 };
 
+/** The journey the Person follows, as it was planned, and the step they are at (follow.ts). */
+export type Following = {
+  /** Its start, end and place in the plan: tells it from another one. */
+  key: string;
+  journey: Journey;
+  /** The country it was planned in. */
+  country?: string;
+  step: number;
+  /** Its last step. */
+  last: number;
+  /** When they got to that step (ms). */
+  at: number;
+};
+
 /** A search in the Add a stop window, kept until the next one so the window shows it after the page reloads. */
 export type Found = {
   q: string;
@@ -45,6 +59,8 @@ export type PageData = {
   /** The last search in the Add a stop window: what was typed and the stops it found. */
   found: Found | null;
   plan: LastPlan | null;
+  /** The journey followed, with its times as they are now. */
+  follow: Following | null;
   /** Set when the planner couldn't be reached, so the page says so once. */
   down: boolean;
   now: Date;

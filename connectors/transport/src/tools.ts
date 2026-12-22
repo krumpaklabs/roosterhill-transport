@@ -167,10 +167,20 @@ const LATLON = /^-?\d{1,2}(\.\d+)?,\s*-?\d{1,3}(\.\d+)?$/;
 /** A journey as the Agent reads it: without the lines and spots that only the page's map draws. */
 const inWords = (j: Journey) => ({
   ...j,
-  legs: j.legs.map(({ shape: _, ...leg }) => ({
-    ...leg,
-    stops: leg.stops.map(({ name, time }) => ({ name, time })),
-  })),
+  legs: j.legs.map(
+    ({
+      shape: _shape,
+      tripId: _trip,
+      from: { id: _from, ...from },
+      to: { id: _to, due: _due, ...to },
+      ...leg
+    }) => ({
+      ...leg,
+      from,
+      to,
+      stops: leg.stops.map(({ name, time }) => ({ name, time })),
+    }),
+  ),
 });
 
 /** A place as Transitous takes it: a 'lat,lon' pair or a stop id, with a name to show. */

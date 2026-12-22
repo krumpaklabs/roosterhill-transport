@@ -194,6 +194,49 @@ export type PlanMapBlock = {
   ways: ({ line?: LineColour } & ({ shape: string } | { between: [MapSpot, MapSpot] }))[];
   /** The stops the journey calls at; `change` where one gets on or off. */
   calls: { name: string; at: MapSpot; change?: boolean }[];
+  /** A journey being followed: its steps take the place of From and To in the panel, and the map is only looked at. */
+  follow?: PlanFollow;
+};
+
+/**
+ * A journey followed step by step (kit/follow): the browser shows one step at a time, moved on by Next or by where the
+ * Person is, so it works without a connection. Posts to `act` as `action` with `key`, `step` and `at`; `stop` ends it.
+ */
+export type PlanFollow = {
+  /** Tells this journey from another one. */
+  key: string;
+  title: string;
+  /** The step the Person is at, and when they got there (ms): the latest of two devices counts. */
+  step: number;
+  at: number;
+  action: string;
+  stop: string;
+  /** The window with every stop (`#following`). */
+  all: string;
+  /** In order; the last one is having arrived. */
+  steps: FollowStep[];
+};
+
+/** What stands before a step: a line's badge, a walk, or the end of the journey (B, as on the map). */
+export type FollowMark = LineMark | "walk" | "end";
+
+export type FollowStep = {
+  /** Under the title: when one arrives; in the warning colour when something is wrong (a change that may be missed). */
+  sub: string;
+  warn?: boolean;
+  mark: FollowMark;
+  title: string;
+  detail?: string;
+  /** The moment it happens (ISO): counted down in minutes. */
+  until?: string;
+  /** When the stops still to come are reached, the one to get off at last: "In 2 stops" before `detail`. */
+  calls?: string[];
+  ahead: { mark: FollowMark; text: string; time: string }[];
+  /**
+   * How the Person's location tells this step is over, not before `from` (ISO): being near `at`; or, with `way`, having
+   * left `at` along it.
+   */
+  over?: { at: MapSpot; from: string; way?: MapSpot[] };
 };
 
 /** A stop on the map: tapped, it fills From or To as its suggestion would. */

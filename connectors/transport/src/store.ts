@@ -1,4 +1,5 @@
 import { PersonStore, personStore } from "@roosterhill/connector/store";
+import type { Following } from "./data";
 
 /** A stop the Person keeps on their page, under Your stops. */
 export type SavedStop = { id: string; name: string; lat: number; lon: number; country?: string | undefined };
@@ -11,6 +12,9 @@ export type SavedRoute = {
   /** Its country (ISO code): the one chosen when it was kept. Routes kept before 22 Dec 2026 have none. */
   country?: string | undefined;
 };
+
+/** What the store remembers of the page (`memo`). */
+type Memo = "found" | "plan" | "follow";
 
 /**
  * One Person's Transport data, in their own Durable Object (ADR 0004): the stops and routes they keep and the
@@ -49,10 +53,10 @@ export class TransportStore extends PersonStore<Env> {
   }
 
   /**
-   * What the page last showed in a window, by name: the stops a search found, the journeys a plan found. Kept until the
-   * next search replaces it, so the window shows it after the page reloads.
+   * What the page last showed, by name: the stops a search found, the journeys a plan found, the journey followed. Kept
+   * until the next one replaces it, so the page shows it after it reloads.
    */
-  memo(key: "found" | "plan"): string | null {
+  memo(key: Memo): string | null {
     const row = this.ctx.storage.sql
       .exec("SELECT value FROM setting WHERE key = ?", `memo:${key}`)
       .toArray()[0];
@@ -60,12 +64,32 @@ export class TransportStore extends PersonStore<Env> {
   }
 
   /** `value` is JSON, as `memo` gives it back. */
-  setMemo(key: "found" | "plan", value: string) {
+  setMemo(key: Memo, value: string) {
     this.ctx.storage.sql.exec(
       "INSERT INTO setting (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
       `memo:${key}`,
       value,
     );
+  }
+
+  /**
+   * The step reached in the journey followed. Another journey by now, a step it doesn't have, or an older step than
+   * one from another device changes nothing. In one go, so two quick taps can't pass each other.
+   */
+  followStep(key: string, step: number, at: number) {
+    const f = this.following();
+    if (f?.key !== key || at < f.at || !Number.isInteger(step) || step < 0 || step > f.last) return;
+    this.setMemo("follow", JSON.stringify({ ...f, step, at }));
+  }
+
+  stopFollowing(key: string) {
+    if (this.following()?.key === key)
+      this.ctx.storage.sql.exec("DELETE FROM setting WHERE key = 'memo:follow'");
+  }
+
+  private following() {
+    const kept = this.memo("follow");
+    return kept === null ? null : (JSON.parse(kept) as Following);
   }
 
   stops(): SavedStop[] {

@@ -3,6 +3,7 @@
 import type { MapStop, PlanMapBlock } from "@roosterhill/connector";
 import { COUNTRIES } from "./countries";
 import type { PageData } from "./data";
+import { followed } from "./follow";
 import type { Journey, Leg, Spot } from "./legs";
 import { lineColour } from "./lines";
 import { CLOSE, LEAST_ZOOM, type MapStation } from "./map-stations";
@@ -68,7 +69,7 @@ const at = (p: { lat?: number | undefined; lon?: number | undefined } | undefine
 
 export function planMap(d: PageData): PlanMapBlock {
   const last = d.plan;
-  const journey = last ? shown(last.journeys, d.now) : undefined;
+  const journey = d.follow?.journey ?? (last ? shown(last.journeys, d.now) : undefined);
   const legs = journey?.legs ?? [];
   const from = at(legs[0]?.from);
   const to = at(legs.at(-1)?.to);
@@ -115,6 +116,7 @@ export function planMap(d: PageData): PlanMapBlock {
       return a && b ? [{ between: [a, b] as [Spot, Spot], ...line }] : [];
     }),
     calls: callsOf(legs),
+    ...(d.follow ? { follow: followed(d.follow) } : {}),
   };
 }
 
