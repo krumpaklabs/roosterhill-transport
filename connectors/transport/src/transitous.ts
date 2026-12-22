@@ -149,12 +149,13 @@ export class Transitous {
   /**
    * Everything that leaves from a station in the next hour, soonest first. A big station is many stops in the feeds
    * (its trains, metro, trams and buses each have their own), so this asks around the stop and keeps the ones that
-   * are the same station by name.
+   * are the same station by name. `from` starts the hour at another moment than now.
    */
   async departures(
     stopId: string,
+    from?: Date,
   ): Promise<{ stop: string; tz?: string | undefined; departures: Departure[] }> {
-    const around = await this.stopTimes(stopId, STATION_METRES);
+    const around = await this.stopTimes(stopId, STATION_METRES, from);
     const { stop, tz, at } = around;
     const own = ownStops(
       stop,
@@ -166,11 +167,11 @@ export class Transitous {
     const leaves = (d: Calling) => !(d.arrives && here(d.endsAt));
     const near = around.departures.filter((d) => own(d.stop ?? ""));
     // A stop named unlike everything around it (a coach stop): what leaves from that stop alone.
-    const from = (near.length ? near : (await this.stopTimes(stopId)).departures).filter(leaves);
+    const all = near.length ? near : (await this.stopTimes(stopId, undefined, from)).departures;
     return {
       stop,
       tz,
-      departures: oncePerTrip(from).map(({ endsAt: _, arrives: __, ...d }) => ({
+      departures: oncePerTrip(all.filter(leaves)).map(({ endsAt: _, arrives: __, ...d }) => ({
         ...d,
         onward: d.onward
           .filter((p) => !here(p))
@@ -180,10 +181,11 @@ export class Transitous {
     };
   }
 
-  private async stopTimes(stopId: string, radius?: string) {
+  private async stopTimes(stopId: string, radius?: string, from?: Date) {
     const raw = (await this.get("/api/v6/stoptimes", {
       stopId,
       radius,
+      time: from && toTheMinute(from),
       window: AHEAD_SECONDS,
       n: AT_LEAST,
       // Each one's stops from here on, so a direction's next stop takes no question of its own.
@@ -226,9 +228,7 @@ export class Transitous {
     const raw = (await this.get("/api/v6/plan", {
       fromPlace: from,
       toPlace: to,
-      // To the minute: the planner answers by the minute, and an address that changes every millisecond is never
-      // found in the cache again.
-      time: opts.at ? `${opts.at.toISOString().slice(0, 16)}:00.000Z` : undefined,
+      time: opts.at && toTheMinute(opts.at),
       arriveBy: opts.arriveBy ? "true" : undefined,
       numItineraries: "5",
       detailedTransfers: "false",
@@ -246,6 +246,12 @@ export class Transitous {
     return toJourney(raw);
   }
 }
+
+/**
+ * A moment as Transitous is asked for it. To the minute: it answers by the minute, and an address that changes every
+ * millisecond is never found in the cache again.
+ */
+const toTheMinute = (at: Date) => `${at.toISOString().slice(0, 16)}:00.000Z`;
 
 /** A departure with where its vehicle ends, and whether it comes from elsewhere (it doesn't start here). */
 type Calling = Omit<Departure, "onward"> & {

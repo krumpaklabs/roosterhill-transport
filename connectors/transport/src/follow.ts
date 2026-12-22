@@ -34,15 +34,26 @@ export const endOf = (j: Journey) => called(j.legs.at(-1)?.to.name ?? "");
 const spotOf = (p: { lat?: number | undefined; lon?: number | undefined }): MapSpot | undefined =>
   p.lat === undefined || p.lon === undefined ? undefined : { lat: p.lat, lon: p.lon };
 
+/** The rides over at a step: each ride has two, getting on and getting off (`stepsOf`). */
+const ridden = (j: Journey, step: number) =>
+  new Set(j.legs.filter((l) => !walks(l)).slice(0, Math.floor(step / 2)));
+
 /**
- * The journey with the times its vehicles have now: each ride's run is looked up, walks follow the ride before them.
- * A ride whose run can't be found keeps the times it was planned with.
+ * The journey with the times its vehicles have now: the run of each ride not over yet is looked up, walks follow the
+ * ride before them. A ride that is over, or whose run can't be found, keeps the times it had last (`ran`), else its own.
  */
-export async function liveJourney(planner: Pick<Transitous, "trip">, j: Journey): Promise<Journey> {
+export async function liveJourney(
+  planner: Pick<Transitous, "trip">,
+  { journey: j, step, ran }: Pick<Following, "journey" | "step" | "ran">,
+): Promise<Journey> {
+  const done = ridden(j, step);
   const runs = await Promise.all(
-    j.legs.map((l) => (l.tripId ? planner.trip(l.tripId).catch(() => undefined) : undefined)),
+    j.legs.map((l) => (l.tripId && !done.has(l) ? planner.trip(l.tripId).catch(() => undefined) : undefined)),
   );
-  const legs = j.legs.map((l, i) => onRun(l, runs[i]?.legs[0]));
+  const legs = j.legs.map((l, i) => {
+    const run = runs[i]?.legs[0];
+    return run ? onRun(l, run) : (ran?.legs[i] ?? l);
+  });
   legs.forEach((l, i) => {
     if (!walks(l)) return;
     const before = legs[i - 1];
@@ -60,8 +71,7 @@ export async function liveJourney(planner: Pick<Transitous, "trip">, j: Journey)
 }
 
 /** A ride with the times and platforms of its vehicle's whole run. */
-function onRun(l: Leg, run: Leg | undefined): Leg {
-  if (!run) return l;
+function onRun(l: Leg, run: Leg): Leg {
   const calls: LegStop[] = [
     { ...run.from, at: spotOf(run.from) },
     ...run.stops,

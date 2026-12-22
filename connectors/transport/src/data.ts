@@ -31,6 +31,8 @@ export type Following = {
   /** Its start, end and place in the plan: tells it from another one. */
   key: string;
   journey: Journey;
+  /** The same journey with the times its vehicles had when the page was last drawn. */
+  ran?: Journey | undefined;
   /** The country it was planned in. */
   country?: string;
   step: number;

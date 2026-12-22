@@ -130,7 +130,7 @@ describe("a journey's times now", () => {
           throw new TransitousError("No trip");
         },
       },
-      JOURNEY,
+      { journey: JOURNEY, step: 0 },
     );
     expect(live.legs[0]).toMatchObject({
       delayMin: 8,
@@ -159,7 +159,10 @@ describe("a journey's times now", () => {
       from: { id: "r5", name: "Amsterdam Zuid", time: at("14:39"), track: "5" },
       to: { id: "d1", name: "Diemen Zuid", time: at("14:49") },
     });
-    const live = await liveJourney({ trip: async () => moved }, { ...JOURNEY, legs: [train] });
+    const live = await liveJourney(
+      { trip: async () => moved },
+      { journey: { ...JOURNEY, legs: [train] }, step: 0 },
+    );
     expect(stepsOf(live)[0]).toMatchObject({
       title: "Sprinter from track 5",
       detail: "From Amsterdam Zuid · 14:39",
@@ -173,9 +176,44 @@ describe("a journey's times now", () => {
       from: { name: "A", time: at("10:00") },
       to: { name: "B", time: at("11:00") },
     });
-    expect((await liveJourney({ trip: async () => other }, JOURNEY)).legs[0]).toEqual({
+    expect((await liveJourney({ trip: async () => other }, { journey: JOURNEY, step: 0 })).legs[0]).toEqual({
       ...TRAM,
     });
+  });
+});
+
+describe("a ride that is over", () => {
+  it("isn't looked up again, and keeps the times it ran at", async () => {
+    const asked: string[] = [];
+    const trip = async (id: string): Promise<Journey> => {
+      asked.push(id);
+      throw new TransitousError("No trip");
+    };
+    const ran = { ...JOURNEY, legs: [{ ...TRAM, delayMin: 4 }, WALK, TRAIN] };
+    // On the tram, at the change, and arrived.
+    for (const step of [1, 2, 4]) {
+      const live = await liveJourney({ trip }, { journey: JOURNEY, step, ran });
+      expect(live.legs[0]).toEqual(ran.legs[0]);
+    }
+    // Getting off the tram is still to come at step 1.
+    expect(asked).toEqual(["t25", "spr", "spr"]);
+  });
+
+  it("goes by the plan each time, so a slow delay adds up and a cancellation can be taken back", async () => {
+    let ran: Journey | undefined;
+    for (const [time, cancelled] of [
+      ["2026-12-22T14:18:20Z", true],
+      ["2026-12-22T14:18:40Z", false],
+      ["2026-12-22T14:19:00Z", false],
+    ] as const) {
+      const now = run({ ...TRAM, cancelled, from: { ...TRAM.from, time } });
+      const trip = async (id: string) => {
+        if (id === "t25") return now;
+        throw new TransitousError("No trip");
+      };
+      ran = await liveJourney({ trip }, { journey: JOURNEY, step: 0, ran });
+    }
+    expect(ran?.legs[0]).toMatchObject({ delayMin: 1, cancelled: false });
   });
 });
 
@@ -254,21 +292,24 @@ describe("following a journey", () => {
     expect(await follow(me)).toBeDefined();
   });
 
-  it("plans the kept routes once in five minutes meanwhile", async () => {
+  it("asks for the kept stops and routes once in five minutes meanwhile, and for no other vehicle", async () => {
     const { me } = await following();
+    await me.saveStop({ id: "s:1", name: "Overtoom", lat: 52.36, lon: 4.87 });
     await me.saveRoute({
       name: "Work",
       from: { name: "A", place: "a:1" },
       to: { name: "B", place: "b:2" },
     });
     const fake = fakeTransitous({ "/api/v6/stoptimes": STOPTIMES, "/api/v6/plan": PLAN });
-    for (const minute of ["16", "19"])
-      await loadPage(me, new Transitous(fake.fetcher), new Date(`2026-12-21T07:${minute}:20Z`));
+    for (const time of ["16:00", "20:55"])
+      await loadPage(me, new Transitous(fake.fetcher), new Date(`2026-12-21T07:${time}Z`));
     const times = fake.asked.flatMap((r) => new URL(r.url).searchParams.get("time") ?? []);
-    expect(times).toEqual(["2026-12-21T07:15:00.000Z", "2026-12-21T07:15:00.000Z"]);
-    const plan = (time: string) => freshFor(new URL(`https://x/api/v6/plan?time=${time}`));
-    expect(plan(new Date(Date.now() - 180_000).toISOString())).toBe(300);
-    expect(plan(new Date().toISOString())).toBe(60);
+    expect(times).toEqual(Array(4).fill("2026-12-21T07:15:00.000Z"));
+    expect(fake.asked.filter((r) => r.url.includes("/trip"))).toEqual([]);
+    const fresh = (what: string, time: string) => freshFor(new URL(`https://x/api/v6/${what}?time=${time}`));
+    const [gone, now] = [new Date(Date.now() - 180_000).toISOString(), new Date().toISOString()];
+    expect([fresh("plan", gone), fresh("stoptimes", gone)]).toEqual([300, 300]);
+    expect([fresh("plan", now), fresh("stoptimes", now)]).toEqual([60, 30]);
   });
 
   it("asks to plan again when the plan has changed since, or the journey is long over", async () => {

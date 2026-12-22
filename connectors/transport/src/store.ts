@@ -1,5 +1,6 @@
 import { PersonStore, personStore } from "@roosterhill/connector/store";
 import type { Following } from "./data";
+import type { Journey } from "./legs";
 
 /** A stop the Person keeps on their page, under Your stops. */
 export type SavedStop = { id: string; name: string; lat: number; lon: number; country?: string | undefined };
@@ -80,6 +81,12 @@ export class TransportStore extends PersonStore<Env> {
     const f = this.following();
     if (f?.key !== key || at < f.at || !Number.isInteger(step) || step < 0 || step > f.last) return;
     this.setMemo("follow", JSON.stringify({ ...f, step, at }));
+  }
+
+  /** The times its vehicles had last, so a ride that is over keeps the ones it ran at. */
+  followRan(key: string, ran: Journey) {
+    const f = this.following();
+    if (f?.key === key) this.setMemo("follow", JSON.stringify({ ...f, ran }));
   }
 
   stopFollowing(key: string) {

@@ -15,10 +15,14 @@ type Store = DurableObjectStub<TransportStore>;
 /** Stops and routes asked about per page: enough for a day's travel, few enough to stay a light Transitous user. */
 export const MAX_STOPS = 4;
 const MAX_ROUTES = 5;
-/** Vehicles whose whole run is looked up per page, the soonest ones, to say where each is now: one question each. */
+/**
+ * Vehicles whose whole run is looked up per page, the soonest ones, to say where each is now: one question each. None
+ * while a journey is followed, when the page is drawn every minute and the Person is on their way.
+ */
 const MAX_TRIPS = 12;
 const MAX_SUGGEST = 8;
-const FIVE_MINUTES = 5 * 60_000;
+const MINUTE = 60_000;
+const FIVE_MINUTES = 5 * MINUTE;
 
 export const parse = <T>(json: string | null): T | null => (json === null ? null : (JSON.parse(json) as T));
 
@@ -92,13 +96,28 @@ export async function loadPage(
   const elsewhere = (made: { country?: string } | null) =>
     Boolean(made?.country && country && made.country !== country);
   const followed = !following || elsewhere(following) || over(following, now) ? null : following;
-  const live = followed && liveJourney(planner, followed.journey);
-  // While a journey is followed the page is drawn every minute: the kept routes are planned once in five.
-  const from = followed ? new Date(Math.floor(now.getTime() / FIVE_MINUTES) * FIVE_MINUTES) : now;
+  const live = followed && liveJourney(planner, followed);
+  // While a journey is followed the page is drawn every minute: the kept stops and routes are asked for once in five,
+  // from a moment at least a minute gone, by which the cache knows to keep them that long (cache.ts).
+  const from = followed
+    ? new Date(Math.floor((now.getTime() - MINUTE) / FIVE_MINUTES) * FIVE_MINUTES)
+    : undefined;
   let down = false;
+  const planned = Promise.all(
+    routes.slice(0, MAX_ROUTES).map(async (route): Promise<RouteNow> => {
+      const journeys = await planner.plan(route.from.place, route.to.place, { at: from ?? now }).catch(() => {
+        down = true;
+        return [] as Journey[];
+      });
+      return {
+        route,
+        journey: journeys.find((j) => Date.parse(j.start) >= now.getTime() - 60_000) ?? journeys[0],
+      };
+    }),
+  );
   const boards = await Promise.all(
     stops.slice(0, MAX_STOPS).map((stop) =>
-      planner.departures(stop.id).then(
+      planner.departures(stop.id, from).then(
         (b) => ({ ...b, stop }),
         () => {
           down = true;
@@ -114,26 +133,17 @@ export async function loadPage(
     soon
       .filter((s) => s.first.tripId)
       .sort((a, b) => Date.parse(a.first.time) - Date.parse(b.first.time))
-      .slice(0, MAX_TRIPS)
+      .slice(0, followed ? 0 : MAX_TRIPS)
       .map(async (s) => {
         s.trip = await planner.trip(s.first.tripId as string).catch(() => undefined);
       }),
   );
-  const routesNow: RouteNow[] = await Promise.all(
-    routes.slice(0, MAX_ROUTES).map(async (route) => {
-      const journeys = await planner.plan(route.from.place, route.to.place, { at: from }).catch(() => {
-        down = true;
-        return [] as Journey[];
-      });
-      return {
-        route,
-        journey: journeys.find((j) => Date.parse(j.start) >= now.getTime() - 60_000) ?? journeys[0],
-      };
-    }),
-  );
+  const routesNow = await planned;
   // NS prices for the routes' NS train rides; the last plan has its own from when it was made.
   if (prices)
     await prices.price(routesNow.flatMap((r) => (r.journey ? [r.journey] : []))).catch(() => undefined);
+  const journey = await live;
+  if (followed && journey) await store.followRan(followed.key, journey);
   return {
     country,
     recent,
@@ -143,7 +153,7 @@ export async function loadPage(
     found: elsewhere(found) ? null : found,
     // (A search or plan made in another country waits there.)
     plan: elsewhere(plan) ? null : plan,
-    follow: followed && live ? { ...followed, journey: await live } : null,
+    follow: followed && journey ? { ...followed, journey } : null,
     down: down && soon.length === 0,
     now,
   };
