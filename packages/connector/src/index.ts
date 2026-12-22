@@ -252,6 +252,7 @@ export * from "./globe";
 export * from "./lifts";
 export * from "./macros";
 export * from "./money";
+export * from "./muscles";
 export * from "./narrow";
 export * from "./numbers";
 export * from "./page";

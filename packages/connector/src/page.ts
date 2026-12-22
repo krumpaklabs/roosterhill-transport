@@ -469,8 +469,8 @@ export type Part =
   | {
       kind: "bars";
       /** `rows`: one bar a row with a line between, as Bank's spending by category; `inline`: side by side, each
-       * figure over its bar (a day's macros). */
-      look?: "rows" | "inline";
+       * figure over its bar (a day's macros); `sets`: a line each, close together (sets for each muscle). */
+      look?: "rows" | "inline" | "sets";
       bars: {
         label: string;
         value: number;
