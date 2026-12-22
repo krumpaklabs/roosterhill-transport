@@ -472,8 +472,8 @@ export type Control =
       tone?: "acc" | "good" | "muted" | "tag" | "good-tag" | "status" | "acc-status";
       icon?: string;
     }
-  /** A button that copies `text` (a shopping list) to paste somewhere else. */
-  | { kind: "copy"; label: string; text: string; look?: "sec" }
+  /** A button that copies `text` (a shopping list); with `share`, also one that opens the device's share menu. */
+  | { kind: "copy"; label: string; text: string; look?: "sec"; share?: boolean }
   /**
    * An on/off switch (email alerts): a tap posts `form`, whose fields say what to turn on or off. With `push`
    * (notifications), turning it on first asks the browser: it subscribes with `key`, the Connector's VAPID public key,
