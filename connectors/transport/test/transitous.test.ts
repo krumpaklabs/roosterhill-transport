@@ -1,5 +1,6 @@
+import { cachedFetch } from "@roosterhill/connector/cached";
 import { describe, expect, it } from "vitest";
-import { cachedFetch } from "../src/cache";
+import { freshFor } from "../src/cache";
 import { Transitous, TransitousError, USER_AGENT } from "../src/transitous";
 import { fakeTransitous, GEOCODE, PLAN, STOPTIMES } from "./fake";
 
@@ -76,7 +77,7 @@ describe("the Transitous client", () => {
   it("asks Transitous once when the same question comes again soon", async () => {
     const { fetcher, asked } = fakeTransitous({ "/api/v6/stoptimes": STOPTIMES });
     const cache = await caches.open(`test-${Math.random()}`);
-    const planner = new Transitous(cachedFetch(cache, fetcher));
+    const planner = new Transitous(cachedFetch(cache, (r) => fetcher(r as Request), freshFor));
     await planner.departures("x", 2);
     const again = await planner.departures("x", 2);
     expect(again.departures).toHaveLength(2);

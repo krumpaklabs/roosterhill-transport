@@ -571,10 +571,10 @@ export type Part =
   | NumbersPart
   | ThingsPart
   /**
-   * A small form right in the card (a home airport to pick). With `auto` it sends itself as soon as a choice changes,
-   * and its button shows only without a script.
+   * A small form right in the card (a home airport to pick). With `auto` it sends itself as soon as a choice changes
+   * (with "typing", also a moment after the last letter: a search), and its button shows only without a script.
    */
-  | { kind: "form"; action: string; fields: WindowField[]; submit: string; auto?: boolean }
+  | { kind: "form"; action: string; fields: WindowField[]; submit: string; auto?: boolean | "typing" }
   /**
    * A whole-width link with an icon in an amber tile, a title, a line under it and a word at its end (Your passport,
    * Open). It sits on the page in a card of its own.
@@ -616,8 +616,8 @@ export type ConnectorPage = {
   blocks: Block[];
   /** The page's pop-up windows (modern kit). */
   windows?: PageWindow[];
-  /** A small line at the bottom crediting where the data comes from, linking to an https address (Transitous). */
-  credit?: { text: string; href: string };
+  /** A small line at the bottom crediting the data's source, by its https address; TMDB with its own logo and `note`. */
+  credit?: { text: string; href: string; logo?: "tmdb"; note?: string };
   /**
    * A page that takes the whole screen (a workout in progress): no menu, a close button to `close`, the title with a
    * line under it, a clock counting up from `since` (ms since 1970) and a progress bar (0 to 100).
