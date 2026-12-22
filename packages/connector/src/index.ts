@@ -235,6 +235,7 @@ export interface ConnectorWithMail extends Connector {
 }
 
 export * from "./colours";
+export * from "./day-prices";
 export * from "./days";
 export * from "./exercise";
 export * from "./figures";

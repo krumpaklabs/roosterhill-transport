@@ -144,3 +144,14 @@ export type JourneyPart = {
   href?: string;
   big?: boolean;
 };
+
+/** A journey or a line's stops, top to bottom, with dots and a coloured line between them (Transport). */
+export type TimelinePart = {
+  kind: "timeline";
+  label: string;
+  /** A heading over it: bold words, then grey ones (Out, Sun 14 March). */
+  heading?: { title: string; note?: string };
+  /** A line above the timeline: the line's badge and a bold text (7 min · then 19 and 31 min). */
+  head?: { line: LineColour; label: string; text: string };
+  items: TimelineItem[];
+};

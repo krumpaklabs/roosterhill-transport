@@ -2,6 +2,7 @@
 // gives the data and the Hub draws it (connector page kit), so every page looks and works alike.
 import type { Colour } from "./colours";
 import type { Control } from "./control";
+import type { DayPricesPart } from "./day-prices";
 import type { DaysPart } from "./days";
 import type { ExercisePart } from "./exercise";
 import type { BigPart, FiguresPart } from "./figures";
@@ -18,7 +19,7 @@ import type { NothingPart, RowsPart } from "./rows";
 import type { ThingsPart } from "./things";
 import type { TilesPart } from "./tiles";
 import type { TitlesPart } from "./titles";
-import type { JourneyPart, LineColour, StationPart, TimelineItem } from "./transit";
+import type { JourneyPart, StationPart, TimelinePart } from "./transit";
 import type { PageWindow, WindowField } from "./window";
 
 export type { Control, Wait } from "./control";
@@ -617,16 +618,8 @@ export type Part =
       search?: string;
       groups: { label: string; items: { value: string; label: string; on?: boolean }[] }[];
     }
-  /** A journey or a line's stops, top to bottom, with dots and a coloured line between them (Transport). */
-  | {
-      kind: "timeline";
-      label: string;
-      /** A line above the timeline: the line's badge and a bold text (7 min · then 19 and 31 min). */
-      /** A heading over it: bold words, then grey ones (Out, Sun 14 March). */
-      heading?: { title: string; note?: string };
-      head?: { line: LineColour; label: string; text: string };
-      items: TimelineItem[];
-    }
+  | TimelinePart
+  | DayPricesPart
   | MoneyPart;
 
 export type ConnectorPage = {
