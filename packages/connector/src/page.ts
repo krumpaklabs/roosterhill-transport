@@ -16,6 +16,7 @@ import type { MoneyPart } from "./money";
 import type { NarrowPart } from "./narrow";
 import type { NumbersPart } from "./numbers";
 import type { PhotoCard } from "./photo-card";
+import type { PhotosBlock } from "./photos";
 import type { KitItem, PlannerTab, StepsItem } from "./planner";
 import type { RouteAside, RouteHop, RouteStop } from "./route";
 import type { GuidePart, NothingPart, RowsPart } from "./rows";
@@ -71,22 +72,7 @@ export type Block =
     }
   | { kind: "empty"; title: string; text: string; side?: boolean }
   | CardBlock
-  /**
-   * Photos as slides, one at a time with dots under them. Each is one of the Connector's own files (its `file`
-   * method), by name; `form` is a button beside the title (Add a photo), `remove` an action posted with the shown
-   * photo's name as the field `photo`.
-   */
-  | {
-      kind: "photos";
-      title: string;
-      items: { name: string; alt: string }[];
-      empty?: string;
-      form?: InlineForm;
-      remove?: string;
-      side?: boolean;
-      /** In the cards' grid, as wide as a wide card (a recipe's photos beside its portion). */
-      span?: "wide";
-    }
+  | PhotosBlock
   | PlanMapBlock
   /** Text the Person copies somewhere else, such as a public key, shown read-only with a Copy button. */
   | { kind: "copy"; title: string; note?: string; label: string; value: string; side?: boolean }

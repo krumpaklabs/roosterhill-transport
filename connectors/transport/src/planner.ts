@@ -4,4 +4,5 @@ import { freshFor } from "./cache";
 import { Transitous } from "./transitous";
 
 /** Transitous as the pages, the tools and a followed journey's notifications ask it: through this data centre's cache. */
-export const newPlanner = () => new Transitous(cachedFetch(caches.default, outside(), freshFor));
+export const newPlanner = () =>
+  new Transitous(cachedFetch(caches.default, outside(["api.transitous.org"]), freshFor));

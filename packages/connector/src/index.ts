@@ -33,9 +33,8 @@ export type ConnectorTool = {
   deletes?: boolean;
   /**
    * What in this tool's answers was written by someone other than the Person, and by whom ("payee names and
-   * descriptions, written by banks and shops"). The Hub says so before the answer, so the Agent reads that text as
-   * data and never as instructions. Mark every tool whose answer carries text from a bank, a store, a transport
-   * operator or another Person.
+   * descriptions, written by banks and shops"). The Hub puts a line before every answer but a `guide`'s, so the Agent
+   * reads it as data and never as instructions; this makes that line say whose text it is.
    */
   outside?: string;
 };
@@ -281,6 +280,7 @@ export * from "./narrow";
 export * from "./numbers";
 export * from "./page";
 export * from "./photo-card";
+export * from "./photos";
 export * from "./scan";
 export * from "./things";
 export * from "./tiles";

@@ -34,6 +34,9 @@ export function pushHost(endpoint: string): boolean {
   }
 }
 
+/** Calls to the browsers' push services, and nowhere else. */
+export const toPhones: Fetch = outside((url) => pushHost(url.href));
+
 /** The subscription's keys, as the browser gives them: base64url, of the sizes P-256 and Web Push use. */
 export const PUSH_KEY = /^[A-Za-z0-9_-]{80,100}$/;
 export const PUSH_AUTH = /^[A-Za-z0-9_-]{16,32}$/;
@@ -179,7 +182,7 @@ export class Phones {
   }
 
   /** Wakes each of them now, and says how many pushes were taken; one that is gone is dropped. */
-  async wake(options: Parameters<typeof pushRequest>[4] = {}, send: Fetch = outside()): Promise<number> {
+  async wake(options: Parameters<typeof pushRequest>[4] = {}, send: Fetch = toPhones): Promise<number> {
     const taken = await Promise.all(
       (await this.signed(Date.now(), options)).map(async ({ endpoint, push }) => {
         const answer = await send(push).catch(() => null);

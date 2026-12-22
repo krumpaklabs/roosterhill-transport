@@ -30,7 +30,10 @@ export default class TransportConnector
   /** NS train prices, when the deploy gave this Worker an NS key; without one, journeys show no prices. */
   private prices() {
     return this.env.NS_API_KEY
-      ? new NsPrices(this.env.NS_API_KEY, cachedFetch(caches.default, outside(), freshFor))
+      ? new NsPrices(
+          this.env.NS_API_KEY,
+          cachedFetch(caches.default, outside(["gateway.apiportal.ns.nl"]), freshFor),
+        )
       : undefined;
   }
 
