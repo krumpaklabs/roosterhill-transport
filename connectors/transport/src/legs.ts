@@ -5,6 +5,10 @@ import { trainLine } from "./lines";
 /** A place on the map. */
 export type Spot = { lat: number; lon: number };
 
+export const spotOf = (
+  p: { lat?: number | undefined; lon?: number | undefined } | undefined,
+): Spot | undefined => (p?.lat === undefined || p.lon === undefined ? undefined : { lat: p.lat, lon: p.lon });
+
 export type LegStop = {
   name: string;
   time: string;

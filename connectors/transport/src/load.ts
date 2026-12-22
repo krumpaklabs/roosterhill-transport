@@ -4,6 +4,7 @@ import type { Suggestion } from "@roosterhill/connector";
 import type { Following, Found, LastPlan, PageData, RouteNow, Soon } from "./data";
 import { liveJourney, over } from "./follow";
 import type { Journey } from "./legs";
+import { nextOnes } from "./next-one";
 import type { NsPrices } from "./ns";
 import { linesOf } from "./station";
 import type { TransportStore } from "./store";
@@ -96,7 +97,7 @@ export async function loadPage(
   const elsewhere = (made: { country?: string } | null) =>
     Boolean(made?.country && country && made.country !== country);
   const followed = !following || elsewhere(following) || over(following, now) ? null : following;
-  const live = followed && liveJourney(planner, followed);
+  const live = followed && Promise.all([liveJourney(planner, followed), nextOnes(planner, followed, now)]);
   // While a journey is followed the page is drawn every minute: the kept stops and routes are asked for once in five,
   // from a moment at least a minute gone, by which the cache knows to keep them that long (cache.ts).
   const from = followed
@@ -142,8 +143,8 @@ export async function loadPage(
   // NS prices for the routes' NS train rides; the last plan has its own from when it was made.
   if (prices)
     await prices.price(routesNow.flatMap((r) => (r.journey ? [r.journey] : []))).catch(() => undefined);
-  const journey = await live;
-  if (followed && journey) await store.followRan(followed.key, journey);
+  const [journey, next] = (await live) ?? [];
+  if (followed && journey) await store.followNow(followed.key, journey, next);
   return {
     country,
     recent,
@@ -153,7 +154,7 @@ export async function loadPage(
     found: elsewhere(found) ? null : found,
     // (A search or plan made in another country waits there.)
     plan: elsewhere(plan) ? null : plan,
-    follow: followed && journey ? { ...followed, journey } : null,
+    follow: followed && journey ? { ...followed, journey, next } : null,
     down: down && soon.length === 0,
     now,
   };

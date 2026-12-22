@@ -93,6 +93,23 @@ describe("From and To on the map", () => {
     expect(map.calls.filter((c) => c.change).length).toBeGreaterThan(1);
   });
 
+  it("offer the kept routes, one tap each, until a journey is followed", async () => {
+    const me = store();
+    const { planner } = watched(ALL);
+    const [from, to] = [
+      { name: "Overtoom", place: "a:1" },
+      { name: "Utrecht Centraal", place: "b:2" },
+    ];
+    await me.saveRoute({ name: "Work", from, to });
+    const { quick } = planMap(await loadPage(me, planner, NOW));
+    expect(quick?.map((q) => q.label)).toEqual(["Work"]);
+    expect(await act(me, planner, "plan", quick?.[0]?.fields ?? {}, NOW)).toEqual({
+      redirect: "/c/transport#journeys",
+    });
+    const page = await loadPage(me, planner, NOW);
+    expect(planMap(page)).toMatchObject({ from: { valueId: "a:1" }, to: { valueId: "b:2" } });
+  });
+
   it("open on the first kept stop, else on the country's busiest city", async () => {
     const me = store();
     const { planner } = watched(ALL);

@@ -42,3 +42,11 @@ export function metres(a: { lat: number; lon: number }, b: { lat: number; lon: n
   const y = (b.lat - a.lat) * k;
   return Math.sqrt(x * x + y * y) * 6_371_000;
 }
+
+/** How far apart two stops of one big station can be (Station Zuid's trams stop on both its sides). */
+const STATION_METRES = 600;
+
+type Stop = { name: string; at: { lat: number; lon: number } };
+
+export const sameStation = (a: Stop, b: Stop) =>
+  metres(a.at, b.at) < STATION_METRES && ownStops(a.name, [b.name])(b.name);

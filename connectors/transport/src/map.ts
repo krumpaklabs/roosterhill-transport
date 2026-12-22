@@ -4,10 +4,10 @@ import type { MapStop, PlanMapBlock } from "@roosterhill/connector";
 import { COUNTRIES } from "./countries";
 import type { PageData } from "./data";
 import { followed } from "./follow";
-import type { Journey, Leg, Spot } from "./legs";
+import { type Journey, type Leg, type Spot, spotOf } from "./legs";
 import { lineColour } from "./lines";
 import { CLOSE, LEAST_ZOOM, type MapStation } from "./map-stations";
-import { metres, ownStops } from "./same-station";
+import { sameStation } from "./same-station";
 import { shortName } from "./words";
 
 /** Where a country's map opens when the Person has no stop there yet: its busiest city. */
@@ -55,24 +55,16 @@ const CITY_ZOOM = 12.5;
 /** All of Europe, when no country is chosen. */
 const EUROPE = { lat: 50, lon: 11, zoom: 3.5 };
 
-/** How far apart two stops of one big station can be (Station Zuid's trams stop on both its sides). */
-const STATION_METRES = 600;
-const sameStation = (a: { name: string; at: Spot }, b: { name: string; at: Spot }) =>
-  metres(a.at, b.at) < STATION_METRES && ownStops(a.name, [b.name])(b.name);
-
 /** The journey drawn: the first one that hasn't left, else the first. */
 const shown = (journeys: Journey[], now: Date) =>
   journeys.find((j) => Date.parse(j.start) >= now.getTime() - 60_000) ?? journeys[0];
-
-const at = (p: { lat?: number | undefined; lon?: number | undefined } | undefined): Spot | undefined =>
-  p?.lat === undefined || p.lon === undefined ? undefined : { lat: p.lat, lon: p.lon };
 
 export function planMap(d: PageData): PlanMapBlock {
   const last = d.plan;
   const journey = d.follow?.journey ?? (last ? shown(last.journeys, d.now) : undefined);
   const legs = journey?.legs ?? [];
-  const from = at(legs[0]?.from);
-  const to = at(legs.at(-1)?.to);
+  const from = spotOf(legs[0]?.from);
+  const to = spotOf(legs.at(-1)?.to);
   const when = last?.when === "leave" || last?.when === "arrive" ? last.when : "0";
   const kept = d.stops[0];
   const tz = legs[0]?.from.tz ?? d.soon.find((s) => s.tz)?.tz;
@@ -105,18 +97,24 @@ export function planMap(d: PageData): PlanMapBlock {
       { value: "leave", label: "Leave at", on: when === "leave", clock: true },
       { value: "arrive", label: "Arrive by", on: when === "arrive", clock: true },
     ],
+    quick: d.follow
+      ? []
+      : d.routes.map(({ route: { name, from, to } }) => ({
+          label: name,
+          fields: { from: from.name, fromId: from.place, to: to.name, toId: to.place, when: "0" },
+        })),
     ...(last?.time ? { time: last.time } : {}),
     ...(tz ? { tz } : {}),
     view,
     ways: legs.flatMap((l): PlanMapBlock["ways"] => {
       const line = l.mode === "WALK" ? {} : { line: lineColour(l.mode, l.color, l.textColor, l.line) };
-      const [a, b] = [at(l.from), at(l.to)];
+      const [a, b] = [spotOf(l.from), spotOf(l.to)];
       if (l.shape) return [{ shape: l.shape, ...line }];
       // Transitous sends no way for a walk between two platforms.
       return a && b ? [{ between: [a, b] as [Spot, Spot], ...line }] : [];
     }),
     calls: callsOf(legs),
-    ...(d.follow ? { follow: followed(d.follow) } : {}),
+    ...(d.follow ? { follow: followed(d.follow, d.now) } : {}),
   };
 }
 
@@ -125,9 +123,9 @@ function callsOf(legs: Leg[]): PlanMapBlock["calls"] {
   const calls = legs
     .filter((l) => l.mode !== "WALK")
     .flatMap((l) => [
-      { name: l.from.name, at: at(l.from), change: true },
+      { name: l.from.name, at: spotOf(l.from), change: true },
       ...l.stops.map((x) => ({ name: x.name, at: x.at, change: false })),
-      { name: l.to.name, at: at(l.to), change: true },
+      { name: l.to.name, at: spotOf(l.to), change: true },
     ])
     .flatMap((c) => (c.at ? [{ ...c, at: c.at }] : []));
   const once: typeof calls = [];

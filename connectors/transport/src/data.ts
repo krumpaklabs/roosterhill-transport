@@ -1,6 +1,7 @@
 // What the Transport page is drawn from (load.ts gathers it).
 
 import type { Journey } from "./legs";
+import type { NextOnes } from "./next-one";
 import type { Leaving } from "./station";
 import type { SavedRoute, SavedStop } from "./store";
 import type { Stop } from "./transitous";
@@ -33,6 +34,8 @@ export type Following = {
   journey: Journey;
   /** The same journey with the times its vehicles had when the page was last drawn. */
   ran?: Journey | undefined;
+  /** The ways on after the rides to get on, should one be missed. */
+  next?: NextOnes[] | undefined;
   /** The country it was planned in. */
   country?: string;
   step: number;

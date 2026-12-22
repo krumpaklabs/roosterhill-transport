@@ -1,9 +1,11 @@
 // A journey followed step by step (boards TransportFollow): what to do next at every point of it, and its times as the
 // vehicles run now. The browser moves from step to step (kit/follow), so each one says all it needs.
-import type { FollowMark, FollowStep, MapSpot, PlanFollow } from "@roosterhill/connector";
+import type { FollowMark, FollowStep, PlanFollow } from "@roosterhill/connector";
 import type { Following } from "./data";
-import { type Journey, type Leg, type LegStop, minutesBetween } from "./legs";
+import { type Journey, type Leg, type LegStop, minutesBetween, spotOf } from "./legs";
 import { badge, lineColour, RAIL, rideTitle } from "./lines";
+import { nextOne } from "./next-one";
+import { ridden } from "./rides";
 import { metres } from "./same-station";
 import type { Transitous } from "./transitous";
 import { clockAt, duration, shortName, transfers } from "./words";
@@ -30,13 +32,6 @@ const called = (name: string) => shortName(name).replace(/ \S+-?zijde$/i, "");
 
 /** Where the journey ends, by its own name. */
 export const endOf = (j: Journey) => called(j.legs.at(-1)?.to.name ?? "");
-
-const spotOf = (p: { lat?: number | undefined; lon?: number | undefined }): MapSpot | undefined =>
-  p.lat === undefined || p.lon === undefined ? undefined : { lat: p.lat, lon: p.lon };
-
-/** The rides over at a step: each ride has two, getting on and getting off (`stepsOf`). */
-const ridden = (j: Journey, step: number) =>
-  new Set(j.legs.filter((l) => !walks(l)).slice(0, Math.floor(step / 2)));
 
 /**
  * The journey with the times its vehicles have now: the run of each ride not over yet is looked up, walks follow the
@@ -113,7 +108,7 @@ const from = (l: Leg) => (platform(l) ? `${nameOf(l)} from ${platform(l)}` : `${
 const early = (iso: string) => plus(iso, -EARLY_MS / 60_000);
 
 /** Every step: getting on and off each ride, a walk to the end, and having arrived. */
-export function stepsOf(j: Journey): FollowStep[] {
+export function stepsOf(j: Journey, next: Following["next"] = [], now = new Date()): FollowStep[] {
   const tz = j.legs[0]?.from.tz;
   const clock = (iso: string) => clockAt(iso, tz);
   const { legs } = j;
@@ -170,12 +165,23 @@ export function stepsOf(j: Journey): FollowStep[] {
     const walk = walks(before) ? `${Math.max(1, (before as Leg).minutes)} min walk` : undefined;
     const [on, off] = [spotOf(l.from), spotOf(l.to)];
     const way = [on, ...l.stops.map((x) => x.at), off].filter((x) => x !== undefined);
+    const later = nextOne(next, i, l, now);
     steps.push({
       ...sub(i, false),
       mark: markOf(l),
       title: from(l),
       detail: `${walk ?? `From ${called(l.from.name)}`} · ${clock(l.from.time)}`,
       until: l.from.time,
+      ...(later
+        ? {
+            next: {
+              mark: markOf(later.ride),
+              title: "Next one",
+              detail: `${clock(later.ride.from.time)} · arrive ${clock(later.arrives)}`,
+              until: later.ride.from.time,
+            },
+          }
+        : {}),
       ahead: ahead(i, false),
       ...(on && way.length > 1 ? { over: { at: on, from: plus(l.from.time, -1), way } } : {}),
     });
@@ -213,8 +219,8 @@ export function stepsOf(j: Journey): FollowStep[] {
 }
 
 /** The journey followed, as the panel over the map takes it. */
-export function followed(f: Following): PlanFollow {
-  const steps = stepsOf(f.journey);
+export function followed(f: Following, now: Date): PlanFollow {
+  const steps = stepsOf(f.journey, f.next, now);
   return {
     key: f.key,
     title: `To ${endOf(f.journey)}`,

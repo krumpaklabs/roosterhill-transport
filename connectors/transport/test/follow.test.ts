@@ -304,12 +304,52 @@ describe("following a journey", () => {
     for (const time of ["16:00", "20:55"])
       await loadPage(me, new Transitous(fake.fetcher), new Date(`2026-12-21T07:${time}Z`));
     const times = fake.asked.flatMap((r) => new URL(r.url).searchParams.get("time") ?? []);
-    expect(times).toEqual(Array(4).fill("2026-12-21T07:15:00.000Z"));
+    expect(times.filter((t) => t === "2026-12-21T07:15:00.000Z").length).toBe(4);
     expect(fake.asked.filter((r) => r.url.includes("/trip"))).toEqual([]);
     const fresh = (what: string, time: string) => freshFor(new URL(`https://x/api/v6/${what}?time=${time}`));
     const [gone, now] = [new Date(Date.now() - 180_000).toISOString(), new Date().toISOString()];
     expect([fresh("plan", gone), fresh("stoptimes", gone)]).toEqual([300, 300]);
     expect([fresh("plan", now), fresh("stoptimes", now)]).toEqual([60, 30]);
+  });
+
+  it("says the next one to take instead, planned again only after five minutes", async () => {
+    const { me, key } = await following();
+    // The same journeys, each a quarter of an hour later.
+    const later = JSON.parse(
+      JSON.stringify(PLAN)
+        .replace(/T(\d\d):(\d\d):00Z/g, (_, h, m) => {
+          const t = Number(h) * 60 + Number(m) + 15;
+          return `T${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}:00Z`;
+        })
+        .replaceAll('"tripId":"', '"tripId":"later-'),
+    );
+    const working = fakeTransitous({ "/api/v6/plan": later });
+    const step = async (minutes: number, fake = working) => {
+      const now = new Date(NOW.getTime() + minutes * 60_000);
+      const [map] = transportPage(await loadPage(me, new Transitous(fake.fetcher), now)).blocks;
+      const f = map?.kind === "plan-map" ? map.follow : undefined;
+      return f?.steps[f.step];
+    };
+    const first = await step(0);
+    expect(first?.next).toMatchObject({ mark: first?.mark, title: "Next one" });
+    expect(Date.parse(first?.next?.until ?? "") - Date.parse(first?.until ?? "")).toBe(15 * 60_000);
+    await step(1);
+    const plans = () => working.asked.filter((r) => r.url.includes("/plan")).length;
+    expect(plans()).toBe(1);
+    await step(5);
+    expect(plans()).toBe(2);
+    // On board, it is about the next ride already.
+    await press(me, "follow-step", { key, step: "1", at: String(NOW.getTime() + 1) });
+    expect((await step(5))?.next).toBeUndefined();
+    expect(plans()).toBe(3);
+    // Back at the stop, it is there still, while it hasn't left.
+    await press(me, "follow-step", { key, step: "0", at: String(NOW.getTime() + 2) });
+    expect((await step(6))?.next).toBeDefined();
+    expect((await step(60))?.next).toBeUndefined();
+    // Transitous away: asked once in five minutes too.
+    const away = fakeTransitous({});
+    for (const minutes of [70, 71, 72]) await step(minutes, away);
+    expect(away.asked.filter((r) => r.url.includes("/plan")).length).toBe(1);
   });
 
   it("asks to plan again when the plan has changed since, or the journey is long over", async () => {

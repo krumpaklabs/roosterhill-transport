@@ -181,6 +181,8 @@ export type PlanMapBlock = {
   /** One of these at a time; one with `clock` shows a time field. */
   times: { value: string; label: string; on?: boolean; clock?: boolean }[];
   time?: string;
+  /** Journeys made often, one tap each: a chip under From and To that posts its `fields` to `action`. */
+  quick?: { label: string; fields: Record<string, string> }[];
   /** The clock those times are on (Europe/Amsterdam), when it is known: a time field starts at now there. */
   tz?: string;
   /** Which map it is (a country): what was typed on another one doesn't stay when this changes. */
@@ -231,6 +233,8 @@ export type FollowStep = {
   until?: string;
   /** When the stops still to come are reached, the one to get off at last: "In 2 stops" before `detail`. */
   calls?: string[];
+  /** The one after it, to take instead: a quieter row under it, with its own minutes to go. */
+  next?: { mark: FollowMark; title: string; detail: string; until: string };
   ahead: { mark: FollowMark; text: string; time: string }[];
   /**
    * How the Person's location tells this step is over, not before `from` (ISO): being near `at`; or, with `way`, having
