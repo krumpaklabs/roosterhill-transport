@@ -154,6 +154,7 @@ export async function loadPage(
     found: elsewhere(found) ? null : found,
     // (A search or plan made in another country waits there.)
     plan: elsewhere(plan) ? null : plan,
+    notify: followed ? await store.notifications() : undefined,
     follow: followed && journey ? { ...followed, journey, next } : null,
     down: down && soon.length === 0,
     now,

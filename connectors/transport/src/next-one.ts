@@ -5,7 +5,7 @@ import { type Journey, type Leg, spotOf } from "./legs";
 import { rideToBoard } from "./rides";
 import { sameStation } from "./same-station";
 
-type WayOn = { ride: Leg; arrives: string };
+export type WayOn = { ride: Leg; arrives: string };
 
 /** The ways on after one ride (`leg`, its place in the journey), as they were planned last (`asked`, ms). */
 export type NextOnes = { leg: number; asked: number; found: WayOn[] };
@@ -55,12 +55,14 @@ export async function nextOnes(planner: Planner, f: Following, now: Date): Promi
   ];
 }
 
-/** The first of them that leaves after the ride as it runs now, and hasn't left. */
-export function nextOne(next: NextOnes[], leg: number, ride: Leg, now: Date): WayOn | undefined {
+/** Those that leave after the ride as it runs now, and haven't left, the soonest first. */
+export function laterOnes(next: NextOnes[], leg: number, ride: Leg, now: Date): WayOn[] {
   const time = (l: Leg) => Date.parse(l.from.time);
-  return next
-    .find((n) => n.leg === leg)
-    ?.found.filter((w) => time(w.ride) > time(ride) && time(w.ride) >= now.getTime())
+  return (next.find((n) => n.leg === leg)?.found ?? [])
+    .filter((w) => time(w.ride) > time(ride) && time(w.ride) >= now.getTime())
     .filter((w) => !ride.tripId || w.ride.tripId !== ride.tripId)
-    .sort((a, b) => time(a.ride) - time(b.ride))[0];
+    .sort((a, b) => time(a.ride) - time(b.ride));
 }
+
+/** The first of them. */
+export const nextOne = (...asked: Parameters<typeof laterOnes>): WayOn | undefined => laterOnes(...asked)[0];

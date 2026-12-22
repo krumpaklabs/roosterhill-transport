@@ -2,6 +2,7 @@
 
 import type { Journey } from "./legs";
 import type { NextOnes } from "./next-one";
+import type { Told } from "./notices";
 import type { Leaving } from "./station";
 import type { SavedRoute, SavedStop } from "./store";
 import type { Stop } from "./transitous";
@@ -27,6 +28,9 @@ export type LastPlan = {
   journeys: Journey[];
 };
 
+/** Notifications while following: on for any phone or off, and the key a browser subscribes with. */
+export type Notifying = { on: boolean; key: string };
+
 /** The journey the Person follows, as it was planned, and the step they are at (follow.ts). */
 export type Following = {
   /** Its start, end and place in the plan: tells it from another one. */
@@ -43,6 +47,8 @@ export type Following = {
   last: number;
   /** When they got to that step (ms). */
   at: number;
+  /** What its notifications have said (notices.ts). */
+  told?: Told | undefined;
 };
 
 /** A search in the Add a stop window, kept until the next one so the window shows it after the page reloads. */
@@ -66,6 +72,7 @@ export type PageData = {
   plan: LastPlan | null;
   /** The journey followed, with its times as they are now. */
   follow: Following | null;
+  notify?: Notifying | undefined;
   /** Set when the planner couldn't be reached, so the page says so once. */
   down: boolean;
   now: Date;

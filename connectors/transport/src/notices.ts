@@ -1,0 +1,209 @@
+// What a notification says while a journey is followed (board TransportFollowAlerts), and when to look again. The store
+// wakes itself for it (store.ts): the phone can be away, so it goes by the times the vehicles have now and the step, and
+// never knows where the Person is.
+import type { Notice } from "@roosterhill/connector";
+import type { Following } from "./data";
+import { called, endOf, nameOf, platform } from "./follow";
+import type { Journey, Leg } from "./legs";
+import { laterOnes, type WayOn } from "./next-one";
+import { rides, rideToBoard, stepNow, stepOff, stepOn } from "./rides";
+import { clockAt } from "./words";
+
+/** The kinds of notification, the most pressing first. */
+const KINDS = ["cancelled", "off", "track", "late", "change", "soon"] as const;
+type Kind = (typeof KINDS)[number];
+
+/** What was said, by its kind and ride ("late-2"), so nothing is said twice: a delay, a track, a time it leaves. */
+export type Told = Record<string, number | string>;
+
+/** One thing to say, and what to remember once it is said. */
+export type Due = { kind: Kind; notice: Notice & { tag: string }; told: Told };
+
+const MINUTE = 60_000;
+/** Before it leaves. */
+const SOON_MS = 5 * MINUTE;
+/** Before getting off, when the stop before it is long gone. */
+const OFF_MS = 4 * MINUTE;
+/** Fewer minutes than this between two delays aren't worth a word. */
+const LATER = 2;
+/** After reaching a station, "leaves in 5 min" would say the same again. */
+const JUST_SAID_MS = 7 * MINUTE;
+/** Closer than this to a moment, the times are asked for every few minutes, and the ways on after a ride with them. */
+const NEAR_MS = 30 * MINUTE;
+
+type Followed = Pick<Following, "journey" | "ran" | "next" | "step" | "told">;
+
+const ms = (iso: string) => Date.parse(iso);
+const live = (f: Followed): Journey => f.ran ?? f.journey;
+
+/** When to say to get off: past the stop before, but not long before. */
+const offAt = (l: Leg) => Math.max(ms(l.stops.at(-1)?.time ?? l.from.time), ms(l.to.time) - OFF_MS);
+
+/** A ride still to take or on now, with what its notifications need to know. */
+type Ride = {
+  j: Journey;
+  now: Date;
+  /** Its place in the journey, itself as planned and as it runs now, and what leaves after it. */
+  i: number;
+  planned: Leg;
+  ride: Leg;
+  later: WayOn[];
+  told: Told;
+};
+type Said = { title: string; body: string; value: number | string; also?: Told | undefined };
+
+const clock = (r: Ride, iso: string) => clockAt(iso, r.j.legs[0]?.from.tz);
+/** ", then 15:28", with its name when it isn't the same line. */
+const then = (r: Ride, first: Leg, second: Leg | undefined) =>
+  second
+    ? `, then ${nameOf(second) === nameOf(first) ? "" : `${nameOf(second)} at `}${clock(r, second.from.time)}`
+    : "";
+
+function cancelled(r: Ride): Said | undefined {
+  if (!r.ride.cancelled || r.planned.cancelled || r.told[`cancelled-${r.i}`]) return;
+  const [next] = r.later;
+  const instead = next ? `. Next one ${clock(r, next.ride.from.time)}, arrive ${clock(r, next.arrives)}` : "";
+  return {
+    title: `${nameOf(r.ride)} is cancelled`,
+    body: `${called(r.ride.from.name)}, ${clock(r, r.ride.from.time)}${instead}`,
+    value: 1,
+  };
+}
+
+function off(r: Ride): Said | undefined {
+  const { ride, j, i } = r;
+  const t = r.now.getTime();
+  if (r.told[`off-${i}`] || t < offAt(ride) || t >= ms(ride.to.time)) return;
+  const walk = j.legs[i + 1];
+  const after = j.legs.slice(i + 1).find((l) => l.mode !== "WALK");
+  const to = after ? (platform(after) ?? nameOf(after)) : endOf(j);
+  const on = walk?.mode === "WALK" ? `, then walk ${Math.max(1, walk.minutes)} min to ${to}` : "";
+  return {
+    title: "Get off at the next stop",
+    body: `${called(ride.to.name)} at ${clock(r, ride.to.time)}${on}`,
+    value: 1,
+  };
+}
+
+function track(r: Ride): Said | undefined {
+  const { ride } = r;
+  const was = r.told[`track-${r.i}`] ?? r.planned.from.track;
+  if (ride.cancelled || was === undefined || !ride.from.track || ride.from.track === was) return;
+  const before = platform({ ...ride, from: { ...ride.from, track: String(was) } });
+  return {
+    title: `${nameOf(ride)} now leaves from ${platform(ride)}`,
+    body: `${called(ride.from.name)}, ${clock(r, ride.from.time)}, was ${before}`,
+    value: ride.from.track,
+  };
+}
+
+function late(r: Ride): Said | undefined {
+  const { ride } = r;
+  const delay = ride.delayMin ?? 0;
+  const was = Number(r.told[`late-${r.i}`] ?? r.planned.delayMin ?? 0);
+  if (ride.cancelled || !ride.live || Math.abs(delay - was) < LATER) return;
+  const how =
+    delay >= 1 ? `is ${delay} min late` : delay <= -1 ? `leaves ${-delay} min early` : "is on time again";
+  return {
+    title: `${nameOf(ride)} ${how}`,
+    body: `${called(ride.from.name)}, now ${clock(r, ride.from.time)}`,
+    value: delay,
+  };
+}
+
+/** Off the ride before: the next two from here, without the one meant when it is cancelled or has left. */
+function change(r: Ride): Said | undefined {
+  if (r.told[`change-${r.i}`]) return;
+  const { ride } = r;
+  const leaves = ms(ride.from.time);
+  const here = called(ride.from.name);
+  const gone = ride.cancelled ? "is cancelled" : leaves < r.now.getTime() ? "has left" : undefined;
+  const [first, second] = [...(gone ? [] : [ride]), ...r.later.map((w) => w.ride)];
+  if (!first)
+    return { title: `${nameOf(ride)} ${gone}`, body: `${here}, ${clock(r, ride.from.time)}`, value: 1 };
+  const what = gone ? `the ${clock(r, ride.from.time)} ${gone}` : undefined;
+  return {
+    title: `${nameOf(first)} at ${clock(r, first.from.time)}${then(r, first, second)}`,
+    body: [here, platform(first), what].filter(Boolean).join(", "),
+    value: 1,
+    also: leaves - r.now.getTime() <= JUST_SAID_MS ? { [`soon-${r.i}`]: leaves } : undefined,
+  };
+}
+
+/** Said again when it leaves so much later that the first time was no use. */
+function soon(r: Ride): Said | undefined {
+  const { ride } = r;
+  const leaves = ms(ride.from.time);
+  const left = leaves - r.now.getTime();
+  const said = r.told[`soon-${r.i}`];
+  if (ride.cancelled || left < 0 || left > SOON_MS) return;
+  if (said !== undefined && leaves - Number(said) < SOON_MS) return;
+  const minutes = Math.round(left / MINUTE);
+  return {
+    title: `${nameOf(ride)} leaves ${minutes < 1 ? "now" : `in ${minutes} min`}`,
+    body: `${called(ride.from.name)}, ${clock(r, ride.from.time)}${then(r, ride, r.later[0]?.ride)}`,
+    value: leaves,
+  };
+}
+
+const SAY = { cancelled, off, track, late, change, soon } satisfies Record<
+  Kind,
+  (r: Ride) => Said | undefined
+>;
+
+/** The kinds that fit a ride at a step: one still to come, one to get on now, or the one the Person is on. */
+function kindsAt(step: number, k: number, told: Told, i: number): readonly Kind[] {
+  if (step > stepOff(k)) return [];
+  if (step === stepOff(k)) return ["off"];
+  if (step < stepOn(k)) return ["cancelled", "track", "late"];
+  // Reaching the station says it all at once.
+  if (k > 0 && !told[`change-${i}`]) return ["cancelled", "track", "late", "change"];
+  return ["cancelled", "track", "late", "soon"];
+}
+
+/** Everything there is to say now, the most pressing first. */
+export function notices(f: Followed, now: Date): Due[] {
+  const j = live(f);
+  const step = stepNow(j, f.step, now);
+  const told = f.told ?? {};
+  const due = rides(j).flatMap((i, k) => {
+    const [ride, planned] = [j.legs[i] as Leg, f.journey.legs[i] as Leg];
+    const r: Ride = { j, now, i, planned, ride, later: laterOnes(f.next ?? [], i, ride, now), told };
+    return kindsAt(step, k, told, i).flatMap((kind): Due[] => {
+      const said = SAY[kind](r);
+      if (!said) return [];
+      const { title, body, value, also } = said;
+      const tag = `${kind}-${i}`;
+      return [{ kind, notice: { title, body, url: "/c/transport", tag }, told: { [tag]: value, ...also } }];
+    });
+  });
+  return due.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
+}
+
+/** Whether to ask what leaves after the next ride to get on: only when it matters soon, as each time is a plan. */
+export function wantsNext(f: Followed, now: Date): boolean {
+  const j = live(f);
+  const ride = j.legs[rideToBoard(j, stepNow(j, f.step, now)) ?? -1];
+  return Boolean(ride && (ride.cancelled || ms(ride.from.time) - now.getTime() < NEAR_MS));
+}
+
+/**
+ * When to look at a followed journey again (ms): at its next moment, after a minute close to one, after five within
+ * half an hour of it, and otherwise after a quarter. Null when no moment is left.
+ */
+export function lookAgain(f: Followed, now: Date): number | null {
+  const j = live(f);
+  const t = now.getTime();
+  const step = stepNow(j, f.step, now);
+  const moments = rides(j).flatMap((i, k) => {
+    const l = j.legs[i] as Leg;
+    if (step > stepOff(k)) return [];
+    return [ms(l.from.time) - SOON_MS, ms(l.from.time), offAt(l), ms(l.to.time)];
+  });
+  const next = Math.min(...moments.filter((m) => m > t));
+  if (next === Number.POSITIVE_INFINITY) return null;
+  const left = next - t;
+  if (left > NEAR_MS) return Math.min(next - NEAR_MS, t + 15 * MINUTE);
+  // A moment's own second still counts as before it.
+  return Math.min(next + 1000, t + (left < 10 * MINUTE ? 1 : 5) * MINUTE);
+}

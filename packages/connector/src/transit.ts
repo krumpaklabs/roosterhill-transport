@@ -213,6 +213,11 @@ export type PlanFollow = {
   at: number;
   action: string;
   stop: string;
+  /**
+   * The Notify me switch: a browser subscribes with `key` and posts it to `subscribe`, which turns it on; `action` with
+   * `on` 0 turns it off.
+   */
+  notify?: { on: boolean; key: string; subscribe: string; action: string };
   /** The window with every stop (`#following`). */
   all: string;
   /** In order; the last one is having arrived. */

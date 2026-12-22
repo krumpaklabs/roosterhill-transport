@@ -114,7 +114,7 @@ export function planMap(d: PageData): PlanMapBlock {
       return a && b ? [{ between: [a, b] as [Spot, Spot], ...line }] : [];
     }),
     calls: callsOf(legs),
-    ...(d.follow ? { follow: followed(d.follow, d.now) } : {}),
+    ...(d.follow ? { follow: followed(d.follow, d.now, d.notify) } : {}),
   };
 }
 

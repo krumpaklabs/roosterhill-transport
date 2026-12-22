@@ -219,7 +219,13 @@ export type Suggestion = {
  * What a notification says (a price that dropped): `url` must be the Connector's own page (/c/<id>...), anything else
  * opens the Connector's main page. Drawn by the phone as text.
  */
-export type Notice = { title: string; body: string; url: string };
+export type Notice = {
+  title: string;
+  body: string;
+  url: string;
+  /** What it is about (letters, digits and dashes): a later one about the same takes its place on the phone. */
+  tag?: string;
+};
 
 /**
  * A Connector that sends notifications (empty Web Push, no payload): the phone's service worker, /c/<id>/sw.js, asks

@@ -1,7 +1,7 @@
 // A journey followed step by step (boards TransportFollow): what to do next at every point of it, and its times as the
 // vehicles run now. The browser moves from step to step (kit/follow), so each one says all it needs.
 import type { FollowMark, FollowStep, PlanFollow } from "@roosterhill/connector";
-import type { Following } from "./data";
+import type { Following, PageData } from "./data";
 import { type Journey, type Leg, type LegStop, minutesBetween, spotOf } from "./legs";
 import { badge, lineColour, RAIL, rideTitle } from "./lines";
 import { nextOne } from "./next-one";
@@ -28,7 +28,7 @@ const plus = (iso: string, minutes: number) =>
   new Date(Date.parse(iso) + minutes * 60_000).toISOString().replace(".000Z", "Z");
 
 /** A stop's name without its town and the side of the station it is on ("Station Zuid WTC-zijde"). */
-const called = (name: string) => shortName(name).replace(/ \S+-?zijde$/i, "");
+export const called = (name: string) => shortName(name).replace(/ \S+-?zijde$/i, "");
 
 /** Where the journey ends, by its own name. */
 export const endOf = (j: Journey) => called(j.legs.at(-1)?.to.name ?? "");
@@ -99,10 +99,10 @@ function onRun(l: Leg, run: Leg): Leg {
   };
 }
 
-const nameOf = (l: Leg) => rideTitle(l.mode, l.line, undefined);
+export const nameOf = (l: Leg) => rideTitle(l.mode, l.line, undefined);
 const markOf = (l: Leg): FollowMark =>
   walks(l) ? "walk" : { label: badge(l.line), line: lineColour(l.mode, l.color, l.textColor, l.line) };
-const platform = (l: Leg) =>
+export const platform = (l: Leg) =>
   l.from.track ? `${RAIL.test(l.mode) ? "track" : "platform"} ${l.from.track}` : undefined;
 const from = (l: Leg) => (platform(l) ? `${nameOf(l)} from ${platform(l)}` : `${nameOf(l)} leaves`);
 const early = (iso: string) => plus(iso, -EARLY_MS / 60_000);
@@ -219,7 +219,7 @@ export function stepsOf(j: Journey, next: Following["next"] = [], now = new Date
 }
 
 /** The journey followed, as the panel over the map takes it. */
-export function followed(f: Following, now: Date): PlanFollow {
+export function followed(f: Following, now: Date, notify?: PageData["notify"]): PlanFollow {
   const steps = stepsOf(f.journey, f.next, now);
   return {
     key: f.key,
@@ -228,6 +228,10 @@ export function followed(f: Following, now: Date): PlanFollow {
     at: f.at,
     action: "follow-step",
     stop: "follow-stop",
+    // A walk alone has nothing to tell of.
+    ...(notify && f.journey.legs.some((l) => !walks(l))
+      ? { notify: { ...notify, action: "follow-notify", subscribe: "push-subscribe" } }
+      : {}),
     all: `#${FOLLOWING}`,
     steps,
   };

@@ -1,5 +1,6 @@
 import type { ActionResult } from "@roosterhill/connector";
 import { ArgError } from "@roosterhill/connector/args";
+import { readPushSubscription } from "@roosterhill/connector/push";
 import { countryCode } from "./countries";
 import type { Following, Found, LastPlan } from "./data";
 import { over, stepsOf } from "./follow";
@@ -213,12 +214,24 @@ export async function act(
           last: stepsOf(journey).length - 1,
           at: now.getTime(),
         };
-        await store.setMemo("follow", JSON.stringify(following));
+        await store.follow(following);
         return { redirect: PAGE };
       }
       case "follow-step": {
         const at = Math.min(Number(fields.at) || now.getTime(), now.getTime());
         await store.followStep(fields.key ?? "", Number(fields.step), at);
+        return { redirect: PAGE };
+      }
+      case "follow-notify": {
+        // Turned on by the subscription itself (push-subscribe). Off is for the phone it was pressed on.
+        await store.stopNotifying(fields.endpoint);
+        return { redirect: PAGE };
+      }
+      case "push-subscribe": {
+        // Only a browser's own push service: the store calls this address while a journey is followed.
+        const sub = readPushSubscription(fields);
+        if (!sub) throw new ArgError("This browser can't get notifications.");
+        await store.addPushSubscription(sub);
         return { redirect: PAGE };
       }
       case "follow-stop": {
