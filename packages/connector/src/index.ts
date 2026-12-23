@@ -1,6 +1,7 @@
 // What every Connector Worker offers the Hub over its service binding (ADR 0002). The Hub decides who is asking, from
 // the Person Access signed in; a Connector never reads that from anything an Agent sends.
 
+import type { Glance, NewCard, NewPage } from "./look";
 import type { Block, ConnectorPage, Part, Tag } from "./page";
 import type { MapSpot, MapStop } from "./transit";
 import type { PageWindow } from "./window";
@@ -54,13 +55,16 @@ export type Caller = {
    * Hub didn't say: read from no other Connector.
    */
   on?: string[];
+  /** The Person sees the new look: `page` may answer a NewPage and a tool a `card` (look.ts). Sent with both. */
+  look?: "new";
 };
 
 /**
  * A tool's answer, as text for the Agent. A tool marked `widget` may also give one: a card Claude shows in the chat,
- * drawn by the Hub from the same parts as the Connector's pages. The Agent reads only `text`.
+ * drawn by the Hub from the same parts as the Connector's pages: a `card` for a caller whose `look` is "new", else a
+ * `widget`. The Agent reads only `text`.
  */
-export type ToolResult = { text: string; isError?: boolean; widget?: Widget };
+export type ToolResult = { text: string; isError?: boolean; widget?: Widget; card?: NewCard };
 
 /**
  * A card in the chat (the In chat boards): RoosterHill's mark, a title with a line under it and a tag beside it, the
@@ -119,15 +123,24 @@ export interface Connector {
 
 /**
  * Optional: a Connector may also have its own page on the Dashboard, for the Person it is for, at /c/<id>. It shows the
- * same data the Connector's tools read and write, so what an Agent does through /mcp appears on it.
+ * same data the Connector's tools read and write, so what an Agent does through /mcp appears on it. One that has pages in
+ * the new look says so: `implements ConnectorWithActions<EitherPage>`.
  */
-export interface ConnectorWithPage extends Connector {
+export interface ConnectorWithPage<Page = ConnectorPage> extends Connector {
   /**
    * `sub` is the rest of the address, for a page under the main one (one segment of letters, digits and dashes). A
    * page the caller may not see, or that doesn't exist, is null: the Hub answers 404. `visit` is where the Person's
    * browser is, for a page that goes by it (linking a TV on the same network).
    */
-  page(caller: Caller, sub?: string, visit?: Visit): ConnectorPage | null | Promise<ConnectorPage | null>;
+  page(caller: Caller, sub?: string, visit?: Visit): Page | null | Promise<Page | null>;
+}
+
+/** What `page` answers once a Connector has pages in the new look: that one to who sees it, the older one to the rest. */
+export type EitherPage = ConnectorPage | NewPage;
+
+/** Optional: how the Connector stands, for All (docs/parts.md). Asked each time All opens, so it must be quick. */
+export interface ConnectorWithGlance extends Connector {
+  glance(caller: Caller): Glance | Promise<Glance>;
 }
 
 /**
@@ -190,7 +203,8 @@ export type Visit = { ip?: string; userAgent?: string };
  * starts over.
  */
 export type ActionResult = {
-  notice?: { kind: "ok" | "error"; text: string };
+  /** `undo`: the id of what was just deleted (ConnectorWithUndo), for an Undo button in the new look. */
+  notice?: { kind: "ok" | "error"; text: string; undo?: string };
   redirect?: string;
   show?: string;
 };
@@ -199,7 +213,7 @@ export type ActionResult = {
  * Optional: a Connector whose page has forms. The Hub calls `act` for a form post to /c/<id>/act/<action>, and as
  * `callback` (with the query's fields) when another site sends the Person back to /c/<id>/callback.
  */
-export interface ConnectorWithActions extends ConnectorWithPage {
+export interface ConnectorWithActions<Page = ConnectorPage> extends ConnectorWithPage<Page> {
   act(
     caller: Caller,
     action: string,
@@ -300,6 +314,7 @@ export * from "./figures";
 export * from "./globe";
 export * from "./lifts";
 export * from "./lights";
+export * from "./look";
 export * from "./macros";
 export * from "./money";
 export * from "./muscles";
