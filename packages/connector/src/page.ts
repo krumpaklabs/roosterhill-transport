@@ -1,81 +1,30 @@
-// The page vocabulary: the blocks, parts, rows, controls and windows a Connector's page is made of. The Connector
-// gives the data and the Hub draws it (connector page kit), so every page looks and works alike.
+// The page vocabulary: the blocks a Connector's page is made of. The Connector gives the data and the Hub draws it
+// (connector page kit), so every page looks and works alike. What goes in a card or a window is in part.ts.
 import type { CardBlock } from "./card";
-import type { Colour } from "./colours";
 import type { Control } from "./control";
-import type { DayPricesPart } from "./day-prices";
-import type { DaysPart } from "./days";
-import type { ExercisePart } from "./exercise";
-import type { BigPart, FiguresPart } from "./figures";
-import type { GlobePart, StampsPart } from "./globe";
-import type { LiftsPart } from "./lifts";
-import type { LightingPart } from "./lights";
-import type { LinePart } from "./line";
-import type { MacrosPart } from "./macros";
-import type { MoneyPart } from "./money";
-import type { NarrowPart } from "./narrow";
-import type { NumbersPart } from "./numbers";
-import type { PhotoCard } from "./photo-card";
+import type { Tag } from "./part";
 import type { PhotosBlock } from "./photos";
-import type { KitItem, PlannerTab, StepsItem } from "./planner";
-import type { RouteAside, RouteHop, RouteStop } from "./route";
-import type { OnePart, RowsPart } from "./rows";
-import type { ScanPart } from "./scan";
-import type { ThingsPart } from "./things";
-import type { TilesPart } from "./tiles";
-import type { TitlesPart } from "./titles";
-import type { JourneyPart, PlanMapBlock, StationPart, TimelinePart } from "./transit";
-import type { PageWindow, WindowField } from "./window";
+import type { PlanMapBlock } from "./transit";
+import type { PageWindow } from "./window";
 
 export type { CardBlock } from "./card";
 export type { Control, Wait } from "./control";
-export type { KitItem, PlannerTab, StepsItem } from "./planner";
-export type { RouteAside, RouteHop, RouteStop } from "./route";
+export type { Part, Tag } from "./part";
 export type { AddressPart, GuidePart, NothingPart, Row, RowsPart } from "./rows";
 export type { PageWindow, WindowField } from "./window";
-
-/** One figure on a page: a label, a value and a line of context. */
-export type Stat = { label: string; value: string; unit?: string; note?: string; accent?: boolean };
 
 /**
  * The blocks a Connector's page is made of, from the connector page kit: the Connector gives the data, the Hub draws
  * them with @roosterhill/ui, so every page looks and works alike. All text is drawn as text, never as HTML.
  */
-/**
- * One part of a Connector page. The Hub draws the stats as a row of tiles across the page, then the other blocks in
- * two columns: the main one, and a narrower one beside it for blocks marked `side`.
- */
 export type Block =
-  | { kind: "stats"; items: Stat[] }
-  | {
-      kind: "table";
-      title: string;
-      note?: string;
-      columns: string[];
-      rows: string[][];
-      numeric?: number[];
-      empty?: string;
-      side?: boolean;
-    }
-  | { kind: "facts"; title: string; note?: string; items: { label: string; value: string }[]; side?: boolean }
-  | {
-      kind: "chart";
-      title: string;
-      note?: string;
-      unit: string;
-      points: { label: string; value: number }[];
-      /** A shaded band, such as the usual range for a route, with its name under the chart. */
-      band?: { low: number; high: number; label: string };
-      /** A small form under the chart, such as Log today's weight. */
-      form?: InlineForm;
-      side?: boolean;
-    }
-  | { kind: "empty"; title: string; text: string; side?: boolean }
+  | { kind: "facts"; title: string; note?: string; items: { label: string; value: string }[] }
+  | { kind: "empty"; title: string; text: string }
   | CardBlock
   | PhotosBlock
   | PlanMapBlock
   /** Text the Person copies somewhere else, such as a public key, shown read-only with a Copy button. */
-  | { kind: "copy"; title: string; note?: string; label: string; value: string; side?: boolean }
+  | { kind: "copy"; title: string; note?: string; label: string; value: string }
   /**
    * A form that posts to the Connector's `act` (ConnectorWithActions), as `action` with its fields. A form with no
    * fields is a button. The Hub checks the post came from the Dashboard itself.
@@ -87,470 +36,26 @@ export type Block =
       action: string;
       fields: Field[];
       submit: string;
-      danger?: boolean;
-      side?: boolean;
-      /** Drawn across the page above the columns, with no title of its own: a search bar. */
-      wide?: boolean;
-      /** More fields of the same form, drawn small in a row under the main ones (a search's options). */
-      options?: Field[];
-      /**
-       * One-click buttons under the form, such as the Person's common routes: each submits the form's action with
-       * the field `preset` set to its value, and nothing else.
-       */
-      presets?: { label: string; note?: string; value: string }[];
-      presetsLabel?: string;
-      /** Choices that text fields offer as the Person types, by name: sent once, however many fields use them. */
-      lists?: Record<string, { value: string; label?: string }[]>;
-      /** Buttons beside the title, such as a calculator that opens in a small panel and fills the form in. */
-      actions?: InlineForm[];
-    }
-  | {
-      kind: "ranked";
-      title: string;
-      note?: string;
-      anchor?: string;
-      items: RankedItem[];
-      empty?: string;
-      side?: boolean;
-      /** A button beside the title, such as Save and watch. */
-      action?: InlineForm;
-      /**
-       * A switch beside the title, such as Best, Cheapest, Fastest: each choice posts `field=<value>` to `action`;
-       * `value` is the one that is on.
-       */
-      switch?: {
-        action: string;
-        field: string;
-        value: string;
-        items: { value: string; label: string }[];
-        label: string;
-      };
-      /** A button under the items, with a line beside it. */
-      footer?: InlineForm;
-      footerNote?: string;
-      /**
-       * Ranked blocks next to each other with the same group are shown one at a time: the one a link on the page
-       * points to (its `anchor`), else the first.
-       */
-      group?: string;
-    }
-  | {
-      kind: "list";
-      title: string;
-      note?: string;
-      items: ListItem[];
-      empty?: string;
-      /** Only this Person sees it: drawn with a lock and a dashed border. */
-      private?: boolean;
-      form?: InlineForm;
-      /** A button beside the title, such as New trip. */
-      action?: InlineForm;
-      /** Text a Copy button under the rows puts on the clipboard (the list to shop from), with a line beside it. */
-      copy?: { label: string; text: string; note?: string };
-      /** Rows are steps in order: each drawn with its number in a round badge (a recipe's steps). */
-      numbered?: boolean;
-      side?: boolean;
-      /** Drawn across the page under the two columns, as the last blocks. */
-      full?: boolean;
-    }
-  | {
-      kind: "meters";
-      title: string;
-      note?: string;
-      max: number;
-      items: { label: string; value: number }[];
-      side?: boolean;
-    }
-  | {
-      kind: "route";
-      title: string;
-      note?: string;
-      stops: RouteStop[];
-      hops: RouteHop[];
-      aside?: RouteAside;
-      side?: boolean;
-    }
-  | {
-      kind: "people";
-      title: string;
-      note?: string;
-      items: { name: string; role: string }[];
-      /** Buttons beside the people, such as Add a person: one with fields opens them in a small panel. */
-      actions?: InlineForm[];
-      side?: boolean;
-    }
-  /**
-   * The page's navy opener, across the page: a label and a big title (Today: Workout A), a line, a link to a block
-   * on the page, small one-click choices (Or do B), a strip of days, and figures beside it as tiles.
-   */
-  | {
-      kind: "hero";
-      label: string;
-      title: string;
-      line?: string;
-      start?: { label: string; anchor: string };
-      picksLabel?: string;
-      picks?: InlineForm[];
-      stripLabel?: string;
-      /**
-       * Days in a row (this week). A day with a `form` is a button (log for that day); `selected` rings the one in use;
-       * `title` names it for screen readers ("Log for Tuesday").
-       */
-      strip?: {
-        label: string;
-        mark?: string;
-        state?: "done" | "today";
-        selected?: boolean;
-        form?: InlineForm;
-      }[];
-      tiles?: Stat[];
-      /** Rows under the title, each with a value and optional − and + buttons (a meal prep's batches). */
-      rows?: { title: string; detail?: string; value: string; less?: InlineForm; more?: InlineForm }[];
-      /** Bars under the rows: a figure and how full, 0 to 100 (kcal a day against the target). */
-      bars?: { label: string; value: string; share: number; tone?: "in" }[];
-      /** Drawn beside instead of the tiles: ranked cards (where to shop), a dim card for what's coming, a button. */
-      aside?: {
-        label: string;
-        cards: { title: string; detail?: string; value?: string; lead?: boolean }[];
-        more?: { title: string; detail?: string };
-        action?: InlineForm;
-        note?: string;
-      };
-    }
-  /** Cards in a grid, such as recipes: a title and a line, figures, chips, buttons and a link to a page of its own. */
-  | {
-      kind: "cards";
-      title: string;
-      note?: string;
-      items: CardItem[];
-      empty?: string;
-      /** Buttons beside the title. */
-      actions?: InlineForm[];
-      side?: boolean;
-      full?: boolean;
-    }
-  /**
-   * Things to tick off one by one, such as a workout's sets: one row per item with a button per step. Each button
-   * posts its own form; `done` steps are drawn filled. A bar shows how many of all steps are done.
-   */
-  | {
-      kind: "steps";
-      title: string;
-      note?: string;
-      anchor?: string;
-      items: StepsItem[];
-      empty?: string;
-      /** Buttons under the items, such as Save workout; the first is drawn as the main one. */
-      footer?: InlineForm[];
-      footerNote?: string;
-      side?: boolean;
-    }
-  /**
-   * Where and what: a row of places to pick from (one is in use), tabs with a list each (one workout per tab, with
-   * the swaps for the place already made), and beside them a checklist of what the place has, in groups.
-   */
-  | {
-      kind: "planner";
-      title: string;
-      note?: string;
-      anchor?: string;
-      placesLabel: string;
-      places: { label: string; note?: string; icon?: string; on: boolean; form: InlineForm }[];
-      addPlace?: InlineForm;
-      tabsLabel: string;
-      tabs: PlannerTab[];
-      addTab?: InlineForm;
-      kit?: { title: string; note?: string; groups: { name: string; items: KitItem[] }[]; add?: InlineForm };
-      empty?: string;
-      /** Drawn across the page under the two columns, as the last blocks. */
-      full?: boolean;
     };
 
-/** One card: `on` marks it chosen (an accent border); `href` is one of the Connector's own pages, `hrefLabel` its link. */
-export type CardItem = {
-  title: string;
-  meta?: string;
-  figures?: { label: string; value: string }[];
-  chips?: string[];
-  on?: boolean;
-  actions?: InlineForm[];
-  href?: string;
-  hrefLabel?: string;
-};
-
-/**
- * A form inside another block, such as a Vote button on a ranked row or the note box under a list. With only hidden
- * fields it is a button; with others, beside a title or on a row, the button opens them in a small panel.
- */
-export type InlineForm = {
-  action: string;
-  submit: string;
-  fields: Field[];
-  pressed?: boolean;
-  /** How the button looks: a pill (default on a row), a plain button, a link, or an icon only (`submit` is its name). */
-  look?: "pill" | "button" | "link" | "icon";
-  /** An icon from the design's set, drawn before the text (or alone for look "icon"). */
-  icon?: string;
-  danger?: boolean;
-};
-
-/** A colour for a short state: good news, bad news, or the accent for "watching". */
-export type Tone = "in" | "out" | "up";
-
-/**
- * One choice in a ranked list, best first: a title (with a code beside it), a line of detail, a value on the right
- * with a note under it, chips saying why, and a score out of 100 drawn as a bar. `votes` names who picked it.
- */
-export type RankedItem = {
-  title: string;
-  code?: string;
-  detail: string;
-  value: string;
-  valueNote?: string;
-  chips?: string[];
-  score?: number;
-  votes?: string[];
-  /** A small line under the chips, such as who added it. */
-  by?: string;
-  /** A button on the item, such as Vote. */
-  form?: InlineForm;
-  /** A short line in the accent colour under the value, such as the points a fare earns. */
-  extra?: string;
-  /** Small actions on the item, such as Where to buy. */
-  actions?: InlineForm[];
-};
-
-/**
- * One row in a list: a title and a line of detail, a value with a short state under it. `href` links to another of the
- * Connector's own pages (/c/<id>/<sub>); the Hub drops any other link.
- */
-export type ListItem = {
-  title: string;
-  detail?: string;
-  value?: string;
-  state?: string;
-  tone?: Tone;
-  href?: string;
-  /** A name to draw a round initial for, as for a note's author. */
-  person?: string;
-  /** Drawn as a total line, set apart from the rows above. */
-  total?: boolean;
-  /** People to draw as small initials beside the value, such as who is on a trip. */
-  people?: string[];
-  /** Small buttons at the end of the row, such as watch or delete. */
-  actions?: InlineForm[];
-  /**
-   * A tick box at the start of the row, toggled by its form (got it, while shopping): a ticked row is struck through,
-   * and a list with tick boxes counts them in its title with a bar.
-   */
-  check?: { on: boolean; form: InlineForm };
-  /** A short chip before the value, such as an offer. */
-  chip?: string;
-  /** A short figure before the title, in its own column, such as an ingredient's amount. */
-  lead?: string;
-};
-
-/** One field of a page form: a line of text, or a choice from a list. */
+/** One field of a page form: a line of text. */
 export type Field = {
   name: string;
   label: string;
-  /** "photo" picks a picture (JPEG, PNG or WebP, 2 MB at most), sent to `act` as its `upload`; one per form. */
-  kind?: "text" | "select" | "textarea" | "date" | "number" | "range" | "hidden" | "photo";
-  options?: { value: string; label: string }[];
-  value?: string;
   placeholder?: string;
   hint?: string;
   required?: boolean;
-  /** For number, date and range fields. */
-  min?: number;
-  max?: number;
-  step?: number;
-  /**
-   * For a text field: the name of one of its form's `lists`, offered as the Person types (airports by city, say);
-   * any text is still allowed.
-   */
-  list?: string;
-  /** An icon from the design's set, drawn inside the field. */
-  icon?: string;
 };
 
 /**
  * A Connector's page: a line under its title, then its blocks in order. A sub page (/c/<id>/<sub>) also gives its own
  * `title`, shown after the Connector's name in the breadcrumb.
  */
-/** A small label: grey, amber (`acc`), green (`good`) or red (`bad`). `big` draws it taller, as a state at a row's end. */
-/** `icon` draws a small icon before the words (a flight's bags); `colour` tints it (a Bank category). */
-export type Tag = {
-  text: string;
-  tone?: "acc" | "good" | "bad";
-  big?: boolean;
-  icon?: string;
-  colour?: Colour;
-};
-
-/** One part of a card or a window. */
-export type Part =
-  /** `prices` sets each value larger, as a price to compare, close under a line of text above (a leg's flights). */
-  | RowsPart
-  | OnePart
-  | MacrosPart
-  | StationPart
-  | JourneyPart
-  | { kind: "panel"; parts: Part[] }
-  /**
-   * Parts side by side; `side` keeps the first column narrow (a small globe beside a trip's stops); `media`: the
-   * first is a narrow photo beside the rest (a recipe in the chat); `aside`: the first fills the width beside a
-   * narrow column (the passport's globe beside its totals); `pair`: each column a card of its own, the second wider
-   * (Bank's balance beside This month); `summary`: a big figure beside a line of bars (a day's kcal beside its macros).
-   */
-  | { kind: "columns"; columns: Part[][]; look?: "side" | "media" | "aside" | "pair" | "summary" }
-  | BigPart
-  | {
-      kind: "bars";
-      /** `rows`: one bar a row with a line between, as Bank's spending by category; `inline`: side by side, each
-       * figure over its bar (a day's macros); `sets`: a line each, close together (sets for each muscle). */
-      look?: "rows" | "inline" | "sets";
-      bars: {
-        label: string;
-        value: number;
-        target: number;
-        unit: string;
-        /** `ink` is a black bar (a month's spending within its usual), the others coloured. */
-        tone?: "acc" | "good" | "violet" | "ink";
-        /** A thing's own colour, for the bar and a dot before its label (a Bank category); wins over `tone`. */
-        colour?: Colour;
-        /** The figure as written in place of `value / target unit` (€312), with a grey `note` after it (usual €360). */
-        shown?: string;
-        note?: string;
-      }[];
-    }
-  /** Buttons, with a label over them, or beside them with `inline` (Measurements, this week · Log this week). */
-  | {
-      kind: "controls";
-      label?: string;
-      inline?: boolean;
-      controls: Control[];
-      /** Tags after the controls (Suggested for you), and one at the line's far end (Updates by itself). */
-      tags?: Tag[];
-      end?: Tag;
-    }
-  /** Tags in a line, with a grey note after them (from seriouseats.com). */
-  | { kind: "tags"; tags: Tag[]; note?: string }
-  | FiguresPart
-  | {
-      kind: "week";
-      days: {
-        name: string;
-        href?: string;
-        today?: boolean;
-        past?: boolean;
-        cook?: boolean;
-        cells: { label: string; value: string; href?: string; empty?: boolean }[];
-        foot?: string;
-        done?: boolean;
-      }[];
-    }
-  | TilesPart
-  | TitlesPart
-  | NarrowPart
-  | ScanPart
-  | { kind: "chips"; label?: string; chips: { label: string; on?: boolean }[]; empty?: string }
-  /**
-   * A line of text: `muted` grey, `label` a small heading, `acc` or `good` coloured; `good-note` sits in a soft green
-   * box (a price that came down), and `small` is fine print (a source's credit). `href` makes it a link to one of the Connector's pages or its Settings section.
-   */
-  | {
-      kind: "text";
-      text: string;
-      /** Words in bold before it (Next time:). */
-      lead?: string;
-      muted?: boolean;
-      tone?: "acc" | "good" | "good-note" | "soft-note" | "small";
-      label?: boolean;
-      href?: string;
-      /** Bold, as a value under a `label` (an app id). */
-      strong?: boolean;
-    }
-  | DaysPart
-  | LiftsPart
-  | LightingPart
-  | ExercisePart
-  | LinePart
-  /** One wide photo (a trip's place) with its credit, an empty frame without one; `file`, a Connector's own, is square. */
-  | { kind: "photo"; photo?: PhotoCard["photo"]; file?: string }
-  | GlobePart
-  | StampsPart
-  /**
-   * Work sets to tick off, each with its weight and reps editable (a live workout). The tick posts `form` with the
-   * set's `kg` and `reps` fields; on a done set it posts `undo` instead.
-   */
-  | {
-      kind: "sets";
-      label?: string;
-      sets: {
-        n: number;
-        kg?: number;
-        reps: number;
-        done: boolean;
-        form: { action: string; fields?: Record<string, string> };
-        undo: { action: string; fields?: Record<string, string> };
-      }[];
-    }
-  /**
-   * A countdown ring (a rest between sets) to `until`, a time in ms since 1970, out of `total` seconds. When it ends the
-   * page is asked for again. `next` shows what comes after it.
-   */
-  | {
-      kind: "timer";
-      label: string;
-      until: number;
-      total: number;
-      controls: Control[];
-      next?: { label: string; kg?: number; reps: number };
-    }
-  | NumbersPart
-  | ThingsPart
-  /**
-   * A small form right in the card (a home airport to pick). With `auto` it sends itself as soon as a choice changes
-   * (with "typing", also a moment after the last letter: a search), and its button shows only without a script.
-   */
-  | { kind: "form"; action: string; fields: WindowField[]; submit: string; auto?: boolean | "typing" }
-  /**
-   * A whole-width link with an icon in an amber tile, a title, a line under it and a word at its end (Your passport,
-   * Open). It sits on the page in a card of its own.
-   */
-  | { kind: "strip"; href: string; icon: string; title: string; detail?: string; go: string }
-  /**
-   * Big photo cards in a grid (trips): a photo with its credit, a title with a tag, a big figure with a line beside
-   * it, and an `ask` under them (Did you fly this?) with its buttons. Without a photo the card shows an empty frame.
-   */
-  | { kind: "cards"; cards: PhotoCard[]; empty?: string }
-  /**
-   * A list to pick one from (a country), in groups (Recent, All countries), with a search over it as you type: a
-   * tap posts `action` with `name` set to the row's value. The chosen row has a check.
-   */
-  | {
-      kind: "pick";
-      label: string;
-      action: string;
-      name: string;
-      search?: string;
-      groups: { label: string; items: { value: string; label: string; on?: boolean }[] }[];
-    }
-  | TimelinePart
-  | DayPricesPart
-  | MoneyPart;
-
 export type ConnectorPage = {
   title?: string;
-  badge?: string;
   lede?: string;
   /** Tags in a line under the title (a recipe's Batch of 4, 35 min, In the plan 4 times). */
   tags?: Tag[];
-  /** A − and + with a value between, beside the title (a recipe's portions). */
-  stepper?: { label: string; value: string; less: InlineForm; more: InlineForm };
-  /** Buttons beside the title; one with `pressed` shows as chosen (In this week). */
-  actions?: InlineForm[];
   /** Controls of the modern kit beside the title (a switch, a round search button). */
   controls?: Control[];
   blocks: Block[];

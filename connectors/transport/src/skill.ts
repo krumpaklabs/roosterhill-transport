@@ -3,7 +3,7 @@
 
 export const SKILL = `---
 name: transport
-description: Help the Person get around on public transport with RoosterHill Transport: departures from a stop, planning a journey door to door with live delays, their kept stops and routes such as Home to work. Use for buses, trams, metros and trains within a country; for long trips with prices use Trips.
+description: "Help the Person get around on public transport with RoosterHill Transport: departures from a stop, planning a journey door to door with live delays, their kept stops and routes such as Home to work. Use for buses, trams, metros and trains within a country; for long trips with prices use Trips."
 ---
 
 # Getting around with RoosterHill Transport

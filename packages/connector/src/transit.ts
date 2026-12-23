@@ -1,5 +1,5 @@
 // Transit pieces of a page (Transport, Flights' journeys): line colours, journey bars, timelines, a stop's directions.
-import type { Tag } from "./page";
+import type { Tag } from "./part";
 
 /** A transit line's own colours, as `#rrggbb`: its badge or bar in that colour, its text in `ink`. */
 export type LineColour = { color: string; ink: string };
