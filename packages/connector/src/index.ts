@@ -119,9 +119,10 @@ export interface Connector {
 export interface ConnectorWithPage extends Connector {
   /**
    * `sub` is the rest of the address, for a page under the main one (one segment of letters, digits and dashes). A
-   * page the caller may not see, or that doesn't exist, is null: the Hub answers 404.
+   * page the caller may not see, or that doesn't exist, is null: the Hub answers 404. `visit` is where the Person's
+   * browser is, for a page that goes by it (linking a TV on the same network).
    */
-  page(caller: Caller, sub?: string): ConnectorPage | null | Promise<ConnectorPage | null>;
+  page(caller: Caller, sub?: string, visit?: Visit): ConnectorPage | null | Promise<ConnectorPage | null>;
 }
 
 /**

@@ -19,7 +19,7 @@ import type { PhotoCard } from "./photo-card";
 import type { PhotosBlock } from "./photos";
 import type { KitItem, PlannerTab, StepsItem } from "./planner";
 import type { RouteAside, RouteHop, RouteStop } from "./route";
-import type { GuidePart, NothingPart, RowsPart } from "./rows";
+import type { OnePart, RowsPart } from "./rows";
 import type { ScanPart } from "./scan";
 import type { ThingsPart } from "./things";
 import type { TilesPart } from "./tiles";
@@ -31,7 +31,7 @@ export type { CardBlock } from "./card";
 export type { Control, Wait } from "./control";
 export type { KitItem, PlannerTab, StepsItem } from "./planner";
 export type { RouteAside, RouteHop, RouteStop } from "./route";
-export type { GuidePart, NothingPart, Row, RowsPart } from "./rows";
+export type { AddressPart, GuidePart, NothingPart, Row, RowsPart } from "./rows";
 export type { PageWindow, WindowField } from "./window";
 
 /** One figure on a page: a label, a value and a line of context. */
@@ -392,8 +392,7 @@ export type Tag = {
 export type Part =
   /** `prices` sets each value larger, as a price to compare, close under a line of text above (a leg's flights). */
   | RowsPart
-  | NothingPart
-  | GuidePart
+  | OnePart
   | MacrosPart
   | StationPart
   | JourneyPart
