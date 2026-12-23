@@ -1,6 +1,7 @@
 import type { Caller, ConnectorTool, ToolResult } from "@roosterhill/connector";
 import { failed } from "@roosterhill/connector/answer";
 import { ArgError, num, str } from "@roosterhill/connector/args";
+import { CAN_COME_BACK } from "@roosterhill/connector/bin";
 import { COUNTRIES, countryCode } from "./countries";
 import type { Journey } from "./legs";
 import { kindOf } from "./lines";
@@ -333,7 +334,7 @@ export async function call(
       }
       case "remove_stop":
         return (await store.removeStop(str(args, "stop_id")))
-          ? { text: "Removed." }
+          ? { text: `Removed. ${CAN_COME_BACK}` }
           : { text: "No kept stop has that id.", isError: true };
       case "save_route": {
         const code = (await store.country()) ?? undefined;
@@ -346,7 +347,7 @@ export async function call(
       }
       case "remove_route":
         return (await store.removeRoute(str(args, "name"), await store.country()))
-          ? { text: "Removed." }
+          ? { text: `Removed. ${CAN_COME_BACK}` }
           : { text: "No route has that name.", isError: true };
       case "set_country": {
         const code = country({ country: str(args, "country") }, null) as string;

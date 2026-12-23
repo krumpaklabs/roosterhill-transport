@@ -142,6 +142,27 @@ export type TodayItem = {
   main?: boolean;
 };
 
+/** Something the Person deleted in the last 7 days: what Settings shows of it, and its id to bring it back with. */
+export type Deleted = {
+  id: string;
+  /** Its own name (Chicken curry), what it was (Recipe), and an icon of the design's set. */
+  title: string;
+  what: string;
+  icon: string;
+  /** When it was deleted, in milliseconds. */
+  at: number;
+};
+
+/**
+ * Optional: a Connector that keeps what the Person deletes for 7 days (store.ts and bin.ts do it). The Hub lists it on
+ * Settings, with Restore. Only the Person restores: an Agent has no tool for it.
+ */
+export interface ConnectorWithUndo extends Connector {
+  recentlyDeleted(caller: Caller): Deleted[] | Promise<Deleted[]>;
+  /** Puts it back as it was. Answers why it can't, in a sentence for the Person, or null. */
+  bringBack(caller: Caller, id: string): string | null | Promise<string | null>;
+}
+
 /** Optional: a Connector with something for today on Home. Most have nothing most days: an empty list. */
 export interface ConnectorWithToday extends Connector {
   today(caller: Caller): TodayItem[] | Promise<TodayItem[]>;

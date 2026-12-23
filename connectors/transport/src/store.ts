@@ -1,4 +1,5 @@
 import type { Notice } from "@roosterhill/connector";
+import { bin } from "@roosterhill/connector/bin";
 import { Phones, type PushSubscription, pushTables } from "@roosterhill/connector/push";
 import { PersonStore, personStore } from "@roosterhill/connector/store";
 import type { Following, Notifying } from "./data";
@@ -224,7 +225,8 @@ export class TransportStore extends PersonStore<Env> {
 
   /** True when a stop was removed. */
   removeStop(id: string): boolean {
-    return this.ctx.storage.sql.exec("DELETE FROM stop WHERE id = ?", id).rowsWritten > 0;
+    const title = this.stops().find((s) => s.id === id)?.name ?? "";
+    return bin.put(this.ctx.storage.sql, { title, what: "Stop", icon: "map-pin" }, [["stop", "id = ?", id]]);
   }
 
   routes(): SavedRoute[] {
@@ -267,12 +269,13 @@ export class TransportStore extends PersonStore<Env> {
   /** Removes the route by this name in the country chosen; true when there was one. */
   removeRoute(name: string, country: string | null): boolean {
     const same = this.named(name);
-    const key = (
-      same.find((r) => r.route.country === country) ?? same.find((r) => !country || !r.route.country)
-    )?.key;
-    return (
-      key !== undefined && this.ctx.storage.sql.exec("DELETE FROM route WHERE name = ?", key).rowsWritten > 0
-    );
+    const found =
+      same.find((r) => r.route.country === country) ?? same.find((r) => !country || !r.route.country);
+    if (!found) return false;
+    const { name: title } = found.route;
+    return bin.put(this.ctx.storage.sql, { title, what: "Route", icon: "route" }, [
+      ["route", "name = ?", found.key],
+    ]);
   }
 }
 

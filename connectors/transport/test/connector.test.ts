@@ -84,7 +84,7 @@ describe("the Transport Connector", () => {
     const soon = json(await run(me, "leaving_soon"));
     expect(soon.stops.map((s: { stop: string }) => s.stop)).toEqual(["Overtoom", "Dorćol"]);
     expect(soon.stops[0].departures[0]).toMatchObject({ line: "2", delayMin: 3 });
-    expect((await run(me, "remove_stop", { stop_id: "a" })).text).toBe("Removed.");
+    expect((await run(me, "remove_stop", { stop_id: "a" })).text).toContain("Removed.");
     expect((await run(me, "remove_stop", { stop_id: "a" })).isError).toBe(true);
     expect(json(await run(me, "saved")).stops.map((s: { id: string }) => s.id)).toEqual(["b"]);
   });
@@ -185,7 +185,7 @@ describe("the Transport Connector", () => {
         to: { name: "52.37,4.90", place: "52.37,4.90" },
       },
     ]);
-    expect((await run(me, "remove_route", { name: "HOME TO WORK" })).text).toBe("Removed.");
+    expect((await run(me, "remove_route", { name: "HOME TO WORK" })).text).toContain("Removed.");
   });
 
   it("forgets everything for the Person, and still works after", async () => {

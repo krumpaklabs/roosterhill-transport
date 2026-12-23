@@ -1,9 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
+import { bin } from "./bin";
+import type { Deleted } from "./index";
 
 /**
  * The base of every Connector's store for one Person (ADR 0004): a Durable Object with SQLite, named from the
- * Person's email. It brings the three things each store used to write for itself: its tables, made when it wakes, and numbered steps
- * that each run once, `forget()` that empties it at once, and (with `personStore`) the one way to find it.
+ * Person's email. It brings what each store used to write for itself: its tables, made when it wakes, and numbered steps
+ * that each run once, `forget()` that empties it at once, what was deleted in the last 7 days (bin.ts), and (with
+ * `personStore`) the one way to find it.
  */
 export abstract class PersonStore<E = unknown> extends DurableObject<E> {
   constructor(ctx: DurableObjectState, env: E) {
@@ -28,6 +31,7 @@ export abstract class PersonStore<E = unknown> extends DurableObject<E> {
   /** Makes the tables, then runs the steps this store hasn't had yet, each with its count in one transaction. */
   private upgrade() {
     const sql = this.ctx.storage.sql;
+    bin.tables(sql);
     this.tables(sql);
     sql.exec(
       "CREATE TABLE IF NOT EXISTS schema_step (id INTEGER PRIMARY KEY CHECK (id = 1), done INTEGER NOT NULL)",
@@ -43,6 +47,16 @@ export abstract class PersonStore<E = unknown> extends DurableObject<E> {
         );
       });
     });
+  }
+
+  /** What the Person deleted here in the last 7 days. */
+  recentlyDeleted(): Deleted[] {
+    return bin.list(this.ctx.storage.sql);
+  }
+
+  /** Puts one of those back as it was. Answers why not, or null. */
+  bringBack(id: string): string | null {
+    return bin.restore(this.ctx.storage, id);
   }
 
   /** Removes everything this Person has here, at once, an alarm too (Remove on the Admin page). */

@@ -5,6 +5,7 @@ import type {
   ConnectorWithMap,
   ConnectorWithNotice,
   ConnectorWithSuggest,
+  ConnectorWithUndo,
   MapSpot,
 } from "@roosterhill/connector";
 import { cachedFetch } from "@roosterhill/connector/cached";
@@ -25,7 +26,12 @@ export { TransportStore } from "./store";
 /** The Transport Connector the Hub calls over its service binding (packages/connector). */
 export default class TransportConnector
   extends WorkerEntrypoint<Env>
-  implements ConnectorWithActions, ConnectorWithMap, ConnectorWithNotice, ConnectorWithSuggest
+  implements
+    ConnectorWithActions,
+    ConnectorWithMap,
+    ConnectorWithNotice,
+    ConnectorWithSuggest,
+    ConnectorWithUndo
 {
   /** NS train prices, when the deploy gave this Worker an NS key; without one, journeys show no prices. */
   private prices() {
@@ -83,6 +89,15 @@ export default class TransportConnector
   /** What the last notification about the journey said, for the phone it just woke (the Hub's /c/transport/notice). */
   notice(caller: Caller) {
     return transportStoreFor(this.env, caller.email).notice();
+  }
+
+  /** What the Person deleted in the last 7 days, for Settings. */
+  recentlyDeleted(caller: Caller) {
+    return transportStoreFor(this.env, caller.email).recentlyDeleted();
+  }
+
+  bringBack(caller: Caller, id: string) {
+    return transportStoreFor(this.env, caller.email).bringBack(id);
   }
 
   /** Deletes everything this Connector holds for the Person (Remove on the Admin page). */
