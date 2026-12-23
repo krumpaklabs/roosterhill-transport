@@ -105,6 +105,11 @@ export interface Connector {
    */
   forget(caller: Caller): void | Promise<void>;
   /**
+   * Optional: takes back every way in this Connector gave out itself, such as a linked TV's token, and keeps the data.
+   * Remove on the Admin page calls it at the click, before the data goes. Safe to call twice.
+   */
+  signOut?(caller: Caller): void | Promise<void>;
+  /**
    * Optional: the Connector's skills, as files by path (`meals/SKILL.md`, with a `name` and `description` front
    * matter). The Hub serves them over MCP Skills (SEP-2640) as `skill://meals/SKILL.md`. Give the same text as a
    * `<name>_guide`-style tool too, for Agents without MCP Skills.
