@@ -1,6 +1,7 @@
 // What every Connector Worker offers the Hub over its service binding (ADR 0002). The Hub decides who is asking, from
 // the Person Access signed in; a Connector never reads that from anything an Agent sends.
 
+import type { Preview } from "./ask";
 import type { Glance, NewCard, NewPage } from "./look";
 import type { Guarded, MayLines } from "./may";
 import type { Block, ConnectorPage, Part, Tag } from "./page";
@@ -64,7 +65,17 @@ export type Caller = {
  * drawn by the Hub from the same parts as the Connector's pages: a `card` for a caller whose `look` is "new", else a
  * `widget`. The Agent reads only `text`.
  */
-export type ToolResult = { text: string; isError?: boolean; widget?: Widget; card?: NewCard };
+export type ToolResult = {
+  text: string;
+  isError?: boolean;
+  widget?: Widget;
+  card?: NewCard;
+  /**
+   * Where the Person goes on, for a tool they allowed on a card (ask.ts): a button on it. One of the Connector's own pages
+   * (/c/<id>...), or a site over https (their bank's sign-in).
+   */
+  link?: { label: string; href: string };
+};
 
 /**
  * A card in the chat (the In chat boards): RoosterHill's mark, a title with a line under it and a tag beside it, the
@@ -105,6 +116,15 @@ export interface Connector {
   /** What an Agent may do here, line by line (may.ts): every tool falls under one, and the Person sets each. */
   may(): MayLines | Promise<MayLines>;
   call(caller: Caller, tool: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult>;
+  /**
+   * Optional: what a call would do, for the card that asks the Person first (ask.ts). It checks the call as `call` would
+   * and changes nothing. Null, or no `preview` at all, and the card shows the tool's title with what the Agent filled in.
+   */
+  preview?(
+    caller: Caller,
+    tool: string,
+    args: Record<string, unknown>,
+  ): Preview | null | Promise<Preview | null>;
   /**
    * Deletes everything this Connector holds for the Person, at once and for good: Remove on the Admin page calls it on
    * every Connector (docs/admin.md). Required, also for a Connector that keeps nothing, and safe to call twice.
@@ -308,6 +328,7 @@ export interface ConnectorWithMail extends Connector {
   mailSent(ids: number[]): void | Promise<void>;
 }
 
+export * from "./ask";
 export * from "./colours";
 export * from "./day-prices";
 export * from "./days";
