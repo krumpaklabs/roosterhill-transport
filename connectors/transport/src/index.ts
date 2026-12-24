@@ -14,6 +14,7 @@ import { act } from "./actions";
 import { freshFor } from "./cache";
 import { loadPage, suggestStops } from "./load";
 import { stationsIn } from "./map";
+import { MAY } from "./may";
 import { NsPrices } from "./ns";
 import { transportPage } from "./page";
 import { newPlanner } from "./planner";
@@ -45,6 +46,10 @@ export default class TransportConnector
 
   tools() {
     return TOOLS;
+  }
+
+  may() {
+    return MAY;
   }
 
   skills() {

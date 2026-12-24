@@ -2,6 +2,7 @@
 // the Person Access signed in; a Connector never reads that from anything an Agent sends.
 
 import type { Glance, NewCard, NewPage } from "./look";
+import type { Guarded, MayLines } from "./may";
 import type { Block, ConnectorPage, Part, Tag } from "./page";
 import type { MapSpot, MapStop } from "./transit";
 import type { PageWindow } from "./window";
@@ -10,7 +11,7 @@ import type { PageWindow } from "./window";
 export type JsonSchema = { type: "object"; properties?: Record<string, unknown>; required?: string[] };
 
 /** One tool a Connector offers. The Hub shows it to Agents as `<connector id>_<name>`. */
-export type ConnectorTool = {
+export type ConnectorTool<Line extends string = string> = Guarded<Line> & {
   name: string;
   title: string;
   description: string;
@@ -26,12 +27,6 @@ export type ConnectorTool = {
    * outside this Connector's store.
    */
   private?: string[];
-  /**
-   * The tool deletes or replaces something the Person keeps (a trip, a program, a bank's link). The Hub tells the
-   * Agent so (MCP's destructive hint), and Claude then asks the Person before it calls. Every other tool is told to
-   * be safe to call, so mark each one that isn't.
-   */
-  deletes?: boolean;
   /**
    * What in this tool's answers was written by someone other than the Person, and by whom ("payee names and
    * descriptions, written by banks and shops"). The Hub puts a line before every answer but a `guide`'s, so the Agent
@@ -55,6 +50,11 @@ export type Caller = {
    * Hub didn't say: read from no other Connector.
    */
   on?: string[];
+  /**
+   * On an Agent's `call` only: the guardrails that are on Allow, by Connector, for one that reads from or writes to
+   * another (`agentMay`). Absent when the Person asks themselves, on a page.
+   */
+  may?: Record<string, string[]>;
   /** The Person sees the new look: `page` may answer a NewPage and a tool a `card` (look.ts). Sent with both. */
   look?: "new";
 };
@@ -102,6 +102,8 @@ export type WidgetButton = { label: string; main?: boolean; href?: string; ask?:
 /** The methods a Connector Worker's entrypoint has, called over RPC. */
 export interface Connector {
   tools(): ConnectorTool[] | Promise<ConnectorTool[]>;
+  /** What an Agent may do here, line by line (may.ts): every tool falls under one, and the Person sets each. */
+  may(): MayLines | Promise<MayLines>;
   call(caller: Caller, tool: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult>;
   /**
    * Deletes everything this Connector holds for the Person, at once and for good: Remove on the Admin page calls it on
@@ -316,6 +318,7 @@ export * from "./lifts";
 export * from "./lights";
 export * from "./look";
 export * from "./macros";
+export * from "./may";
 export * from "./money";
 export * from "./muscles";
 export * from "./narrow";

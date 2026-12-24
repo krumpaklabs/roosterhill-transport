@@ -1,10 +1,11 @@
-import type { Caller, ConnectorTool, ToolResult } from "@roosterhill/connector";
+import type { Caller, ToolResult } from "@roosterhill/connector";
 import { failed } from "@roosterhill/connector/answer";
 import { ArgError, num, str } from "@roosterhill/connector/args";
 import { CAN_COME_BACK } from "@roosterhill/connector/bin";
 import { COUNTRIES, countryCode } from "./countries";
 import type { Journey } from "./legs";
 import { kindOf } from "./lines";
+import type { Tool } from "./may";
 import { GUIDE } from "./skill";
 import { linesOf } from "./station";
 import { type SavedStop, transportStoreFor } from "./store";
@@ -20,9 +21,11 @@ const place = {
 /** Named to the Agent before each answer that carries it (the tool's `outside`). */
 const FROM_OPERATORS = "stop names, line names and notices, written by transport operators";
 
-export const TOOLS: ConnectorTool[] = [
+export const TOOLS: Tool[] = [
   {
     name: "guide",
+    line: "see",
+    kind: "look",
     title: "How to use Transport",
     description:
       "How to help the Person get around with RoosterHill Transport. Read it before the other tools.",
@@ -30,6 +33,8 @@ export const TOOLS: ConnectorTool[] = [
   },
   {
     name: "find_stop",
+    line: "see",
+    kind: "look",
     outside: FROM_OPERATORS,
     title: "Find a stop",
     description: "Finds stops and stations by name, in the Person's country unless another is given.",
@@ -50,6 +55,8 @@ export const TOOLS: ConnectorTool[] = [
   },
   {
     name: "departures",
+    line: "see",
+    kind: "look",
     outside: FROM_OPERATORS,
     title: "Departures from a stop",
     description:
@@ -71,6 +78,8 @@ export const TOOLS: ConnectorTool[] = [
   },
   {
     name: "plan_journey",
+    line: "see",
+    kind: "look",
     outside: FROM_OPERATORS,
     title: "Plan a journey",
     description:
@@ -94,6 +103,8 @@ export const TOOLS: ConnectorTool[] = [
   },
   {
     name: "leaving_soon",
+    line: "see",
+    kind: "look",
     outside: FROM_OPERATORS,
     title: "Leaving soon",
     description: "The next few departures from each stop the Person keeps.",
@@ -101,12 +112,16 @@ export const TOOLS: ConnectorTool[] = [
   },
   {
     name: "saved",
+    line: "see",
+    kind: "look",
     title: "Saved stops and routes",
     description: "The Person's country, the stops they keep and their routes, such as Home to work.",
     inputSchema: { type: "object" },
   },
   {
     name: "save_stop",
+    line: "saved",
+    kind: "change",
     title: "Keep a stop",
     description: "Keeps a stop on the Person's page, under Your stops. Find it with find_stop first.",
     inputSchema: {
@@ -123,13 +138,16 @@ export const TOOLS: ConnectorTool[] = [
   },
   {
     name: "remove_stop",
-    deletes: true,
+    line: "saved",
+    kind: "delete",
     title: "Remove a stop",
     description: "Takes a kept stop off the Person's page.",
     inputSchema: { type: "object", properties: { stop_id: { type: "string" } }, required: ["stop_id"] },
   },
   {
     name: "save_route",
+    line: "saved",
+    kind: "change",
     title: "Save a route",
     description:
       "Saves a trip the Person makes often, such as Home to work, replacing one with the same name.",
@@ -145,13 +163,16 @@ export const TOOLS: ConnectorTool[] = [
   },
   {
     name: "remove_route",
-    deletes: true,
+    line: "saved",
+    kind: "delete",
     title: "Remove a route",
     description: "Removes one of the Person's saved routes, by name.",
     inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
   },
   {
     name: "set_country",
+    line: "saved",
+    kind: "change",
     title: "Set the country",
     description: "Sets the country the Person is getting around in; stop searches look there first.",
     inputSchema: {
