@@ -22,6 +22,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "find_stop",
+    kept: ["country"],
     line: "see",
     kind: "look",
     outside: FROM_OPERATORS,
@@ -44,6 +45,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "departures",
+    kept: ["count"],
     line: "see",
     kind: "look",
     outside: FROM_OPERATORS,
@@ -67,6 +69,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "plan_journey",
+    kept: ["time", "arrive_by", "all"],
     line: "see",
     kind: "look",
     outside: FROM_OPERATORS,
@@ -96,6 +99,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "follow_journey",
+    kept: ["start"],
     line: "follow",
     kind: "change",
     outside: FROM_OPERATORS,
@@ -141,6 +145,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "save_stop",
+    kept: ["country"],
     line: "saved",
     kind: "change",
     title: "Keep a stop",
@@ -162,6 +167,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "remove_stop",
+    kept: [],
     line: "saved",
     kind: "delete",
     title: "Remove a stop",
@@ -170,6 +176,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "save_route",
+    kept: [],
     line: "saved",
     kind: "change",
     title: "Save a route",
@@ -187,6 +194,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "remove_route",
+    kept: [],
     line: "saved",
     kind: "delete",
     title: "Remove a route",
@@ -195,6 +203,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "set_country",
+    kept: ["country"],
     line: "saved",
     kind: "change",
     title: "Set the country",

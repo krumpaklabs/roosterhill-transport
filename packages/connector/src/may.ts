@@ -1,7 +1,7 @@
 // What an assistant may do with a Connector: its guardrails (docs/mcp.md, ADR 0017). A Connector names a few lines
 // in plain words and puts each of its tools under one; the Person sets each line, and the Hub enforces it.
 
-import type { Caller } from "./index";
+import type { JsonSchema } from "./index";
 
 /**
  * What a tool does, so that an assistant's app knows too: only looks, changes something of the Person's own, deletes or
@@ -47,11 +47,14 @@ export function mayOf(line: MayLine, set: May | undefined): May {
 }
 
 /**
- * Whether what a caller asks of another Connector (Meals logs a weight in Fitness) falls under a line that is on Allow
- * there. The Person's own press on a page always does: only an Agent's call comes with `caller.may`.
+ * Whom the Hub asks one Connector for on behalf of another: the Person, and on an Agent's call the guardrails that are on
+ * Allow, by Connector. Absent when the Person asks themselves, on a page.
  */
-export const agentMay = (caller: Caller, connector: string, line: string): boolean =>
-  !caller.may || (caller.may[connector]?.includes(line) ?? false);
+export type Asker = { email: string; may?: Record<string, string[]> };
+
+/** Whether that falls under a line that is on Allow there; what the Person does themselves on a page always does. */
+export const agentMay = (asker: Asker, connector: string, line: string): boolean =>
+  !asker.may || (asker.may[connector]?.includes(line) ?? false);
 
 /** Names of tools that write, whatever they say of themselves. */
 const WRITES =
@@ -61,9 +64,17 @@ const WRITES =
  * What is wrong with how a Connector's tools are guarded, in words; every Connector's tests expect nothing. The compiler
  * already refuses a tool without a line, or under one that isn't there.
  */
-export function mayFaults(tools: ({ name: string } & Guarded)[], lines: MayLines): string[] {
+export function mayFaults(
+  tools: ({ name: string; inputSchema: JsonSchema; kept?: string[] } & Guarded)[],
+  lines: MayLines,
+): string[] {
   const found: string[] = [];
-  for (const { name, line, kind } of tools) {
+  for (const { name, line, kind, inputSchema, kept } of tools) {
+    const takes = Object.keys(inputSchema.properties ?? {});
+    if (takes.length && !kept)
+      found.push(`${name} doesn't say which arguments the activity log keeps (kept)`);
+    for (const arg of kept ?? [])
+      if (!takes.includes(arg)) found.push(`${name} keeps "${arg}", which it doesn't take`);
     if ((kind === "look") !== (lines[line]?.looks ?? false))
       found.push(`${name} is "${kind}", under "${lines[line]?.says}"`);
     if (kind === "look" && WRITES.test(name)) found.push(`${name} says it only looks`);

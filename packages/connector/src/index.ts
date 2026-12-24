@@ -2,6 +2,7 @@
 // the Person Access signed in; a Connector never reads that from anything an Agent sends.
 
 import type { Preview } from "./ask";
+import type { FromFitness } from "./from-fitness";
 import type { Glance, NewCard, NewPage } from "./look";
 import type { Guarded, MayLines } from "./may";
 import type { Block, ConnectorPage, Part, Tag } from "./page";
@@ -23,11 +24,12 @@ export type ConnectorTool<Line extends string = string> = Guarded<Line> & {
    */
   widget?: boolean;
   /**
-   * Arguments whose values the Hub never writes to the activity log (a bank's CSV, a weight): the log says only that
-   * they were sent, and how big they were. Name every argument that carries something the Person wouldn't want copied
-   * outside this Connector's store.
+   * The arguments whose values the Hub may write to the activity log (a date, a recipe's name). Of every other one the
+   * log says only that it was sent, and how big it was. Name none that carries something the Person wouldn't want copied
+   * outside this Connector's store: an amount, a weight, an address, someone's words. `mayFaults` wants every tool with
+   * arguments to say it, also when that is none.
    */
-  private?: string[];
+  kept?: string[];
   /**
    * What in this tool's answers was written by someone other than the Person, and by whom ("payee names and
    * descriptions, written by banks and shops"). The Hub puts a line before every answer but a `guide`'s, so the Agent
@@ -46,16 +48,10 @@ export type Caller = {
    */
   invited?: string[];
   /**
-   * The Connectors this Person has switched on, by id, sent with `call`, `page`, `act` and `today`. A Connector that
-   * reads from another one for the Person (Meals from Fitness) does so only when that one is on. Absent means the
-   * Hub didn't say: read from no other Connector.
+   * What the calorie calculator needs of this Person's Fitness, for Meals only, on `call`, `page` and `act`: the Hub asks
+   * Fitness itself, so no Connector reaches another. Absent while the Person's Fitness is off.
    */
-  on?: string[];
-  /**
-   * On an Agent's `call` only: the guardrails that are on Allow, by Connector, for one that reads from or writes to
-   * another (`agentMay`). Absent when the Person asks themselves, on a page.
-   */
-  may?: Record<string, string[]>;
+  fitness?: FromFitness;
   /** The Person sees the new look: `page` may answer a NewPage and a tool a `card` (look.ts). Sent with both. */
   look?: "new";
 };
@@ -334,6 +330,7 @@ export * from "./day-prices";
 export * from "./days";
 export * from "./exercise";
 export * from "./figures";
+export * from "./from-fitness";
 export * from "./globe";
 export * from "./lifts";
 export * from "./lights";
