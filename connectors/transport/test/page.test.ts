@@ -1,7 +1,8 @@
 import { env } from "cloudflare:workers";
 import type { Block, PageWindow, Part, Row } from "@roosterhill/connector";
 import { describe, expect, it } from "vitest";
-import { act, clockToday } from "../src/actions";
+import { act } from "../src/actions";
+import { clockToday } from "../src/clock";
 import { lineColour } from "../src/lines";
 import { inCountry, loadPage } from "../src/load";
 import { transportPage } from "../src/page";

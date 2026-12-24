@@ -1,14 +1,15 @@
 import type { ActionResult } from "@roosterhill/connector";
 import { ArgError } from "@roosterhill/connector/args";
 import { readPushSubscription } from "@roosterhill/connector/push";
+import { clockToday } from "./clock";
 import { countryCode } from "./countries";
 import type { Following, Found, LastPlan } from "./data";
 import { over, stepsOf } from "./follow";
 import { journeyKey } from "./journeys";
 import { inCountry, MAX_STOPS, parse } from "./load";
 import type { NsPrices } from "./ns";
+import { resolvePlace } from "./places";
 import type { SavedStop, TransportStore } from "./store";
-import { resolvePlace } from "./tools";
 import { type Transitous, TransitousError } from "./transitous";
 import { shortName } from "./words";
 
@@ -40,16 +41,16 @@ async function placeOf(
 
 /**
  * When to plan for: now, or leaving From at or arriving at To by a clock time, read on that stop's own clock (else the
- * other stop's). A time more than an hour gone is tomorrow's.
+ * other stop's). A time more than an hour gone is tomorrow's, as is one on a `day` that is gone.
  */
-async function whenFrom(
+export async function whenFrom(
   planner: Transitous,
-  fields: Record<string, string>,
+  fields: { when?: string; time?: string; day?: string },
   now: Date,
   places: { from: string; to: string },
 ) {
-  const { when, time = "" } = fields;
-  if (when !== "leave" && when !== "arrive") return { when: "0", at: now, arriveBy: false };
+  const { when, time = "", day = "" } = fields;
+  if (when !== "leave" && when !== "arrive") return { when: "0", at: now, arriveBy: false, tz: undefined };
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new ArgError("Choose a time.");
   const arriveBy = when === "arrive";
   const [place, other] = arriveBy ? [places.to, places.from] : [places.from, places.to];
@@ -57,40 +58,17 @@ async function whenFrom(
   const tz = (await clock(place)) ?? (await clock(other));
   // A guess would plan for another hour without a word.
   if (!tz) throw new ArgError("The time there can't be looked up right now. Try again in a moment.");
+  // Noon there is that day everywhere but on a few islands.
+  const picked = /^\d{4}-\d{2}-\d{2}$/.test(day) && clockToday(time, tz, new Date(`${day}T12:00:00Z`));
+  if (picked && now.getTime() - picked.getTime() <= 3_600_000)
+    return { when, time, at: picked, arriveBy, tz };
   const today = clockToday(time, tz, now);
   const gone = now.getTime() - today.getTime() > 3_600_000;
   const at = gone ? clockToday(time, tz, new Date(now.getTime() + 86_400_000)) : today;
-  return { when, time, at, arriveBy };
+  return { when, time, at, arriveBy, tz };
 }
 
-/** Today's `hh:mm` on the clock of `tz`, as a moment. */
-export function clockToday(hhmm: string, tz: string, now: Date): Date {
-  const parts = (d: Date) => {
-    const p = Object.fromEntries(
-      new Intl.DateTimeFormat("en-GB", {
-        timeZone: tz,
-        hourCycle: "h23",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-        .formatToParts(d)
-        .map((x) => [x.type, x.value]),
-    );
-    const at = (k: string) => Number(p[k] ?? 0);
-    return Date.UTC(at("year"), at("month") - 1, at("day"), at("hour"), at("minute"));
-  };
-  const [h, m] = hhmm.split(":").map(Number) as [number, number];
-  const local = new Date(parts(now));
-  const wanted = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), h, m);
-  // The zone's offset at that moment: the wall clock there minus the moment itself.
-  const offset = parts(new Date(wanted)) - wanted;
-  return new Date(wanted - offset);
-}
-
-function field(fields: Record<string, string>, name: string, label: string): string {
+export function field(fields: Record<string, string>, name: string, label: string): string {
   const value = (fields[name] ?? "").trim();
   if (!value) throw new ArgError(`${label} is empty.`);
   if (value.length > 100) throw new ArgError(`${label} is too long.`);

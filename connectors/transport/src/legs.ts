@@ -55,10 +55,20 @@ export type Leg = {
   delayMin?: number | undefined;
   cancelled: boolean;
   alerts: string[];
+  /** The same notices with all the operator says of them. */
+  notes?: Note[] | undefined;
   /** Its way over the map: a line of points in Google's polyline code, at six decimals. */
   shape?: string | undefined;
   /** What the ride costs from here to the end of its run of trains, where the operator says (NS, in ns.ts). */
   fare?: { cents: number } | undefined;
+};
+
+/** An operator's notice: what goes on, more about it, and when. */
+export type Note = {
+  title: string;
+  text?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
 };
 
 export type Journey = { start: string; end: string; minutes: number; transfers: number; legs: Leg[] };
@@ -111,9 +121,11 @@ function toLeg(l: Raw): Leg {
   const live = l.realTime === true;
   const stops = (Array.isArray(l.intermediateStops) ? (l.intermediateStops as Raw[]) : []).map(called);
   const way = (l.legGeometry ?? {}) as Raw;
-  const alerts = (Array.isArray(l.alerts) ? (l.alerts as Raw[]) : [])
-    .map((a) => s(a.headerText))
-    .filter((a): a is string => a !== undefined);
+  const notes = (Array.isArray(l.alerts) ? (l.alerts as Raw[]) : []).flatMap((a): Note[] => {
+    const title = s(a.headerText);
+    const when = (Array.isArray(a.impactPeriod) ? (a.impactPeriod as Raw[])[0] : undefined) ?? {};
+    return title ? [{ title, text: s(a.descriptionText), from: s(when.start), to: s(when.end) }] : [];
+  });
   return {
     tripId: s(l.tripId),
     mode,
@@ -151,6 +163,7 @@ function toLeg(l: Raw): Leg {
     meters: n(l.distance) === undefined ? undefined : Math.round(n(l.distance) as number),
     delayMin: live ? minutesBetween(s(l.scheduledStartTime), s(l.startTime)) : undefined,
     cancelled: l.cancelled === true,
-    alerts,
+    alerts: notes.map((a) => a.title),
+    ...(notes.length ? { notes } : {}),
   };
 }

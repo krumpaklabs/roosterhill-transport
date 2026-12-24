@@ -2,10 +2,12 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import type {
   Caller,
   ConnectorWithActions,
+  ConnectorWithGlance,
   ConnectorWithMap,
   ConnectorWithNotice,
   ConnectorWithSuggest,
   ConnectorWithUndo,
+  EitherPage,
   MapSpot,
 } from "@roosterhill/connector";
 import { cachedFetch } from "@roosterhill/connector/cached";
@@ -13,11 +15,15 @@ import { outside } from "@roosterhill/connector/outside";
 import { act } from "./actions";
 import { freshFor } from "./cache";
 import { loadPage, suggestStops } from "./load";
+import { newAct } from "./look/actions";
+import { glanceOf } from "./look/glance";
+import { newPage } from "./look/page";
+import { suggestNear, suggestPlaces } from "./look/suggest";
 import { stationsIn } from "./map";
 import { MAY } from "./may";
 import { NsPrices } from "./ns";
 import { transportPage } from "./page";
-import { newPlanner } from "./planner";
+import { newPlanner, streets } from "./planner";
 import { SKILL } from "./skill";
 import { transportStoreFor } from "./store";
 import { call, TOOLS } from "./tools";
@@ -28,7 +34,8 @@ export { TransportStore } from "./store";
 export default class TransportConnector
   extends WorkerEntrypoint<Env>
   implements
-    ConnectorWithActions,
+    ConnectorWithActions<EitherPage>,
+    ConnectorWithGlance,
     ConnectorWithMap,
     ConnectorWithNotice,
     ConnectorWithSuggest,
@@ -57,33 +64,45 @@ export default class TransportConnector
   }
 
   call(caller: Caller, tool: string, args: Record<string, unknown>) {
-    return call(this.env, caller, tool, args, newPlanner());
+    return call(this.env, caller, tool, args, newPlanner(), streets());
   }
 
-  /** The Person's Transport page on the Dashboard: one page, nothing under it. */
-  async page(caller: Caller, sub?: string) {
+  /** What a page and its buttons work with, for this Person now. */
+  private workingFor(caller: Caller) {
+    return {
+      store: transportStoreFor(this.env, caller.email),
+      planner: newPlanner(),
+      now: new Date(),
+      prices: this.prices(),
+    };
+  }
+
+  /** The Person's Transport page on the Dashboard. In the new look all ways and one journey have pages of their own. */
+  async page(caller: Caller, sub?: string): Promise<EitherPage | null> {
+    const work = this.workingFor(caller);
+    if (caller.look === "new") return newPage(work, sub);
     if (sub !== undefined) return null;
-    return transportPage(
-      await loadPage(transportStoreFor(this.env, caller.email), newPlanner(), new Date(), this.prices()),
-    );
+    return transportPage(await loadPage(work.store, work.planner, work.now, work.prices));
   }
 
-  /** A button on the Transport page, for the Person the Hub named. */
-  act(caller: Caller, action: string, fields: Record<string, string>) {
-    return act(
-      transportStoreFor(this.env, caller.email),
-      newPlanner(),
-      action,
-      fields,
-      new Date(),
-      this.prices(),
-    );
+  /** What Transport says in All, and what can be done in it from any page. */
+  glance(caller: Caller) {
+    return glanceOf(transportStoreFor(this.env, caller.email));
   }
 
-  /** Stops for the From and To fields as the Person types (the only list this Connector suggests from). */
+  /** A button on a Transport page, for the Person the Hub named. The new pages' have names of their own. */
+  async act(caller: Caller, action: string, fields: Record<string, string>) {
+    const work = this.workingFor(caller);
+    const done = await newAct(work, action, fields);
+    return done ?? act(work.store, work.planner, action, fields, work.now, work.prices);
+  }
+
+  /** What the Person can pick as they type: stops, places to plan from or to, and the stops around a spot. */
   async suggest(caller: Caller, list: string, q: string) {
-    if (list !== "stops") return [];
-    return suggestStops(transportStoreFor(this.env, caller.email), newPlanner(), q);
+    const store = transportStoreFor(this.env, caller.email);
+    if (list === "stops") return suggestStops(store, newPlanner(), q);
+    if (list === "places") return suggestPlaces(store, newPlanner(), q);
+    return list === "near" ? suggestNear(newPlanner(), q) : [];
   }
 
   /** The stations on the page's map: nothing about the Person is asked or answered. */

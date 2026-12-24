@@ -5,7 +5,7 @@ import type { Following, PageData } from "./data";
 import { type Journey, type Leg, type LegStop, minutesBetween, spotOf } from "./legs";
 import { badge, lineColour, RAIL, rideTitle } from "./lines";
 import { nextOne } from "./next-one";
-import { ridden } from "./rides";
+import { ridden, rideStep } from "./rides";
 import { metres } from "./same-station";
 import type { Transitous } from "./transitous";
 import { clockAt, duration, shortName, transfers } from "./words";
@@ -37,11 +37,15 @@ export const endOf = (j: Journey) => called(j.legs.at(-1)?.to.name ?? "");
  * The journey with the times its vehicles have now: the run of each ride not over yet is looked up, walks follow the
  * ride before them. A ride that is over, or whose run can't be found, keeps the times it had last (`ran`), else its own.
  */
+/** The most minutes to spare before a first ride that are kept as planned. */
+const SPARE = 5;
+
 export async function liveJourney(
   planner: Pick<Transitous, "trip">,
-  { journey: j, step, ran }: Pick<Following, "journey" | "step" | "ran">,
+  f: Pick<Following, "journey" | "step" | "lead" | "ran">,
 ): Promise<Journey> {
-  const done = ridden(j, step);
+  const { journey: j, ran } = f;
+  const done = ridden(j, rideStep(f));
   const runs = await Promise.all(
     j.legs.map((l) => (l.tripId && !done.has(l) ? planner.trip(l.tripId).catch(() => undefined) : undefined)),
   );
@@ -53,7 +57,10 @@ export async function liveJourney(
     if (!walks(l)) return;
     const before = legs[i - 1];
     const after = legs[i + 1];
-    const start = before ? before.to.time : after ? plus(after.from.time, -l.minutes) : l.from.time;
+    // The minute or so to spare that the journey was planned with stays: every page then says the same time to leave.
+    const spare = f.lead ? (minutesBetween(l.to.time, j.legs[i + 1]?.from.time ?? "") ?? 0) : 0;
+    const ahead = l.minutes + (spare > 0 && spare <= SPARE ? spare : 0);
+    const start = before ? before.to.time : after ? plus(after.from.time, -ahead) : l.from.time;
     legs[i] = {
       ...l,
       from: { ...l.from, time: start },

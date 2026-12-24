@@ -1,8 +1,8 @@
 // At a stop: the next possible way on after the ride followed (board TransportFollowStop), should the Person miss it or
 // let it go.
-import type { Following } from "./data";
+import type { Following, Travel } from "./data";
 import { type Journey, type Leg, spotOf } from "./legs";
-import { rideToBoard } from "./rides";
+import { rideStep, rideToBoard } from "./rides";
 import { sameStation } from "./same-station";
 
 export type WayOn = { ride: Leg; arrives: string };
@@ -24,15 +24,22 @@ const oneStation = (a: Leg["from"], b: Leg["from"]) => {
   return !x || !y || sameStation({ name: a.name, at: x }, { name: b.name, at: y });
 };
 
-type Planner = { plan(from: string, to: string, opts: { at: Date }): Promise<Journey[]> };
+type Planner = {
+  plan(from: string, to: string, opts: { at: Date; travel?: Travel | undefined }): Promise<Journey[]>;
+};
 
 /**
  * The ways on after each ride there was a step for, those after the next ride to get on planned again when they are old
  * or have all left. A plan that failed counts too, so an outage brings no more questions.
  */
-export async function nextOnes(planner: Planner, f: Following, now: Date): Promise<NextOnes[]> {
+export async function nextOnes(
+  planner: Planner,
+  f: Following,
+  now: Date,
+  travel?: Travel,
+): Promise<NextOnes[]> {
   const all = f.next ?? [];
-  const leg = rideToBoard(f.journey, f.step);
+  const leg = rideToBoard(f.journey, rideStep(f));
   const { legs } = f.ran ?? f.journey;
   const ride = leg === undefined ? undefined : legs[leg];
   const last = legs.at(-1);
@@ -41,8 +48,10 @@ export async function nextOnes(planner: Planner, f: Following, now: Date): Promi
   const had = all.find((n) => n.leg === leg);
   const gone = had?.found.length && had.found.every((w) => Date.parse(w.ride.from.time) < now.getTime());
   if (had && !gone && now.getTime() - had.asked < KEPT_MS) return all;
-  const at = new Date(Math.max(Date.parse(ride.from.time), now.getTime()) + MINUTE);
-  const journeys = await planner.plan(from, to, { at }).catch(() => undefined);
+  // From when it was due: one that leaves before a late ride does may be there sooner.
+  const due = Date.parse(ride.from.time) - Math.max(0, ride.delayMin ?? 0) * MINUTE;
+  const at = new Date(Math.max(due, now.getTime()) + MINUTE);
+  const journeys = await planner.plan(from, to, { at, travel }).catch(() => undefined);
   const found = journeys?.flatMap((j): WayOn[] => {
     const first = j.legs.find((l) => l.mode !== "WALK");
     if (!first || j.legs.some((l) => l.cancelled) || !oneStation(ride.from, first.from)) return [];

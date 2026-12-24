@@ -1,0 +1,136 @@
+// The map of the new pages: to plan on, with the ways there, with one journey, and with the one being followed.
+import type { MapSpot, Piece, Send } from "@roosterhill/connector";
+import type { Followed } from "@roosterhill/connector/own/transport";
+import { type Journey, type Leg, spotOf } from "../legs";
+import { lineColour } from "../lines";
+import { MAX_ROUTES } from "../load";
+import { callsOf, viewOf, waysOf } from "../map";
+import { metres } from "../same-station";
+import { does, isWalk, own, routeIcon, sends, whereOf, zone } from "./bits";
+import type { Kept } from "./read";
+
+/** From, To, the kept routes, when, and Go, over the map. */
+function panel(k: Kept) {
+  const { when, time } = k.draft;
+  const at = when !== "0" && time ? ` ${time}` : "";
+  const choice: Piece = {
+    part: "choice",
+    label: "When",
+    name: "when",
+    options: [
+      { value: "0", label: "Now" },
+      { value: "leave", label: when === "leave" ? `Leave${at || " at"}` : "Leave at" },
+      { value: "arrive", label: when === "arrive" ? `Arrive${at || " by"}` : "Arrive by" },
+    ],
+    on: when,
+    send: does("pick-when"),
+  };
+  return {
+    swap: does("swap") as Send,
+    quick: k.routes.slice(0, MAX_ROUTES).map((r) => ({
+      label: r.name,
+      icon: routeIcon(r.name),
+      send: does("go", { route: r.name }),
+    })),
+    children: [choice, sends("Go", does("go"), { kind: "main", icon: "search", wide: true })],
+  };
+}
+
+export function mapPart(
+  k: Kept,
+  size: "plan" | "ways" | "journey",
+  {
+    journey,
+    follow,
+    at,
+  }: { journey?: Journey | undefined; follow?: Followed; at?: MapSpot | undefined } = {},
+): Piece {
+  const legs = journey?.legs ?? [];
+  const { from, to } = k.draft;
+  const [start, end] = [spotOf(legs[0]?.from), spotOf(legs.at(-1)?.to)];
+  const asEnd = (e: typeof from, spot: MapSpot | undefined) => ({
+    ...(e ? { value: e.name, id: e.place } : {}),
+    ...(spot ? { at: spot } : {}),
+  });
+  const tz = journey && zone(journey);
+  // A journey opens on the walk it starts with, where one is now; the rest is a move of the map away.
+  const walk = size === "journey" && !follow && isWalk(legs[0]) ? [start, spotOf(legs[0]?.to)] : [];
+  const ahead = legs[1]?.stops[0]?.at;
+  const [, first] = walk;
+  // With the way on from there, where the next stop is near.
+  const open = [...walk, first && ahead && metres(first, ahead) < 2000 ? ahead : undefined].filter(
+    (x) => x !== undefined,
+  );
+  return own("map", {
+    title: follow ? follow.title : size === "plan" ? "Plan a journey" : "The journey on the map",
+    size,
+    view: viewOf(k.country, at ?? k.stops[0]),
+    ...(tz ? { tz } : {}),
+    // One journey is where it goes, whatever From and To have become since.
+    from: asEnd(from, size === "journey" || follow ? start : (whereOf(from) ?? start)),
+    to: asEnd(to, size === "journey" || follow ? end : (whereOf(to) ?? end)),
+    ways: waysOf(legs),
+    calls: callsOf(legs),
+    ...(open.length ? { open } : {}),
+    ...(follow ? { follow } : size === "plan" ? { station: "station", panel: panel(k) } : {}),
+    ...(size === "ways" ? { station: "station" } : {}),
+  });
+}
+
+/** A line's points, written as one text (Google's polyline code, at six decimals). */
+function points(shape: string): MapSpot[] {
+  const out: MapSpot[] = [];
+  let [i, lat, lon] = [0, 0, 0];
+  const next = () => {
+    let [value, step, byte] = [0, 1, 0];
+    do {
+      byte = shape.charCodeAt(i++) - 63;
+      value += (byte & 31) * step;
+      step *= 32;
+    } while (byte >= 32 && i < shape.length);
+    return value % 2 ? -(value + 1) / 2 : value / 2;
+  };
+  while (i < shape.length) {
+    lat += next();
+    lon += next();
+    out.push({ lat: lat / 1e6, lon: lon / 1e6 });
+  }
+  return out;
+}
+
+/** The part of a vehicle's way that one rides. */
+function between(way: MapSpot[], from: MapSpot | undefined, to: MapSpot | undefined) {
+  const nearest = (spot: MapSpot | undefined, none: number) => {
+    if (!spot) return none;
+    const far = way.map((p) => metres(p, spot));
+    return far.indexOf(Math.min(...far));
+  };
+  const [a, b] = [nearest(from, 0), nearest(to, way.length - 1)];
+  return a < b ? way.slice(a, b + 1) : way;
+}
+
+/** So many points at most: enough for a small picture. */
+const FINE = 160;
+
+/** Legs as lines for a small map or a sketch: along their way, else from stop to stop. */
+export function sketched(legs: Leg[], label: string) {
+  return {
+    label,
+    ways: legs.flatMap((l) => {
+      const calls = [spotOf(l.from), ...l.stops.map((x) => x.at), spotOf(l.to)].filter(
+        (x) => x !== undefined,
+      );
+      const all = l.shape ? between(points(l.shape), calls[0], calls.at(-1)) : calls;
+      const each = Math.ceil(all.length / FINE);
+      const some = all.filter((_, i) => i % each === 0 || i === all.length - 1);
+      if (some.length < 2) return [];
+      return [
+        {
+          points: some,
+          ...(l.mode === "WALK" ? {} : { line: lineColour(l.mode, l.color, l.textColor, l.line) }),
+        },
+      ];
+    }),
+    calls: callsOf(legs),
+  };
+}

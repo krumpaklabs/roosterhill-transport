@@ -6,12 +6,12 @@ import type { Following } from "./data";
 import { called, endOf, nameOf, platform } from "./follow";
 import type { Journey, Leg } from "./legs";
 import { laterOnes, type WayOn } from "./next-one";
-import { rides, rideToBoard, stepNow, stepOff, stepOn } from "./rides";
+import { rideStep, rides, rideToBoard, stepNow, stepOff, stepOn } from "./rides";
 import { clockAt } from "./words";
 
 /** The kinds of notification, the most pressing first. */
-const KINDS = ["cancelled", "off", "track", "late", "change", "soon"] as const;
-type Kind = (typeof KINDS)[number];
+export const KINDS = ["cancelled", "off", "track", "late", "change", "soon"] as const;
+export type Kind = (typeof KINDS)[number];
 
 /** What was said, by its kind and ride ("late-2"), so nothing is said twice: a delay, a track, a time it leaves. */
 export type Told = Record<string, number | string>;
@@ -31,7 +31,7 @@ const JUST_SAID_MS = 7 * MINUTE;
 /** Closer than this to a moment, the times are asked for every few minutes, and the ways on after a ride with them. */
 const NEAR_MS = 30 * MINUTE;
 
-type Followed = Pick<Following, "journey" | "ran" | "next" | "step" | "told">;
+type Followed = Pick<Following, "journey" | "ran" | "next" | "step" | "lead" | "told">;
 
 const ms = (iso: string) => Date.parse(iso);
 const live = (f: Followed): Journey => f.ran ?? f.journey;
@@ -152,24 +152,29 @@ const SAY = { cancelled, off, track, late, change, soon } satisfies Record<
 >;
 
 /** The kinds that fit a ride at a step: one still to come, one to get on now, or the one the Person is on. */
-function kindsAt(step: number, k: number, told: Told, i: number): readonly Kind[] {
+function kindsAt(step: number, k: number, told: Told, i: number, quiet: readonly Kind[]): readonly Kind[] {
   if (step > stepOff(k)) return [];
   if (step === stepOff(k)) return ["off"];
   if (step < stepOn(k)) return ["cancelled", "track", "late"];
   // Reaching the station says it all at once.
-  if (k > 0 && !told[`change-${i}`]) return ["cancelled", "track", "late", "change"];
+  if (k > 0 && !told[`change-${i}`] && !quiet.includes("change"))
+    return ["cancelled", "track", "late", "change"];
   return ["cancelled", "track", "late", "soon"];
 }
 
-/** Everything there is to say now, the most pressing first. */
-export function notices(f: Followed, now: Date): Due[] {
+/**
+ * Everything there is to say now, the most pressing first, but for the kinds the Person doesn't want to hear of (`quiet`):
+ * those are as if they never were, so one turned on again says what is so by then.
+ */
+export function notices(f: Followed, now: Date, quiet: readonly Kind[] = []): Due[] {
   const j = live(f);
-  const step = stepNow(j, f.step, now);
+  const step = stepNow(j, rideStep(f), now);
   const told = f.told ?? {};
   const due = rides(j).flatMap((i, k) => {
     const [ride, planned] = [j.legs[i] as Leg, f.journey.legs[i] as Leg];
     const r: Ride = { j, now, i, planned, ride, later: laterOnes(f.next ?? [], i, ride, now), told };
-    return kindsAt(step, k, told, i).flatMap((kind): Due[] => {
+    return kindsAt(step, k, told, i, quiet).flatMap((kind): Due[] => {
+      if (quiet.includes(kind)) return [];
       const said = SAY[kind](r);
       if (!said) return [];
       const { title, body, value, also } = said;
@@ -183,7 +188,7 @@ export function notices(f: Followed, now: Date): Due[] {
 /** Whether to ask what leaves after the next ride to get on: only when it matters soon, as each time is a plan. */
 export function wantsNext(f: Followed, now: Date): boolean {
   const j = live(f);
-  const ride = j.legs[rideToBoard(j, stepNow(j, f.step, now)) ?? -1];
+  const ride = j.legs[rideToBoard(j, stepNow(j, rideStep(f), now)) ?? -1];
   return Boolean(ride && (ride.cancelled || ms(ride.from.time) - now.getTime() < NEAR_MS));
 }
 
@@ -194,7 +199,7 @@ export function wantsNext(f: Followed, now: Date): boolean {
 export function lookAgain(f: Followed, now: Date): number | null {
   const j = live(f);
   const t = now.getTime();
-  const step = stepNow(j, f.step, now);
+  const step = stepNow(j, rideStep(f), now);
   const moments = rides(j).flatMap((i, k) => {
     const l = j.legs[i] as Leg;
     if (step > stepOff(k)) return [];

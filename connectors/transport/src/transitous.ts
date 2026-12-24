@@ -3,6 +3,7 @@
 // the app and a contact, a visible link to https://transitous.org/sources/, and a word with them before more than
 // 720 journey plans a day. This file only reads; it never sends anything about the Person but the places asked for.
 
+import type { Travel, TravelKind } from "./data";
 import {
   called,
   color,
@@ -83,6 +84,14 @@ export type Departure = {
   onward?: LegStop[] | undefined;
 };
 
+/** What leaves from a station: its name, the clock it keeps and where it is. */
+export type Leaves = {
+  stop: string;
+  tz?: string | undefined;
+  at?: Spot | undefined;
+  departures: Departure[];
+};
+
 /** A Transitous answer we couldn't use: shown to the Agent as it is, never thrown past a tool. */
 export class TransitousError extends Error {}
 
@@ -151,10 +160,7 @@ export class Transitous {
    * (its trains, metro, trams and buses each have their own), so this asks around the stop and keeps the ones that
    * are the same station by name. `from` starts the hour at another moment than now.
    */
-  async departures(
-    stopId: string,
-    from?: Date,
-  ): Promise<{ stop: string; tz?: string | undefined; departures: Departure[] }> {
+  async departures(stopId: string, from?: Date): Promise<Leaves> {
     const around = await this.stopTimes(stopId, STATION_METRES, from);
     const { stop, tz, at } = around;
     const own = ownStops(
@@ -171,6 +177,7 @@ export class Transitous {
     return {
       stop,
       tz,
+      at,
       departures: oncePerTrip(all.filter(leaves)).map(({ endsAt: _, arrives: __, ...d }) => ({
         ...d,
         onward: d.onward
@@ -202,10 +209,43 @@ export class Transitous {
     };
   }
 
-  /** The clock a stop keeps (Europe/Amsterdam): "leave at 08:00" is eight o'clock there. */
-  async timeZone(stopId: string): Promise<string | undefined> {
-    const raw = (await this.get("/api/v6/stoptimes", { stopId, n: "1" })) as Raw;
-    return s(((raw?.place ?? {}) as Raw).tz);
+  /** The first to leave from a station, however long that takes: for a stop where nothing leaves in the next hour. */
+  async nextDeparture(stopId: string): Promise<Departure | undefined> {
+    const raw = (await this.get("/api/v6/stoptimes", { stopId, radius: STATION_METRES, n: "1" })) as Raw;
+    const [first] = Array.isArray(raw?.stopTimes) ? (raw.stopTimes as Raw[]) : [];
+    if (!first) return undefined;
+    const { endsAt: _, arrives: __, onward, ...d } = toDeparture(first);
+    return { ...d, onward: onward.map(({ name, time }) => ({ name, time })) };
+  }
+
+  /** The clock a stop keeps (Europe/Amsterdam): "leave at 08:00" is eight o'clock there. At a "lat,lon", a stop's near it. */
+  async timeZone(place: string): Promise<string | undefined> {
+    const at = /^-?[\d.]+,-?[\d.]+$/.test(place);
+    const raw = (await this.get("/api/v6/stoptimes", {
+      ...(at ? { center: place, radius: "5000" } : { stopId: place }),
+      n: "1",
+    })) as Raw;
+    const [first] = Array.isArray(raw?.stopTimes) ? (raw.stopTimes as Raw[]) : [];
+    return s(((raw?.place ?? {}) as Raw).tz) ?? s(((first?.place ?? {}) as Raw).tz);
+  }
+
+  /** Stops, addresses and places by name, best first and around `near`: what one can plan from or to. */
+  async places(text: string, opts: { country?: string | undefined; near?: Spot | undefined } = {}) {
+    const raw = await this.get("/api/v1/geocode", {
+      text,
+      language: opts.country ? LANGUAGE[opts.country.toUpperCase()] : undefined,
+      place: opts.near ? `${opts.near.lat},${opts.near.lon}` : undefined,
+    });
+    if (!Array.isArray(raw)) throw new TransitousError("The journey planner sent no places.");
+    const country = opts.country?.toUpperCase();
+    return (raw as Raw[]).flatMap((m): Place[] => {
+      const [name, at, of] = [s(m.name), spot(m), s(m.country)?.toUpperCase()];
+      if (m.type === "STOP" || !name || !at || (country && of && of !== country)) return [];
+      const number = s(m.houseNumber);
+      const areas = Array.isArray(m.areas) ? (m.areas as Raw[]) : [];
+      const area = s(areas.find((a) => a.default === true)?.name)?.replace(AREA_PREFIX, "");
+      return [{ name: number ? `${name} ${number}` : name, at, area }];
+    });
   }
 
   /** The stations between two corners of the map, as many kinds as fit at `zoom` (map-stations.ts). */
@@ -220,11 +260,16 @@ export class Transitous {
   }
 
   /** Journeys from one place to another, by `lat,lon` or stop id, leaving (or arriving by) a time. */
-  async plan(
+  async plan(from: string, to: string, opts: PlanOptions = {}): Promise<Journey[]> {
+    return (await this.ways(from, to, opts)).journeys;
+  }
+
+  /** The same, with what to ask for the ones before and after them (`page`). */
+  async ways(
     from: string,
     to: string,
-    opts: { at?: Date | undefined; arriveBy?: boolean | undefined } = {},
-  ): Promise<Journey[]> {
+    opts: PlanOptions = {},
+  ): Promise<{ journeys: Journey[]; earlier?: string | undefined; later?: string | undefined }> {
     const raw = (await this.get("/api/v6/plan", {
       fromPlace: from,
       toPlace: to,
@@ -232,10 +277,16 @@ export class Transitous {
       arriveBy: opts.arriveBy ? "true" : undefined,
       numItineraries: "5",
       detailedTransfers: "false",
+      pageCursor: opts.page,
+      ...(opts.travel ? asTravelled(opts.travel) : {}),
     })) as Raw;
     if (!raw || !Array.isArray(raw.itineraries))
       throw new TransitousError("The journey planner sent no journeys.");
-    return (raw.itineraries as Raw[]).map(toJourney);
+    return {
+      journeys: (raw.itineraries as Raw[]).map(toJourney),
+      earlier: s(raw.previousPageCursor),
+      later: s(raw.nextPageCursor),
+    };
   }
 
   /** One vehicle's whole run, first stop to last (a departure's `tripId`), as a journey of one leg. */
@@ -245,6 +296,37 @@ export class Transitous {
       throw new TransitousError("The journey planner sent no trip.");
     return toJourney(raw);
   }
+}
+
+/** An address, or a place by its name, that is no stop. */
+export type Place = { name: string; at: Spot; area?: string | undefined };
+
+export type PlanOptions = {
+  at?: Date | undefined;
+  arriveBy?: boolean | undefined;
+  /** How the Person travels; without it, as the planner does by itself. */
+  travel?: Travel | undefined;
+  page?: string | undefined;
+};
+
+const MODES: Record<TravelKind, string> = {
+  train: "HIGHSPEED_RAIL,LONG_DISTANCE,NIGHT_RAIL,REGIONAL_RAIL,SUBURBAN",
+  metro: "SUBWAY,TRAM,FUNICULAR,AERIAL_LIFT",
+  bus: "BUS,COACH",
+  ferry: "FERRY",
+};
+
+/** How the Person travels, in the planner's words: only what they changed, so an answer already kept is used again. */
+function asTravelled({ off, walk, changes, extra, stepFree }: Travel): Record<string, string> {
+  const kinds = (Object.keys(MODES) as TravelKind[]).filter((k) => !off.includes(k));
+  const seconds = String(walk * 60);
+  return {
+    ...(off.length ? { transitModes: [...kinds.map((k) => MODES[k]), "OTHER"].join(",") } : {}),
+    ...(walk === 15 ? {} : { maxPreTransitTime: seconds, maxPostTransitTime: seconds }),
+    maxTransfers: String(changes),
+    ...(extra ? { additionalTransferTime: String(extra) } : {}),
+    ...(stepFree ? { pedestrianProfile: "WHEELCHAIR" } : {}),
+  };
 }
 
 /**

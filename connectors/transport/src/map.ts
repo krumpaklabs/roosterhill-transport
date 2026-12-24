@@ -59,6 +59,23 @@ const EUROPE = { lat: 50, lon: 11, zoom: 3.5 };
 const shown = (journeys: Journey[], now: Date) =>
   journeys.find((j) => Date.parse(j.start) >= now.getTime() - 60_000) ?? journeys[0];
 
+/** The part of the world the map opens on without a journey: around the first kept stop, else the country's city. */
+export function viewOf(country: string | null, kept: Spot | undefined): PlanMapBlock["view"] {
+  const city = CITIES[country ?? ""];
+  if (kept) return { lat: kept.lat, lon: kept.lon, zoom: CITY_ZOOM };
+  return city ? { lat: city[0], lon: city[1], zoom: CITY_ZOOM } : EUROPE;
+}
+
+/** A journey's legs over the map, each in its line's colour. */
+export const waysOf = (legs: Leg[]) =>
+  legs.flatMap((l): PlanMapBlock["ways"] => {
+    const line = l.mode === "WALK" ? {} : { line: lineColour(l.mode, l.color, l.textColor, l.line) };
+    const [a, b] = [spotOf(l.from), spotOf(l.to)];
+    if (l.shape) return [{ shape: l.shape, ...line }];
+    // Transitous sends no way for a walk between two platforms.
+    return a && b ? [{ between: [a, b] as [Spot, Spot], ...line }] : [];
+  });
+
 export function planMap(d: PageData): PlanMapBlock {
   const last = d.plan;
   const journey = d.follow?.journey ?? (last ? shown(last.journeys, d.now) : undefined);
@@ -66,14 +83,7 @@ export function planMap(d: PageData): PlanMapBlock {
   const from = spotOf(legs[0]?.from);
   const to = spotOf(legs.at(-1)?.to);
   const when = last?.when === "leave" || last?.when === "arrive" ? last.when : "0";
-  const kept = d.stops[0];
   const tz = legs[0]?.from.tz ?? d.soon.find((s) => s.tz)?.tz;
-  const city = CITIES[d.country ?? ""];
-  const view = kept
-    ? { lat: kept.lat, lon: kept.lon, zoom: CITY_ZOOM }
-    : city
-      ? { lat: city[0], lon: city[1], zoom: CITY_ZOOM }
-      : EUROPE;
   return {
     kind: "plan-map",
     title: "Plan a journey",
@@ -105,21 +115,15 @@ export function planMap(d: PageData): PlanMapBlock {
         })),
     ...(last?.time ? { time: last.time } : {}),
     ...(tz ? { tz } : {}),
-    view,
-    ways: legs.flatMap((l): PlanMapBlock["ways"] => {
-      const line = l.mode === "WALK" ? {} : { line: lineColour(l.mode, l.color, l.textColor, l.line) };
-      const [a, b] = [spotOf(l.from), spotOf(l.to)];
-      if (l.shape) return [{ shape: l.shape, ...line }];
-      // Transitous sends no way for a walk between two platforms.
-      return a && b ? [{ between: [a, b] as [Spot, Spot], ...line }] : [];
-    }),
+    view: viewOf(d.country, d.stops[0]),
+    ways: waysOf(legs),
     calls: callsOf(legs),
     ...(d.follow ? { follow: followed(d.follow, d.now, d.notify) } : {}),
   };
 }
 
 /** The stops a journey calls at, in order. A change is one station, however many of its stops the journey uses. */
-function callsOf(legs: Leg[]): PlanMapBlock["calls"] {
+export function callsOf(legs: Leg[]): PlanMapBlock["calls"] {
   const calls = legs
     .filter((l) => l.mode !== "WALK")
     .flatMap((l) => [

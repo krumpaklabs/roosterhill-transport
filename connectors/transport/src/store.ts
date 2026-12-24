@@ -2,19 +2,29 @@ import type { Notice } from "@roosterhill/connector";
 import { bin } from "@roosterhill/connector/bin";
 import { Phones, type PushSubscription, pushTables } from "@roosterhill/connector/push";
 import { PersonStore, personStore } from "@roosterhill/connector/store";
-import type { Following, Notifying } from "./data";
+import type { Following, Notifying, Travel } from "./data";
 import { liveJourney, over } from "./follow";
 import type { Journey } from "./legs";
 import { type NextOnes, nextOnes } from "./next-one";
-import { type Due, lookAgain, notices, wantsNext } from "./notices";
+import { type Due, KINDS, type Kind, lookAgain, notices, wantsNext } from "./notices";
 import { newPlanner } from "./planner";
-import { stepNow } from "./rides";
+import { rideStep, sameRides, stepNow } from "./rides";
 
 /** How long after a ride arrived it is still looked up. */
 const JUST_OVER_MS = 5 * 60_000;
 
 /** A stop the Person keeps on their page, under Your stops. */
-export type SavedStop = { id: string; name: string; lat: number; lon: number; country?: string | undefined };
+export type SavedStop = {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  country?: string | undefined;
+  show?: Shown | undefined;
+};
+
+/** What the Person wants to see of a stop: not these kinds, this one first, only what goes there. */
+export type Shown = { off?: string[]; first?: string; to?: string[] };
 
 /** A trip the Person makes often, such as Home to work: two places, by stop id or `lat,lon`. */
 export type SavedRoute = {
@@ -23,10 +33,27 @@ export type SavedRoute = {
   to: { name: string; place: string };
   /** Its country (ISO code): the one chosen when it was kept. Routes kept before 22 Dec 2026 have none. */
   country?: string | undefined;
+  /** When the Person usually leaves (08:00): until then the page says how it goes from that time. */
+  leaves?: string | undefined;
 };
 
-/** What the store remembers of the page (`memo`). */
-type Memo = "found" | "plan" | "follow" | "notice";
+/**
+ * What the store remembers of the page (`memo`): what was last asked for, and what the Person set: how they travel
+ * (`travel`), the notifications they don't want (`quiet`), the places planned from and to lately (`used`), which countries have live times (`live`), and whether the country follows them (`auto`).
+ */
+export type Memo =
+  | "found"
+  | "plan"
+  | "follow"
+  | "notice"
+  | "draft"
+  | "board"
+  | "run"
+  | "travel"
+  | "quiet"
+  | "used"
+  | "live"
+  | "auto";
 
 /**
  * One Person's Transport data, in their own Durable Object (ADR 0004): the stops and routes they keep and the
@@ -41,7 +68,24 @@ export class TransportStore extends PersonStore<Env> {
       "CREATE TABLE IF NOT EXISTS route (name TEXT PRIMARY KEY COLLATE NOCASE, body TEXT NOT NULL, position INTEGER NOT NULL)",
     );
     sql.exec("CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+    if (!sql.exec("SELECT 1 FROM pragma_table_info('stop') WHERE name = 'show'").toArray().length)
+      sql.exec("ALTER TABLE stop ADD COLUMN show TEXT");
     pushTables(sql);
+  }
+
+  /** What a page is made of, in one question: the stops and routes, and what was last asked for and set. */
+  kept() {
+    const memos = this.ctx.storage.sql
+      .exec("SELECT substr(key, 6) AS key, value FROM setting WHERE key LIKE 'memo:%'")
+      .toArray()
+      .map((r) => [String(r.key), String(r.value)]);
+    return {
+      country: this.country(),
+      recent: this.recentCountries(),
+      stops: this.stops(),
+      routes: this.routes(),
+      memos: Object.fromEntries(memos) as Partial<Record<Memo, string>>,
+    };
   }
 
   country(): string | null {
@@ -105,12 +149,26 @@ export class TransportStore extends PersonStore<Env> {
   /** The times its vehicles had last, so a ride that is over keeps the ones it ran at, and the ways on after the next one. */
   followNow(key: string, ran: Journey, next: NextOnes[] = []) {
     const f = this.following();
-    if (f?.key === key) this.setMemo("follow", JSON.stringify({ ...f, ran, next }));
+    if (f?.key === key && sameRides(f.journey, ran))
+      this.setMemo("follow", JSON.stringify({ ...f, ran, next }));
   }
 
   async stopFollowing(key: string) {
     if (this.following()?.key === key)
       this.ctx.storage.sql.exec("DELETE FROM setting WHERE key = 'memo:follow'");
+    await this.lookSoon();
+  }
+
+  /** The kinds of notification the Person doesn't want, on any of their phones. */
+  quiet(): Kind[] {
+    const off = JSON.parse(this.memo("quiet") ?? "[]") as string[];
+    return KINDS.filter((k) => off.includes(k));
+  }
+
+  /** Turns one kind on or off, also for the journey followed now. */
+  async tell(kind: Kind, on: boolean) {
+    const rest = this.quiet().filter((k) => k !== kind);
+    this.setMemo("quiet", JSON.stringify(on ? rest : [...rest, kind]));
     await this.lookSoon();
   }
 
@@ -164,17 +222,18 @@ export class TransportStore extends PersonStore<Env> {
     const planner = newPlanner();
     const j = f.ran ?? f.journey;
     // A ride just over is still looked up: it may have been held up in its last minutes.
-    const lately = stepNow(j, f.step, new Date(now.getTime() - JUST_OVER_MS));
+    const step = rideStep(f);
+    const at = (when: Date) => ({ ...f, lead: false, step: stepNow(j, step, when) });
     const [ran, next] = await Promise.all([
-      liveJourney(planner, { ...f, step: lately }),
-      wantsNext(f, now) ? nextOnes(planner, { ...f, step: stepNow(j, f.step, now) }, now) : f.next,
+      liveJourney(planner, at(new Date(now.getTime() - JUST_OVER_MS))),
+      wantsNext(f, now) ? nextOnes(planner, at(now), now, this.travel()) : f.next,
     ]);
     // Stopped, moved on or drawn by a page meanwhile: what is kept now counts.
     const kept = this.following();
-    if (kept?.key !== f.key) return;
+    if (kept?.key !== f.key || !sameRides(kept.journey, ran)) return;
     const mine = { ...kept, ran, next };
     this.setMemo("follow", JSON.stringify(mine));
-    const [due, more] = notices(mine, now);
+    const [due, more] = notices(mine, now, this.quiet());
     // The phone asks for this one before the next takes its place.
     const again = more ? now.getTime() + 20_000 : lookAgain(mine, now);
     if (again !== null) await this.ctx.storage.setAlarm(again);
@@ -191,6 +250,11 @@ export class TransportStore extends PersonStore<Env> {
     else this.setMemo("follow", JSON.stringify({ ...f, told: { ...f.told, ...due.told } }));
   }
 
+  private travel() {
+    const kept = this.memo("travel");
+    return kept === null ? undefined : (JSON.parse(kept) as Travel);
+  }
+
   private following() {
     const kept = this.memo("follow");
     return kept === null ? null : (JSON.parse(kept) as Following);
@@ -198,7 +262,7 @@ export class TransportStore extends PersonStore<Env> {
 
   stops(): SavedStop[] {
     return this.ctx.storage.sql
-      .exec("SELECT id, name, lat, lon, country FROM stop ORDER BY position")
+      .exec("SELECT id, name, lat, lon, country, show FROM stop ORDER BY position")
       .toArray()
       .map((r) => ({
         id: String(r.id),
@@ -206,6 +270,7 @@ export class TransportStore extends PersonStore<Env> {
         lat: Number(r.lat),
         lon: Number(r.lon),
         country: r.country === null ? undefined : String(r.country),
+        ...(r.show === null ? {} : { show: JSON.parse(String(r.show)) as Shown }),
       }));
   }
 
@@ -220,6 +285,23 @@ export class TransportStore extends PersonStore<Env> {
       stop.lat,
       stop.lon,
       stop.country ?? null,
+    );
+  }
+
+  /** What the Person calls a stop, and what they want to see of it. */
+  changeStop(id: string, { name, show }: { name?: string; show?: Shown }) {
+    const sql = this.ctx.storage.sql;
+    if (name) sql.exec("UPDATE stop SET name = ? WHERE id = ?", name, id);
+    if (show) sql.exec("UPDATE stop SET show = ? WHERE id = ?", JSON.stringify(show), id);
+  }
+
+  /** Puts two stops in each other's place. */
+  swapStops(a: string, b: string) {
+    this.ctx.storage.sql.exec(
+      `UPDATE stop SET position = (SELECT SUM(position) FROM stop WHERE id IN (?1, ?2)) - position
+       WHERE id IN (?1, ?2) AND (SELECT COUNT(*) FROM stop WHERE id IN (?1, ?2)) = 2`,
+      a,
+      b,
     );
   }
 
@@ -266,11 +348,32 @@ export class TransportStore extends PersonStore<Env> {
     );
   }
 
+  /** The route by this name in the country chosen, else one from before routes had a country. */
+  private routeIn(name: string, country: string | null) {
+    const same = this.named(name);
+    return same.find((r) => r.route.country === country) ?? same.find((r) => !country || !r.route.country);
+  }
+
+  /** Changes a route in its place, its name too; false when another one has that name already. */
+  changeRoute(was: string, route: SavedRoute): boolean {
+    const country = route.country ?? null;
+    const found = this.routeIn(was, country);
+    const other = this.routeIn(route.name, country);
+    if (!found) this.saveRoute(route);
+    else if (other && other.key !== found.key) return false;
+    else
+      this.ctx.storage.sql.exec(
+        "UPDATE route SET name = ?, body = ? WHERE name = ?",
+        route.country ? `${route.country}/${route.name}` : route.name,
+        JSON.stringify(route),
+        found.key,
+      );
+    return true;
+  }
+
   /** Removes the route by this name in the country chosen; true when there was one. */
   removeRoute(name: string, country: string | null): boolean {
-    const same = this.named(name);
-    const found =
-      same.find((r) => r.route.country === country) ?? same.find((r) => !country || !r.route.country);
+    const found = this.routeIn(name, country);
     if (!found) return false;
     const { name: title } = found.route;
     return bin.put(this.ctx.storage.sql, { title, what: "Route", icon: "route" }, [

@@ -1,0 +1,96 @@
+// The buttons of the new Transport pages. Each has a name of its own, so the older page's (../actions.ts) stay as they are.
+import type { ActionResult } from "@roosterhill/connector";
+import { ArgError } from "@roosterhill/connector/args";
+import { whenFrom } from "../actions";
+import type { Board, Run } from "../data";
+import { KINDS } from "../notices";
+import { TransitousError } from "../transitous";
+import { PAGE } from "./bits";
+import { type Doing, type Fields, stopIn } from "./doing";
+import { followActions } from "./follow-actions";
+import { planActions } from "./plan-actions";
+import type { Tools } from "./plans";
+import { saveActions } from "./save-actions";
+
+/** Looking around: these keep only what the next page shows, and the Activity table doesn't list them. */
+const looking: Record<string, Doing> = {
+  // A station tapped on the map: its window asks whether it is From or To.
+  station: async ({ store, now }, fields) => {
+    const board: Board = { ...stopIn(fields), asked: now.getTime() };
+    await store.setMemo("board", JSON.stringify(board));
+    return { redirect: `${PAGE}#station` };
+  },
+
+  /** All that leaves from a stop, now, from a moment on (`from`), or at a time of its own clock. */
+  board: async ({ store, planner, now }, fields) => {
+    const stop = stopIn(fields);
+    const { day, time, from } = fields;
+    const at = time
+      ? (
+          await whenFrom(planner, { when: "leave", time, ...(day ? { day } : {}) }, now, {
+            from: stop.id,
+            to: stop.id,
+          })
+        ).at
+      : new Date(from ?? Number.NaN);
+    const board: Board = {
+      ...stop,
+      ...(Number.isNaN(at.getTime()) ? {} : { from: at.toISOString() }),
+      asked: now.getTime(),
+    };
+    await store.setMemo("board", JSON.stringify(board));
+    return { redirect: `${PAGE}#board` };
+  },
+
+  run: async ({ store, now }, { trip = "", stop = "", name = "", time = "", line = "", headsign = "" }) => {
+    if (!trip || trip.length > 300 || Number.isNaN(Date.parse(time)))
+      throw new ArgError("Look at the departures again.");
+    const run: Run = { trip, stop, name, time, line, headsign, asked: now.getTime() };
+    await store.setMemo("run", JSON.stringify(run));
+    return { redirect: `${PAGE}#run` };
+  },
+};
+
+const setting: Record<string, Doing> = {
+  tell: async ({ store }, { kind, on }) => {
+    const known = KINDS.find((k) => k === kind);
+    if (!known) throw new ArgError("That isn't something to be told of.");
+    await store.tell(known, on === "1");
+    return { redirect: `${PAGE}#tell` };
+  },
+
+  "country-auto": async ({ store }, { on }) => {
+    await store.setMemo("auto", JSON.stringify(on === "1"));
+    return { redirect: `${PAGE}#country` };
+  },
+};
+
+const ACTIONS: Record<string, Doing> = {
+  ...looking,
+  ...setting,
+  ...planActions,
+  ...saveActions,
+  ...followActions,
+};
+
+/** Those that change nothing the Person keeps: `looks` in the Hub's list of Connectors. */
+export const LOOKS = [...Object.keys(looking), "pick-when", "place", "swap", "page", "stop-find"];
+
+/** Does what a button of the new pages asks; undefined for one that isn't theirs. */
+export async function newAct(
+  tools: Tools,
+  action: string,
+  fields: Fields,
+): Promise<ActionResult | undefined> {
+  const doing = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : undefined;
+  if (!doing) return undefined;
+  try {
+    return await doing(tools, fields);
+  } catch (error) {
+    if (error instanceof ArgError || error instanceof TransitousError)
+      return { notice: { kind: "error", text: error.message } };
+    if (error instanceof TypeError)
+      return { notice: { kind: "error", text: "The journey planner can't be reached right now." } };
+    throw error;
+  }
+}

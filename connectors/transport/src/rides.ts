@@ -1,8 +1,16 @@
 // Which ride of a journey a step is about. Each ride has two steps, getting on and getting off (`stepsOf` in follow.ts).
+import type { Following } from "./data";
 import type { Journey, Leg } from "./legs";
+
+/** The step among the rides' own: one that starts with leaving for the stop counts one more. */
+export const rideStep = (f: Pick<Following, "step" | "lead">) => Math.max(0, f.step - (f.lead ? 1 : 0));
 
 /** The rides, by their place in the journey. */
 export const rides = (j: Journey) => j.legs.flatMap((l, i) => (l.mode === "WALK" ? [] : [i]));
+
+/** Whether `ran` is this journey as it ran, not the one before another ride was taken in it (follow-take). */
+export const sameRides = (j: Journey, ran: Journey) =>
+  j.legs.length === ran.legs.length && j.legs.every((l, i) => l.tripId === ran.legs[i]?.tripId);
 
 /** The rides over at a step. */
 export const ridden = (j: Journey, step: number) =>
