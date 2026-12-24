@@ -1,0 +1,76 @@
+// The journey followed on the map, and its windows: every stop, what to be told of, and whether to stop.
+import type { NewWindow, Piece } from "@roosterhill/connector";
+import type { Followed } from "@roosterhill/connector/own/transport";
+import type { Following, PageData } from "../../data";
+import { endOf } from "../../follow/follow";
+import type { Journey } from "../../journeys/legs";
+import { shortName } from "../../words";
+import { closes, does, nameOf, own, ridesOf, sends, sheet, zone } from "../bits";
+import { stopTimes } from "../saved/departure-window";
+import { stepsFor } from "./steps";
+
+/** The windows of a journey followed. */
+const ALL = "following";
+const TELL = "tell";
+const STOPPING = "stopping";
+
+export function followedNow(
+  f: Following,
+  planned: Journey,
+  notify: PageData["notify"],
+  now: Date,
+  kept: boolean,
+): Followed {
+  const steps = stepsFor({ ...f, planned }, now);
+  const phone: Piece | undefined = notify && {
+    part: "switch",
+    on: notify.on,
+    label: "Notify me",
+    // Off is for the phone it is pressed on.
+    send: does("follow-notify", { endpoint: "" }),
+    push: { key: notify.key, subscribe: "push-subscribe" },
+  };
+  return {
+    key: f.key,
+    title: `To ${endOf(f.journey)}`,
+    step: Math.min(f.step, steps.length - 1),
+    at: f.at,
+    action: "follow-step",
+    stop: does("follow-stop", { key: f.key }),
+    all: `#${ALL}`,
+    tell: `#${TELL}`,
+    stopping: `#${STOPPING}`,
+    // A walk alone has nothing to tell of.
+    ...(phone && ridesOf(f.journey).length ? { notify: phone } : {}),
+    ...(kept ? {} : { keep: "#route-new" }),
+    steps,
+  };
+}
+
+/** Every stop of a journey, a list per ride. */
+export function stopsWindow(id: string, j: Journey, now?: Date): NewWindow {
+  const rides = ridesOf(j);
+  const n = rides.reduce((sum, l) => sum + l.stops.length + 1, 0);
+  return sheet(
+    id,
+    n === 1 ? "1 stop" : `${n} stops`,
+    own("stops", {
+      groups: rides.map((l) => ({
+        ...(rides.length > 1 ? { title: `${nameOf(l)} to ${shortName(l.to.name)}` } : {}),
+        stops: stopTimes(l, zone(j), now),
+      })),
+    }),
+  );
+}
+
+export const followWindows = (f: Following, now: Date): NewWindow[] => [
+  stopsWindow(ALL, f.journey, now),
+  sheet(
+    STOPPING,
+    "Stop following?",
+    { part: "note", children: "You get no more messages about this journey." },
+    {
+      foot: [closes("Keep following"), sends("Stop", does("follow-stop", { key: f.key }), { kind: "main" })],
+    },
+  ),
+];

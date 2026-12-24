@@ -1,14 +1,14 @@
 import { env } from "cloudflare:workers";
 import type { Block, PageWindow, Part, Row } from "@roosterhill/connector";
 import { describe, expect, it } from "vitest";
-import { act } from "../src/actions";
-import { clockToday } from "../src/clock";
-import { lineColour } from "../src/lines";
 import { inCountry, loadPage } from "../src/load";
-import { transportPage } from "../src/page";
-import { linesOf, stationPart } from "../src/station";
+import { act } from "../src/page/actions";
+import { transportPage } from "../src/page/page";
+import { clockToday } from "../src/services/clock";
+import { Transitous } from "../src/services/transitous";
+import { lineColour } from "../src/stations/lines";
+import { linesOf, stationPart } from "../src/stations/station";
 import { transportStoreFor } from "../src/store";
-import { Transitous } from "../src/transitous";
 import { shortName } from "../src/words";
 import { fakeTransitous, GEOCODE, PLAN, STOPTIMES, TRIP, ZUID } from "./fake";
 

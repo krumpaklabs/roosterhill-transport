@@ -4,16 +4,16 @@
 import type { NewCard, Piece } from "@roosterhill/connector";
 import type { TransportOwn } from "@roosterhill/connector/own/transport";
 import type { RouteNow, StopBoard } from "../data";
-import { endOf } from "../follow";
-import type { Journey, Leg } from "../legs";
-import { type Leaving, linesOf } from "../station";
-import type { Departure } from "../transitous";
+import { endOf } from "../follow/follow";
+import type { Journey, Leg } from "../journeys/legs";
+import type { Departure } from "../services/transitous";
+import { type Leaving, linesOf } from "../stations/station";
 import { modesText, shortName } from "../words";
 import { clockOf, isSpot, long, nameOf, own, PAGE, ridesOf, trackOf, zone } from "./bits";
-import { stepRows } from "./journey-page";
-import { departureRow, kindsOf } from "./stops-area";
-import { ridesIn, troubleOf } from "./trouble";
-import { fastestOf, wayRow } from "./ways-list";
+import { stepRows } from "./plan/journey-page";
+import { fastestOf, wayRow } from "./plan/ways-list";
+import { departureRow, kindsOf } from "./saved/stops-area";
+import { ridesIn, troubleOf } from "./saved/trouble";
 
 const ask = (label: string, words: string, look: { icon?: string; main?: boolean } = {}): Piece => ({
   part: "button",

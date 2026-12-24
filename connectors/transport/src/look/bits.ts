@@ -2,8 +2,8 @@
 import type { Inside, NewWindow, Piece, Send } from "@roosterhill/connector";
 import type { LineBadge, TransportOwn } from "@roosterhill/connector/own/transport";
 import type { End } from "../data";
-import { type Journey, type Leg, minutesBetween } from "../legs";
-import { badge, lineColour, RAIL, rideTitle } from "../lines";
+import { type Journey, type Leg, minutesBetween } from "../journeys/legs";
+import { badge, lineColour, RAIL, rideTitle } from "../stations/lines";
 import { clockAt, euros, shortName } from "../words";
 
 export const PAGE = "/c/transport";

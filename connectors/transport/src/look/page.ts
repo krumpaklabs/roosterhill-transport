@@ -1,9 +1,9 @@
 import type { NewPage } from "@roosterhill/connector";
-import { journeyPage } from "./journey-page";
 import { mainPage } from "./main-page";
-import type { Tools } from "./plans";
+import { journeyPage } from "./plan/journey-page";
+import type { Tools } from "./plan/plans";
+import { waysPage } from "./plan/ways-page";
 import { type Kept, readKept } from "./read";
-import { waysPage } from "./ways-page";
 
 /** From and To as the plan has them, for the pages about it: on the main page others may have been picked since. */
 function asPlanned(k: Kept): Kept {

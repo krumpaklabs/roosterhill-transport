@@ -1,7 +1,7 @@
 // The page's and the chat cards' words: times, lengths, prices and stops' names.
 import type { Control } from "@roosterhill/connector";
-import { type Journey, minutesBetween } from "./legs";
-import { KINDS, kindOf } from "./lines";
+import { type Journey, minutesBetween } from "./journeys/legs";
+import { KINDS, kindOf } from "./stations/lines";
 
 /** A time as the stop's own clock shows it (08:12). */
 export function clockAt(iso: string, tz?: string) {

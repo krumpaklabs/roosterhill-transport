@@ -10,8 +10,8 @@ import {
   TRAVEL,
   type Travel,
 } from "../data";
+import type { Kind } from "../follow/notices";
 import { inCountry, parse } from "../load";
-import type { Kind } from "../notices";
 import type { Memo, SavedRoute, SavedStop, TransportStore } from "../store";
 
 export type Store = DurableObjectStub<TransportStore>;

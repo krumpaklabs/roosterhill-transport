@@ -2,7 +2,7 @@
 // from a made-up morning.
 import type { NewCard, NewPage, ToolResult } from "@roosterhill/connector";
 import type { Drawn } from "@roosterhill/connector/drawn";
-import { leavingSoon, planJourney } from "../src/journey-tools";
+import { leavingSoon, planJourney } from "../src/journeys/journey-tools";
 import { departuresCard, savedStopCard } from "../src/look/cards";
 import { MAY } from "../src/may";
 import type { SavedStop } from "../src/store";

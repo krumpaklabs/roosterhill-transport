@@ -1,4 +1,4 @@
-import type { Fetch } from "../src/transitous";
+import type { Fetch } from "../src/services/transitous";
 
 /** A stand-in for Transitous: answers by path with the given JSON, and remembers what was asked. */
 export function fakeTransitous(answers: Record<string, unknown>, status = 200) {

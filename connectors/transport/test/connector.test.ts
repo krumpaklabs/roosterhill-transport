@@ -1,8 +1,8 @@
 import { env, exports } from "cloudflare:workers";
 import type { Connector } from "@roosterhill/connector";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Transitous } from "../src/services/transitous";
 import { call } from "../src/tools";
-import { Transitous } from "../src/transitous";
 import { fakeTransitous, GEOCODE, PLAN, STOPTIMES, ZUID } from "./fake";
 
 // The entrypoint over RPC, as the Hub sees it through its service binding.

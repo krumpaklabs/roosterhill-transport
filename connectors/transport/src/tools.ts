@@ -4,13 +4,13 @@ import { ArgError, num, str } from "@roosterhill/connector/args";
 import { CAN_COME_BACK } from "@roosterhill/connector/bin";
 import type { Fetch } from "@roosterhill/connector/outside";
 import { COUNTRIES, countryCode } from "./countries";
-import { type Asking, followJourney, leavingSoon, ok, planJourney, soonest } from "./journey-tools";
+import { type Asking, followJourney, leavingSoon, ok, planJourney, soonest } from "./journeys/journey-tools";
+import { resolvePlace } from "./journeys/places";
 import { departuresCard, savedStopCard } from "./look/cards";
-import { resolvePlace } from "./places";
+import { type Departure, SOURCES_URL, type Stop, Transitous, TransitousError } from "./services/transitous";
 import { GUIDE } from "./skill";
-import { linesOf } from "./station";
+import { linesOf } from "./stations/station";
 import { transportStoreFor } from "./store";
-import { type Departure, SOURCES_URL, type Stop, Transitous, TransitousError } from "./transitous";
 import { departuresWidget } from "./widgets";
 
 function country(args: Record<string, unknown>, fallback: string | null): string | undefined {

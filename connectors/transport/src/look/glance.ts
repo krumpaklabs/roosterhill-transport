@@ -1,6 +1,6 @@
 // How Transport stands, for its tile in All. Asked each time All opens, so it asks only the Person's own store.
 import type { Glance } from "@roosterhill/connector";
-import { endOf, over } from "../follow";
+import { endOf, over } from "../follow/follow";
 import { clockOf, PAGE } from "./bits";
 import { readKept, type Store } from "./read";
 

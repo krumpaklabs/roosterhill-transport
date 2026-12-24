@@ -1,9 +1,9 @@
 // A made-up morning at ten to eight, as Transitous would answer it: what the drawings of Transport say. A test can turn
 // something of it around: a late train, one that doesn't go, a night without any.
-import type { Journey } from "../src/legs";
-import type { NsPrices } from "../src/ns";
+import type { Journey } from "../src/journeys/legs";
+import type { NsPrices } from "../src/services/ns";
+import { Transitous } from "../src/services/transitous";
 import type { transportStoreFor } from "../src/store";
-import { Transitous } from "../src/transitous";
 
 export const NOW = new Date("2026-12-24T06:50:00Z");
 const TZ = "Europe/Amsterdam";

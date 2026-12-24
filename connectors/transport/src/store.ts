@@ -3,12 +3,12 @@ import { bin } from "@roosterhill/connector/bin";
 import { Phones, type PushSubscription, pushTables } from "@roosterhill/connector/push";
 import { PersonStore, personStore } from "@roosterhill/connector/store";
 import type { Following, Notifying, Travel } from "./data";
-import { liveJourney, over } from "./follow";
-import type { Journey } from "./legs";
-import { type NextOnes, nextOnes } from "./next-one";
-import { type Due, KINDS, type Kind, lookAgain, notices, wantsNext } from "./notices";
-import { newPlanner } from "./planner";
-import { rideStep, sameRides, stepNow } from "./rides";
+import { liveJourney, over } from "./follow/follow";
+import { type NextOnes, nextOnes } from "./follow/next-one";
+import { type Due, KINDS, type Kind, lookAgain, notices, wantsNext } from "./follow/notices";
+import { rideStep, sameRides, stepNow } from "./follow/rides";
+import type { Journey } from "./journeys/legs";
+import { newPlanner } from "./journeys/planner";
 
 /** How long after a ride arrived it is still looked up. */
 const JUST_OVER_MS = 5 * 60_000;

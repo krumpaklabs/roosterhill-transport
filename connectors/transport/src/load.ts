@@ -1,15 +1,15 @@
 // Gathers what the Transport page shows. Departures and plans come from Transitous through the cache, so a page drawn
 // again within a minute asks Transitous nothing new.
 import type { Suggestion } from "@roosterhill/connector";
-import { clockToday } from "./clock";
 import type { Following, Found, LastPlan, PageData, RouteNow, Soon, StopBoard, Travel } from "./data";
-import { liveJourney, over } from "./follow";
-import type { Journey } from "./legs";
-import { nextOnes } from "./next-one";
-import type { NsPrices } from "./ns";
-import { linesOf } from "./station";
+import { liveJourney, over } from "./follow/follow";
+import { nextOnes } from "./follow/next-one";
+import type { Journey } from "./journeys/legs";
+import { clockToday } from "./services/clock";
+import type { NsPrices } from "./services/ns";
+import type { Stop, Transitous } from "./services/transitous";
+import { linesOf } from "./stations/station";
 import type { Memo, SavedRoute, SavedStop, TransportStore } from "./store";
-import type { Stop, Transitous } from "./transitous";
 import { shortName, stopDetail } from "./words";
 
 type Store = DurableObjectStub<TransportStore>;

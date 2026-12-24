@@ -2,7 +2,7 @@
 import type { NewPage } from "@roosterhill/connector";
 import { newAct } from "../src/look/actions";
 import { newPage } from "../src/look/page";
-import type { Tools } from "../src/look/plans";
+import type { Tools } from "../src/look/plan/plans";
 import { commuter, madeUpPlanner, madeUpPrices, NOW, type Scene, STOPS } from "./made-up";
 import { storeInMemory } from "./memory";
 

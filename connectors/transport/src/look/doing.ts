@@ -1,9 +1,9 @@
 // What every button of the new pages takes and answers, and the stop a form names.
 import type { ActionResult } from "@roosterhill/connector";
 import { ArgError } from "@roosterhill/connector/args";
-import { field } from "../actions";
+import { field } from "../page/actions";
 import { spotIn } from "./bits";
-import type { Tools } from "./plans";
+import type { Tools } from "./plan/plans";
 
 export type Fields = Record<string, string>;
 export type Doing = (tools: Tools, fields: Fields) => Promise<ActionResult>;

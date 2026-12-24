@@ -3,9 +3,9 @@
 // timeline. Drawn by the Hub from these parts; nothing in them posts a form.
 
 import type { Widget } from "@roosterhill/connector";
-import { journeyPart, journeyTimeline } from "./journeys";
-import type { Journey } from "./legs";
-import { type Leaving, stationPart } from "./station";
+import { journeyPart, journeyTimeline } from "./journeys/journeys";
+import type { Journey } from "./journeys/legs";
+import { type Leaving, stationPart } from "./stations/station";
 import { shortName } from "./words";
 
 /** A stop id as Transitous writes one (nl-OpenOV_stoparea:123): nothing in it but letters, digits and . _ : - */

@@ -2,24 +2,31 @@
 import type { Inside, NewPage, NewWindow, Piece } from "@roosterhill/connector";
 import { COUNTRIES } from "../countries";
 import type { PageData, Soon, StopBoard } from "../data";
-import type { Journey } from "../legs";
-import { kindOf, RAIL } from "../lines";
+import type { Journey } from "../journeys/legs";
 import { loadPage, MAX_STOPS } from "../load";
+import { type Departure, type Leaves, SOURCES_URL } from "../services/transitous";
+import { kindOf, RAIL } from "../stations/lines";
 import type { SavedStop } from "../store";
-import { type Departure, type Leaves, SOURCES_URL } from "../transitous";
 import { clockAt } from "../words";
 import { dayIn, does, fare, line, own, sheet } from "./bits";
-import { departureWindow, rideFrom } from "./departure-window";
-import { followedNow, followWindows } from "./follow-part";
-import { asRoute } from "./journey-page";
-import { mapPart } from "./map-part";
-import { countryWindow, howWindow, placeWindows, tellWindow, travelSays, whenWindow } from "./places-windows";
-import { bestOf, type Tools } from "./plans";
+import { followedNow, followWindows } from "./follow/follow-part";
+import { mapPart } from "./map/map-part";
+import { asRoute } from "./plan/journey-page";
+import {
+  countryWindow,
+  howWindow,
+  placeWindows,
+  tellWindow,
+  travelSays,
+  whenWindow,
+} from "./plan/places-windows";
+import { bestOf, type Tools } from "./plan/plans";
 import { type Kept, planned } from "./read";
-import { disruptionWindows, routesArea, routeWindow, routeWindows, troubleAreas } from "./routes-area";
-import { addStopWindow, boardWindows, keptStopWindows, nearWindow } from "./stop-windows";
-import { type StopNow, stopsArea, wanted } from "./stops-area";
-import { noticesOf, troubleOf } from "./trouble";
+import { departureWindow, rideFrom } from "./saved/departure-window";
+import { disruptionWindows, routesArea, routeWindow, routeWindows, troubleAreas } from "./saved/routes-area";
+import { addStopWindow, boardWindows, keptStopWindows, nearWindow } from "./saved/stop-windows";
+import { type StopNow, stopsArea, wanted } from "./saved/stops-area";
+import { noticesOf, troubleOf } from "./saved/trouble";
 
 /** Said once when the country's live times are gone, so nobody waits for a train that runs late. */
 const FROM_TIMETABLE: Piece = {

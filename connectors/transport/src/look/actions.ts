@@ -1,16 +1,16 @@
-// The buttons of the new Transport pages. Each has a name of its own, so the older page's (../actions.ts) stay as they are.
+// The buttons of the new Transport pages. Each has a name of its own, so the older page's (page/actions.ts) stay as they are.
 import type { ActionResult } from "@roosterhill/connector";
 import { ArgError } from "@roosterhill/connector/args";
-import { whenFrom } from "../actions";
 import type { Board, Run } from "../data";
-import { KINDS } from "../notices";
-import { TransitousError } from "../transitous";
+import { KINDS } from "../follow/notices";
+import { whenFrom } from "../page/actions";
+import { TransitousError } from "../services/transitous";
 import { PAGE } from "./bits";
 import { type Doing, type Fields, stopIn } from "./doing";
-import { followActions } from "./follow-actions";
-import { planActions } from "./plan-actions";
-import type { Tools } from "./plans";
-import { saveActions } from "./save-actions";
+import { followActions } from "./follow/follow-actions";
+import { planActions } from "./plan/plan-actions";
+import type { Tools } from "./plan/plans";
+import { saveActions } from "./saved/save-actions";
 
 /** Looking around: these keep only what the next page shows, and the Activity table doesn't list them. */
 const looking: Record<string, Doing> = {

@@ -1,11 +1,11 @@
 // What the Transport page is drawn from (load.ts gathers it).
 
-import type { Journey, Spot } from "./legs";
-import type { NextOnes } from "./next-one";
-import type { Told } from "./notices";
-import type { Leaving } from "./station";
+import type { NextOnes } from "./follow/next-one";
+import type { Told } from "./follow/notices";
+import type { Journey, Spot } from "./journeys/legs";
+import type { Departure, Leaves, Stop } from "./services/transitous";
+import type { Leaving } from "./stations/station";
 import type { SavedRoute, SavedStop } from "./store";
-import type { Departure, Leaves, Stop } from "./transitous";
 
 /** One line leaving a kept stop, the stop it was kept as, and the next vehicle's whole run when it leaves soon. */
 export type Soon = Leaving & { stop: SavedStop; tz?: string | undefined; trip?: Journey | undefined };
