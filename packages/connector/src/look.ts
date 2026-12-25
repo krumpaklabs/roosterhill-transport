@@ -20,6 +20,8 @@ export type Send = {
   wait?: string;
   /** One the AI does: the window with this id opens and says so (its `working`), with a Stop, until the answer is in. */
   works?: string;
+  /** One that goes to a site that sends the Person back (a bank): on an iPhone's home screen it opens this window instead (parts/form/leaves.ts). */
+  leaves?: string;
   /** Another Connector that does it, by its id, and whose page shows then: the way to the airport in Transport. */
   by?: string;
 };
@@ -56,6 +58,7 @@ export type Colour =
   | "carbs"
   | "fat";
 export type PickOption = { value: string; label: string };
+type FindOption = PickOption & { note?: string; icon?: string; group?: string; far?: boolean };
 
 /** A field's own rules, as the browser knows them. */
 type Typed = {
@@ -112,7 +115,8 @@ export type Pieces = {
   next: { icon: string; tone?: Tone; title: string; note?: string; children?: Inside };
   blank: { icon: string; title: string; note?: string; children?: Inside };
   status: { icon: string; tone?: "good" | "bad"; children: Inside };
-  loading: { rows: number };
+  /** `again`: the page is asked for again until it is gone. */
+  loading: { rows: number; again?: boolean };
   scroller: { label: string; tiles?: boolean; children: Inside };
   tiles: { across?: number; phone?: number; children: Inside };
   tile: {
@@ -156,6 +160,8 @@ export type Pieces = {
       value: string;
       colour?: Colour;
       href?: string;
+      /** In place of `href`: what a tap sends; a window it is in stays open. */
+      send?: Send;
       /** In a chat card, in place of `href`: what a tap says for the Person. */
       ask?: string;
       on?: boolean;
@@ -177,7 +183,7 @@ export type Pieces = {
   // Buttons.
   button: {
     label: string;
-    kind?: "main" | "delete";
+    kind?: "main" | "delete" | "delete-all";
     icon?: string;
     opens?: boolean;
     wide?: boolean;
@@ -260,6 +266,8 @@ export type Pieces = {
   /** `small`: a button at the end of a row, whose title says what it is. */
   select: { label: string; name: string; options: PickOption[]; on: string; small?: boolean } & Sends;
   search: { label: string; name: string; value?: string } & Sends;
+  /** One of a long list the page has already, found as they type; a tap sends its value as `name`. `far`: only once searched for. */
+  find: { label: string; name: string; none: string; send: Send; options: FindOption[]; children?: Inside };
   /** Two to four choices: links (`to`: each value's address), a field, or in a chat card what each says for the Person (`asks`). */
   choice: { label: string; options: PickOption[]; on: string; wide?: boolean } & (
     | { to: Record<string, string> }
