@@ -6,7 +6,6 @@ import { liveJourney, over } from "./follow/follow";
 import { nextOnes } from "./follow/next-one";
 import type { Journey } from "./journeys/legs";
 import { clockToday } from "./services/clock";
-import type { NsPrices } from "./services/ns";
 import type { Stop, Transitous } from "./services/transitous";
 import { linesOf } from "./stations/station";
 import type { Memo, SavedRoute, SavedStop, TransportStore } from "./store";
@@ -14,7 +13,7 @@ import { shortName, stopDetail } from "./words";
 
 type Store = DurableObjectStub<TransportStore>;
 
-/** Stops and routes asked about per page: enough for a day's travel, few enough to stay a light Transitous user. */
+/** Stops asked about per page, and routes at a time: enough for a day's travel, few enough to stay a light Transitous user. */
 export const MAX_STOPS = 4;
 export const MAX_ROUTES = 5;
 /**
@@ -105,49 +104,29 @@ export async function stopBoards(
 /** How long before the usual time to leave a route is planned for that time. */
 const BEFORE_MS = 12 * 3_600_000;
 
-/** When a route is planned for: its usual time when that is still to come today, else now. */
-function leavesAt({ leaves }: SavedRoute, now: Date, tz: string | undefined): Date | undefined {
+/** When a route is planned for: its usual time when that is still to come today, else undefined for now. */
+export async function leavesAt(
+  planner: Transitous,
+  { leaves, from }: SavedRoute,
+  now: Date,
+): Promise<Date | undefined> {
+  const tz = leaves && (await planner.timeZone(from.place).catch(() => undefined));
   if (!leaves || !tz) return undefined;
   const at = clockToday(leaves, tz, now);
   const left = at.getTime() - now.getTime();
   return left > 0 && left < BEFORE_MS ? at : undefined;
 }
 
-type When = {
-  now: Date;
-  /** The moment asked for in the place of now, so the cache can answer. */
-  from?: Date | undefined;
-  travel?: Travel | undefined;
-};
-
-/** So long before its usual time a route in trouble is news on Home, and so many are asked about there. */
-const SOON_MS = 2 * 3_600_000;
-const MAX_USUAL = 2;
-
-/** The kept routes the Person takes about now, with their journeys: those that leave soon, or have no usual time. */
-export async function usualNow(planner: Transitous, routes: SavedRoute[], when: When): Promise<RouteNow[]> {
-  const near = await Promise.all(
-    routes.map(async (route) => {
-      if (!route.leaves) return [route];
-      const tz = await planner.timeZone(route.from.place).catch(() => undefined);
-      const at = leavesAt(route, when.now, tz);
-      return at && at.getTime() - when.now.getTime() < SOON_MS ? [route] : [];
-    }),
-  );
-  return routesAt(planner, near.flat().slice(0, MAX_USUAL), when, () => undefined);
-}
-
-/** Each route with the journey to take now. */
+/** Each route with the journey to take now: only when the Person asks, never for a page being opened. */
 export const routesAt = (
   planner: Transitous,
   routes: SavedRoute[],
-  { now, from, travel }: When,
+  { now, travel }: { now: Date; travel?: Travel | undefined },
   lost: (what: string) => void,
 ) =>
   Promise.all(
     routes.slice(0, MAX_ROUTES).map(async (route): Promise<RouteNow> => {
-      const tz = route.leaves && (await planner.timeZone(route.from.place).catch(() => undefined));
-      const at = leavesAt(route, now, tz || undefined) ?? from ?? now;
+      const at = (await leavesAt(planner, route, now)) ?? now;
       const all = await planner.plan(route.from.place, route.to.place, { at, travel }).catch(() => {
         lost(route.name);
         return [] as Journey[];
@@ -157,33 +136,24 @@ export const routesAt = (
     }),
   );
 
-export async function loadPage(
-  store: Store,
-  planner: Transitous,
-  now = new Date(),
-  prices?: NsPrices,
-): Promise<PageData> {
-  const { country, recent, stops: allStops, routes: allRoutes, memos } = await store.kept();
+export async function loadPage(store: Store, planner: Transitous, now = new Date()): Promise<PageData> {
+  const { country, recent, stops: allStops, memos } = await store.kept();
   const memo = <T>(key: Memo) => parse<T>(memos[key] ?? null);
   const plan = memo<LastPlan>("plan");
   const [following, travel] = [memo<Following>("follow"), memo<Travel>("travel") ?? undefined];
   const stops = allStops.filter((s) => inCountry(s, country, recent));
-  const routes = allRoutes.filter((r) =>
-    inCountry({ country: r.country, id: r.from.place }, country, recent),
-  );
   const elsewhere = (made: { country?: string } | null) =>
     Boolean(made?.country && country && made.country !== country);
   const followed = !following || elsewhere(following) || over(following, now) ? null : following;
   const live =
     followed && Promise.all([liveJourney(planner, followed), nextOnes(planner, followed, now, travel)]);
-  // While a journey is followed the page is drawn every minute: the kept stops and routes are asked for once in five,
+  // While a journey is followed the page is drawn every minute: the kept stops are asked for once in five,
   // from a moment at least a minute gone, by which the cache knows to keep them that long (cache.ts).
   const from = followed
     ? new Date(Math.floor((now.getTime() - MINUTE) / FIVE_MINUTES) * FIVE_MINUTES)
     : undefined;
   const failed: string[] = [];
   const lost = (what: string) => failed.push(what);
-  const planned = routesAt(planner, routes, { now, from, travel }, lost);
   const boards = await stopBoards(planner, stops, { from, first: true }, lost);
   const soon = boards.flatMap((b) =>
     linesOf(b.departures, now).map((l): Soon => ({ ...l, stop: b.stop, tz: b.tz })),
@@ -197,10 +167,6 @@ export async function loadPage(
         s.trip = await planner.trip(s.first.tripId as string).catch(() => undefined);
       }),
   );
-  const routesNow = await planned;
-  // NS prices for the routes' NS train rides; the last plan has its own from when it was made.
-  if (prices)
-    await prices.price(routesNow.flatMap((r) => (r.journey ? [r.journey] : []))).catch(() => undefined);
   const [journey, next] = (await live) ?? [];
   if (followed && journey) await store.followNow(followed.key, journey, next);
   return {
@@ -209,7 +175,6 @@ export async function loadPage(
     stops,
     soon,
     boards,
-    routes: routesNow,
     // (One made in another country waits there.)
     plan: elsewhere(plan) ? null : plan,
     notify: followed ? await store.notifications() : undefined,

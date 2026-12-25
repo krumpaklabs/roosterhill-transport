@@ -1,6 +1,6 @@
 // What goes wrong on the kept routes: a ride that is cancelled or very late, and the operators' notices.
-import type { RouteNow } from "../../data";
-import type { Journey, Note } from "../../journeys/legs";
+import type { Checked, RouteNotice, RouteNow } from "../../data";
+import type { Journey } from "../../journeys/legs";
 import { shortName } from "../../words";
 import { clockOf, isLate, nameOf, ridesOf, trackOf, zone } from "../bits";
 
@@ -20,38 +20,27 @@ export function ridesIn(j: Journey) {
 }
 
 /** The most minutes late one of its rides is. */
-export const lateBy = (j: Journey) =>
-  Math.max(0, ...ridesOf(j).map((l) => (isLate(l) ? (l.delayMin ?? 0) : 0)));
+const lateBy = (j: Journey) => Math.max(0, ...ridesOf(j).map((l) => (isLate(l) ? (l.delayMin ?? 0) : 0)));
 
-/** What goes wrong on a route: its notice, a ride that doesn't go, or one that is very late; and the way to take instead. */
-export function troubleOf(r: RouteNow) {
-  const [j] = [r.journey];
+/** What goes wrong on a route: its notice, a ride that doesn't go, or one that is very late. */
+export function troubleOf({ journey: j }: RouteNow): string | undefined {
   if (!j) return undefined;
   const gone = j.legs.find((l) => l.cancelled);
   const late = ridesOf(j).find((l) => (isLate(l) ? (l.delayMin ?? 0) : 0) >= TROUBLE_MIN);
   const ride = gone ?? late;
   if (!ride) return undefined;
   const notice = ride.notes?.[0]?.title;
-  const other = (r.all ?? []).find(
-    (o) =>
-      o !== j &&
-      !o.legs.some((l) => l.cancelled) &&
-      lateBy(o) < TROUBLE_MIN &&
-      Date.parse(o.start) >= Date.parse(j.start) - 600_000,
-  );
-  const title =
+  return (
     notice ??
     (gone
       ? `${nameOf(ride)} at ${clockOf(j)(ride.from.time)} is cancelled`
-      : `${nameOf(ride)} is ${ride.delayMin} min late`);
-  return { title, other };
+      : `${nameOf(ride)} is ${ride.delayMin} min late`)
+  );
 }
 
-export type Told = Note & { routes: string[]; tz?: string | undefined };
-
 /** The operators' notices on the kept routes, each once. */
-export function noticesOf(routes: RouteNow[]): Told[] {
-  const all = new Map<string, Told>();
+function noticesOf(routes: RouteNow[]): RouteNotice[] {
+  const all = new Map<string, RouteNotice>();
   for (const { route, journey: j } of routes)
     for (const l of j?.legs ?? [])
       for (const n of l.notes ?? []) {
@@ -60,4 +49,18 @@ export function noticesOf(routes: RouteNow[]): Told[] {
         else all.set(n.title, { ...n, routes: [route.name], tz: j ? zone(j) : undefined });
       }
   return [...all.values()];
+}
+
+/** What Disruptions shows of the kept routes; a trouble that is a notice too is said once. */
+export function checkedOf(routes: RouteNow[], now: Date): Checked {
+  const notices = noticesOf(routes);
+  return {
+    asked: now.getTime(),
+    notices,
+    trouble: routes.flatMap((r) => {
+      const title = troubleOf(r);
+      return title && !notices.some((n) => n.title === title) ? [{ route: r.route.name, title }] : [];
+    }),
+    late: Object.fromEntries(routes.map((r) => [r.route.name, r.journey ? lateBy(r.journey) : 0])),
+  };
 }

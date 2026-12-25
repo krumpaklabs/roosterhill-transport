@@ -256,22 +256,19 @@ describe("when a journey is planned for", () => {
     expect([asked.get("center"), asked.has("stopId")]).toEqual(["44.8,20.47", false]);
   });
 
-  it("follows and opens the very journey the page showed, at the usual time too", async () => {
+  it("follows a route at its usual time when that is still to come, and opens the journey now", async () => {
     const of = await me();
     const work = (await of.store.routes())[0];
     if (!work) throw new Error("no route");
     await of.store.changeRoute("Work", { ...work, leaves: "08:40" });
-    const shown = JSON.stringify(await page(of));
-    const start = /"route-follow","fields":\{"route":"Work","start":"([^"]+)"/.exec(shown)?.[1] ?? "";
-    expect(Date.parse(start)).toBeGreaterThanOrEqual(Date.parse("2026-12-24T07:40:00Z"));
-    await tap(of, "route-follow", { route: "Work", start });
-    expect((await memo(of, "follow")).journey.start).toBe(start);
-    const { redirect } = await tap(of, "route-open", { route: "Work", start });
+    await tap(of, "route-follow", { route: "Work" });
+    const usual = (await memo(of, "follow")).journey.start;
+    expect(Date.parse(usual)).toBeGreaterThanOrEqual(Date.parse("2026-12-24T07:39:00Z"));
+    const { redirect } = await tap(of, "route-open", { route: "Work", start: usual });
     const plan = await memo(of, "plan");
-    expect(plan.journeys[Number(redirect?.split("-")[1])].start).toBe(start);
-    // What isn't a moment soon counts as now.
-    await tap(of, "route-follow", { route: "Work", start: "2031-01-01T00:00:00Z" });
-    expect(Date.parse((await memo(of, "follow")).journey.start)).toBeLessThan(Date.parse(start));
+    expect(plan.journeys[Number(redirect?.split("-")[1])].start).toBe(usual);
+    await tap(of, "route-open", { route: "Work" });
+    expect(Date.parse((await memo(of, "plan")).journeys[0].start)).toBeLessThan(Date.parse(usual));
   });
 });
 
@@ -320,18 +317,41 @@ describe("the new page", () => {
     for (const sub of ["way--1", "way-x", "other"]) expect(await transportPage(of, sub), sub).toBeNull();
   });
 
-  it("says a kept route in trouble at the top, with what to take instead", async () => {
-    const usual = JSON.stringify(await page(await me()));
-    expect(usual).not.toContain("Take the");
-    const p = JSON.stringify(
-      await page(
-        await me({
-          changes: { "spr-08:12": { cancelled: true, notice: { headerText: "No Sprinters until 09:00" } } },
-        }),
-      ),
+  it("looks up no kept route by itself, and says what goes on along them when asked", async () => {
+    const of = await me({
+      changes: { "spr-08:12": { cancelled: true, notice: { headerText: "No Sprinters until 09:00" } } },
+    });
+    const { planner } = of;
+    const plan = planner.plan.bind(planner);
+    let plans = 0;
+    planner.plan = async (...asked) => {
+      plans++;
+      return plan(...asked);
+    };
+    const before = await page(of);
+    expect(plans).toBe(0);
+    expect(JSON.stringify(before)).not.toContain("No Sprinters");
+    expect(windows(before)).not.toContain("disruptions");
+    expect((await tap(of, "disruptions")).redirect).toBe("/c/transport#disruptions");
+    expect(plans).toBe(3);
+    const after = await page(of);
+    expect(plans).toBe(3);
+    expect(JSON.stringify(after.children)).not.toContain("No Sprinters");
+    expect(JSON.stringify(after.windows?.find((w) => w.id === "disruptions"))).toContain(
+      "No Sprinters until 09:00",
     );
-    expect(p).toContain("No Sprinters until 09:00");
-    expect(p).toContain("Take the Intercity");
+    planner.plan = async () => {
+      throw new TransitousError("away");
+    };
+    expect((await refused(of, "disruptions"))?.text).toBe("The journey planner can't be reached right now.");
+  });
+
+  it("says a ride that is cancelled without a notice too, never All clear", async () => {
+    const of = await me({ changes: { "spr-08:12": { cancelled: true } } });
+    await tap(of, "disruptions");
+    const shown = JSON.stringify((await page(of)).windows?.find((w) => w.id === "disruptions"));
+    expect(shown).toContain("is cancelled");
+    expect(shown).not.toContain("All clear");
   });
 
   it("lists as looks only what keeps nothing but what the page shows", async () => {

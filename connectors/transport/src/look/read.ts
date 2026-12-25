@@ -1,6 +1,7 @@
 // What a new Transport page is made of: what the Person keeps and set, in one question to their store.
 import {
   type Board,
+  type Checked,
   type Draft,
   type End,
   type Following,
@@ -16,7 +17,7 @@ import type { Memo, SavedRoute, SavedStop, TransportStore } from "../store";
 
 export type Store = DurableObjectStub<TransportStore>;
 
-/** How long a station or a vehicle that was looked at stays in its window. */
+/** How long a station, a vehicle or the disruptions that were looked at stay in their window. */
 const LOOKED_MS = 15 * 60_000;
 
 export type Kept = {
@@ -38,6 +39,7 @@ export type Kept = {
   follow: Following | null;
   board: Board | null;
   run: Run | null;
+  checked: Checked | null;
 };
 
 export async function readKept(store: Store, now = new Date()): Promise<Kept> {
@@ -66,6 +68,7 @@ export async function readKept(store: Store, now = new Date()): Promise<Kept> {
     follow: here(memo<Following>("follow")),
     board: lately(memo<Board>("board")),
     run: lately(memo<Run>("run")),
+    checked: lately(here(memo<Checked & { country?: string }>("checked"))),
   };
 }
 

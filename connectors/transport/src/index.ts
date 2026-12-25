@@ -98,9 +98,9 @@ export default class TransportConnector
     return glanceOf(transportStoreFor(this.env, caller.email));
   }
 
-  /** The next journey and trouble on a usual route, for Home. */
+  /** The next journey, for Home. */
   home(caller: Caller, ask: HomeAsk) {
-    return transportHome(transportStoreFor(this.env, caller.email), newPlanner(), ask);
+    return transportHome(transportStoreFor(this.env, caller.email), ask);
   }
 
   /** A button on a Transport page, for the Person the Hub named. */

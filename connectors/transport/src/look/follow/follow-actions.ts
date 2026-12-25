@@ -82,9 +82,9 @@ export const followActions: Record<string, Doing> = {
     return start(tools, journey, way ?? "", name, plan.country ?? country);
   },
 
-  /** A kept route at a tap: planned now, and the way to take followed. */
+  /** A kept route at a tap: planned now, for its usual time when that is still to come, and the way to take followed. */
   "route-follow": async (tools, { route: name, start: leaves }) => {
-    const { route, journeys, country, i: shown } = await routePlan(tools, name, leaves);
+    const { route, journeys, country, i: shown } = await routePlan(tools, name, leaves, true);
     const gone = journeys[shown]?.legs.some((l) => l.cancelled);
     const i = gone ? bestOf(journeys, tools.now) : shown;
     const journey = journeys[i];

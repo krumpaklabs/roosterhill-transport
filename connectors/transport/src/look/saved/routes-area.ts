@@ -1,64 +1,44 @@
-// Your routes: the journey to take now on each, what goes wrong on them, and the windows to change one.
+// Your routes: each to follow at a tap, what goes on along them when asked, and the windows to change one.
 import type { DrawnWindow, Piece } from "@roosterhill/connector";
-import type { RouteNow } from "../../data";
-import type { Journey } from "../../journeys/legs";
+import type { Checked, RouteNotice } from "../../data";
 import type { SavedRoute } from "../../store";
 import { clockAt, shortName } from "../../words";
 import {
   area,
-  clockOf,
   closes,
   does,
   FROM_MORE,
   goes,
-  isWalk,
   line,
   list,
-  long,
-  markOf,
-  nameOf,
   own,
-  ridesOf,
   routeIcon,
   saves,
   sends,
   sheet,
 } from "../bits";
-import { lateBy, noticesOf, ridesIn, type Told, troubleOf } from "./trouble";
 
-/** A tap opens its window (`i`, as in routeWindows), Follow the journey that shows. */
-function routeRow({ route, journey: j }: RouteNow, i: number, down: boolean): Piece {
-  const open = `#route-${i}`;
-  if (!j)
-    return own("route", {
-      name: route.name,
-      bar: [],
-      marks: [],
-      note: down ? "No times now" : "No journey found now",
-      open,
-    });
-  const clock = clockOf(j);
-  const gone = j.legs.some((l) => l.cancelled);
-  const late = gone ? "Cancelled" : lateBy(j) ? `${lateBy(j)} min late` : undefined;
+/** "To Utrecht Centraal, leave at 08:40": what the route's own name doesn't say yet. */
+function routeNote({ name, to, leaves }: SavedRoute) {
+  const end = shortName(to.name);
+  const said = name.toLowerCase().includes(end.toLowerCase());
+  const [first, ...rest] = [...(said ? [] : [`To ${end}`]), ...(leaves ? [`leave at ${leaves}`] : [])];
+  return first && [first[0]?.toUpperCase() + first.slice(1), ...rest].join(", ");
+}
+
+/** Its times are looked up at a tap: Follow, or the journey now in its window (`i`, as in routeWindows). */
+function routeRow(route: SavedRoute, i: number): Piece {
+  const note = routeNote(route);
   return own("route", {
     name: route.name,
-    from: clock(j.start),
-    to: clock(j.end),
-    length: long(j.minutes),
-    ...(late ? { late } : {}),
-    bar: j.legs.map((l) => ({
-      minutes: Math.max(1, l.minutes),
-      ...(isWalk(l) ? {} : { line: markOf(l).line }),
-    })),
-    marks: ridesOf(j).map(markOf),
-    note: ridesIn(j),
-    open,
-    follow: does("route-follow", { route: route.name, start: j.start }),
+    ...(note ? { note } : {}),
+    open: `#route-${i}`,
+    follow: does("route-follow", { route: route.name }),
     main: i === 0,
   });
 }
 
-export function routesArea(routes: RouteNow[], down = false): Piece {
+export function routesArea(routes: SavedRoute[]): Piece {
   if (!routes.length)
     return area("Your routes", {
       part: "blank",
@@ -67,45 +47,13 @@ export function routesArea(routes: RouteNow[], down = false): Piece {
       note: "Keep a trip you make often, such as home to work.",
       children: goes("Add a route", "#route-new"),
     });
-  return area(
-    "Your routes",
-    routes.map((r, i) => routeRow(r, i, down)),
-    { part: "icon-button", icon: "plus", label: "Add a route", href: "#route-new" },
-  );
-}
-
-/** The kept routes in trouble: what goes wrong, what to take instead, and the button that opens it. */
-export function troubles(routes: RouteNow[]) {
-  return routes.flatMap((r) => {
-    const t = troubleOf(r);
-    if (!t || !r.journey) return [];
-    const by = t.other && ridesOf(t.other)[0];
-    const slower = t.other ? t.other.minutes - r.journey.minutes : 0;
-    const name = by ? nameOf(by) : "";
-    const note = !by
-      ? "See what else goes there"
-      : slower > 0
-        ? `The ${name} is ${slower} min slower`
-        : `The ${name} at ${clockOf(t.other as Journey)(by.from.time)} goes`;
-    const take = by
-      ? sends(
-          `Take the ${name}`,
-          does("route-open", { route: r.route.name, start: (t.other as Journey).start }),
-          { kind: "main" },
-        )
-      : undefined;
-    return [{ route: r.route.name, title: t.title, note, take }];
+  return area("Your routes", routes.map(routeRow), {
+    part: "icon-button",
+    icon: "plus",
+    label: "Add a route",
+    href: "#route-new",
   });
 }
-
-/** At the top of the page while a kept route has trouble. */
-export const troubleAreas = (routes: RouteNow[]): Piece[] =>
-  troubles(routes).map(({ route, title, note, take }) =>
-    area(route, [
-      own("now", { icon: "triangle-alert", tone: "bad", title, note }),
-      { part: "buttons", children: [...(take ? [take] : []), sends("All ways", does("go", { route }))] },
-    ]),
-  );
 
 const dayOf = (iso: string, tz: string | undefined, now: Date) => {
   const say = (d: Date, how: Intl.DateTimeFormatOptions) =>
@@ -115,7 +63,7 @@ const dayOf = (iso: string, tz: string | undefined, now: Date) => {
   return say(at, full) === say(now, full) ? "Today" : say(at, full);
 };
 
-const when = (n: Told, now: Date) => {
+const when = (n: RouteNotice, now: Date) => {
   if (!n.from && !n.to) return undefined;
   if (n.from && n.to && dayOf(n.from, n.tz, now) === dayOf(n.to, n.tz, now)) {
     const [from, to] = [clockAt(n.from, n.tz), clockAt(n.to, n.tz)];
@@ -128,15 +76,12 @@ const when = (n: Told, now: Date) => {
   return n.from ? `From ${at(n.from)}` : `Until ${at(n.to as string)}`;
 };
 
-/** Disruptions, behind More, and a window for each notice. */
-export function disruptionWindows(routes: RouteNow[], now: Date, tz: string | undefined): DrawnWindow[] {
-  const notices = noticesOf(routes);
-  const longer = (name: string) => {
-    const j = routes.find((r) => r.route.name === name)?.journey;
-    const late = j ? lateBy(j) : 0;
-    return late > 0 ? { note: `Takes ${late} min longer` } : {};
-  };
-  const checked = `Checked at ${clockAt(now.toISOString(), tz)}`;
+/** Disruptions as they were when the Person asked for them (behind More), and a window for each notice. */
+export function disruptionWindows(checked: Checked | null, now: Date, tz: string | undefined): DrawnWindow[] {
+  if (!checked) return [];
+  const { asked, notices, trouble, late } = checked;
+  const longer = (name: string) => (late[name] ? { note: `Takes ${late[name]} min longer` } : {});
+  const wrong = notices.length + trouble.length > 0;
   const clear: Piece = { part: "tag", tone: "good", children: "All clear" };
   return [
     sheet(
@@ -144,11 +89,14 @@ export function disruptionWindows(routes: RouteNow[], now: Date, tz: string | un
       "Disruptions",
       list([
         line("Your routes", {
-          icon: notices.length ? "triangle-alert" : "check",
-          tone: notices.length ? "now" : "good",
-          note: checked,
-          ...(notices.length || !routes.length ? {} : { end: clear }),
+          icon: wrong ? "triangle-alert" : "check",
+          tone: wrong ? "now" : "good",
+          note: `Checked at ${clockAt(new Date(asked).toISOString(), tz)}`,
+          ...(wrong ? {} : { end: clear }),
         }),
+        ...trouble.map(({ route, title }) =>
+          line(title, { icon: "info", note: route, end: sends("See", does("go", { route })) }),
+        ),
         ...notices.map((n, i) =>
           line(n.title, { icon: "info", note: when(n, now) ?? n.routes.join(", "), href: `#notice-${i}` }),
         ),

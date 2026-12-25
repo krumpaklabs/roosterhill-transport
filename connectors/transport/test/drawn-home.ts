@@ -7,9 +7,4 @@ const planning = await person();
 await tap(planning, "route-open", { route: "Work" });
 await tap(planning, "go", { route: "Work" });
 
-export const journey = await transportHome(
-  planning.store,
-  planning.planner,
-  { panels: ["journey"], week: "2026-12-21" },
-  NOW,
-);
+export const journey = await transportHome(planning.store, { panels: ["journey"], week: "2026-12-21" }, NOW);

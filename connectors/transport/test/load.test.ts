@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { inCountry, loadPage } from "../src/load";
 import { act } from "../src/look/actions";
 import { whenFrom } from "../src/look/fields";
+import { readKept } from "../src/look/read";
 import { clockToday } from "../src/services/clock";
 import { Transitous } from "../src/services/transitous";
 import { lineColour } from "../src/stations/lines";
@@ -202,13 +203,17 @@ describe("what the page is drawn from", () => {
     );
     await me.setCountry("RS");
     const serbia = await loadPage(me, p, NOW);
-    expect([serbia.stops, serbia.routes, serbia.plan]).toEqual([[], [], null]);
+    expect([serbia.stops, (await readKept(me, NOW)).routes, serbia.plan]).toEqual([[], [], null]);
     // The same name in another country is another route.
     await me.saveRoute({ ...route, country: "RS" });
-    expect((await loadPage(me, p, NOW)).routes).toHaveLength(1);
+    expect((await readKept(me, NOW)).routes).toHaveLength(1);
     await me.setCountry("NL");
     const back = await loadPage(me, p, NOW);
-    expect([back.stops.length, back.routes.length, back.plan?.from]).toEqual([4, 1, "Overtoom"]);
+    expect([back.stops.length, (await readKept(me, NOW)).routes.length, back.plan?.from]).toEqual([
+      4,
+      1,
+      "Overtoom",
+    ]);
   });
 
   it("places something kept before countries were by its stop id, but never hides it on a guess", () => {
@@ -221,7 +226,7 @@ describe("what the page is drawn from", () => {
     expect(inCountry({ id: "rs-Beograd_1" }, null, [])).toBe(true);
   });
 
-  it("asks for a kept route's journeys by the minute, so a second look within it is the same address", async () => {
+  it("asks nothing about a kept route", async () => {
     const me = store();
     const { planner: p, asked } = watched(ALL);
     await me.saveRoute({
@@ -229,13 +234,8 @@ describe("what the page is drawn from", () => {
       from: { name: "Overtoom", place: "a:1" },
       to: { name: "Utrecht Centraal", place: "b:2" },
     });
-    const plans = () => asked.filter((r) => r.url.includes("/api/v6/plan")).map((r) => r.url);
-    await loadPage(me, p, new Date(NOW.getTime() + 1_234));
-    await loadPage(me, p, new Date(NOW.getTime() + 41_987));
-    const [first, second] = plans();
-    expect(first).toBeDefined();
-    expect(second).toBe(first);
-    expect(new URL(first ?? "").searchParams.get("time")).toMatch(/:00\.000Z$/);
+    await loadPage(me, p, NOW);
+    expect(asked).toEqual([]);
   });
 
   it("says so when the planner is down, instead of breaking the page", async () => {

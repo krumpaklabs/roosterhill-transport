@@ -1,6 +1,7 @@
 // Planning: From, To, when and how as they are picked, and the ways that come of them.
 import { ArgError } from "@roosterhill/connector/args";
 import type { Draft, End, LastPlan, Travel, TravelKind } from "../../data";
+import { leavesAt } from "../../load";
 import type { SavedRoute } from "../../store";
 import { isSpot, PAGE, spotIn, WAYS } from "../bits";
 import { type Doing, type Fields, stopIn } from "../doing";
@@ -27,12 +28,25 @@ async function routeNamed(tools: Tools, name: string | undefined): Promise<Saved
   return route;
 }
 
-/** A kept route planned, from the journey the page showed when it leaves at `start`; and which of them that is. */
-export async function routePlan(tools: Tools, name: string | undefined, start: string | undefined) {
+/**
+ * A kept route planned, from the journey that leaves at `start`, or else at its usual time (`usual`) or now; and which of them
+ * to take.
+ */
+export async function routePlan(
+  tools: Tools,
+  name: string | undefined,
+  start: string | undefined,
+  usual = false,
+) {
   const route = await routeNamed(tools, name);
   const t = Date.parse(start ?? "");
   const [now, day] = [tools.now.getTime(), 86_400_000];
-  const at = t > now && t < now + day ? new Date(t) : undefined;
+  const at =
+    t > now && t < now + day
+      ? new Date(t)
+      : usual
+        ? await leavesAt(tools.planner, route, tools.now)
+        : undefined;
   const { journeys, country } = await makePlan(tools, draftOf(route), { start: at });
   const same = journeys.findIndex((j) => Date.parse(j.start) === t);
   return { route, journeys, country, i: same >= 0 ? same : bestOf(journeys, at ?? tools.now) };

@@ -1,11 +1,8 @@
 // What Transport tells Home: the journey followed, or else the one planned that hasn't left yet. Asked each time Home opens,
-// so it asks the Person's own store, and how the routes they take about now run.
-import type { HomeAnswer, HomeAsk, HomeLine, HomeNeed } from "@roosterhill/connector";
-import type { RouteNow } from "../data";
+// so it asks only the Person's own store.
+import type { HomeAnswer, HomeAsk, HomeLine } from "@roosterhill/connector";
 import { endOf, over } from "../follow/follow";
 import type { Journey } from "../journeys/legs";
-import { usualNow } from "../load";
-import type { Transitous } from "../services/transitous";
 import {
   clockOf,
   dayIn,
@@ -24,7 +21,6 @@ import {
 import { mapPart } from "./map/map-part";
 import { bestOf } from "./plan/plans";
 import { type Kept, planned, readKept, type Store } from "./read";
-import { troubles } from "./saved/routes-area";
 
 /** A plan for later than this isn't the next journey yet. */
 const AHEAD_MS = 12 * 3_600_000;
@@ -42,37 +38,12 @@ function nextOf(k: Kept, now: Date): { journey: Journey; href: string; follows: 
     : undefined;
 }
 
-/** Home waits no longer than this for how the usual routes run. */
-const WAIT_MS = 2500;
-
-/** Trouble on a route the Person takes about now, told only when they open Home. Not while they are on their way. */
-async function troubleNow(k: Kept, planner: Transitous, now: Date): Promise<HomeNeed[]> {
-  if (k.follow && !over(k.follow, now)) return [];
-  const late = new Promise<RouteNow[]>((done) => setTimeout(() => done([]), WAIT_MS));
-  const routes = usualNow(planner, k.routes, { now, travel: k.travel }).catch(() => []);
-  return troubles(await Promise.race([routes, late])).map(({ route, title, note }) => ({
-    title,
-    note: `${route}. ${note}`,
-    icon: "triangle-alert",
-    tone: "bad",
-    first: true,
-    href: PAGE,
-    end: goes("See", PAGE, { kind: "main" }),
-  }));
-}
-
 export async function transportHome(
   store: Store,
-  planner: Transitous,
   { panels }: HomeAsk,
   now = new Date(),
 ): Promise<HomeAnswer> {
   const k = await readKept(store, now);
-  const needs = await troubleNow(k, planner, now);
-  return { ...journeyOn(k, panels, now), ...(needs.length ? { needs } : {}) };
-}
-
-function journeyOn(k: Kept, panels: HomeAsk["panels"], now: Date): HomeAnswer {
   const begin = { label: "Plan a journey", href: PAGE };
   const next = nextOf(k, now);
   if (!next) return { begin };

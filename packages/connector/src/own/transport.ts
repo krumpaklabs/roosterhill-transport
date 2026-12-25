@@ -146,18 +146,12 @@ export type TransportOwn = {
   };
   departures: { rows: DepartureRow[] };
   ways: { rows: WayRow[] };
-  /** A kept route and the journey to take now: a tap opens its window, Follow starts the journey. */
+  /** A kept route: a tap opens its window, Follow plans it and starts the journey. */
   route: {
     name: string;
-    from?: string;
-    to?: string;
-    length?: string;
-    late?: string;
-    bar: { minutes: number; line?: LineColour }[];
-    marks: LineBadge[];
-    note: string;
+    note?: string;
     open: string;
-    follow?: Send;
+    follow: Send;
     main?: boolean;
   };
   /** A journey under each other: when, what, and what more there is to know. */

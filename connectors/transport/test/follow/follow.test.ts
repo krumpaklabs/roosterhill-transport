@@ -236,7 +236,7 @@ describe("following a journey", () => {
     expect(await follow(me)).not.toBeNull();
   });
 
-  it("asks for the kept stops and routes once in five minutes meanwhile, and for no other vehicle", async () => {
+  it("asks for the kept stops once in five minutes meanwhile, and for no kept route or other vehicle", async () => {
     const { me } = await following();
     await me.saveStop({ id: "s:1", name: "Overtoom", lat: 52.36, lon: 4.87 });
     await me.saveRoute({
@@ -248,7 +248,8 @@ describe("following a journey", () => {
     for (const time of ["16:00", "20:55"])
       await loadPage(me, new Transitous(fake.fetcher), new Date(`2026-12-21T07:${time}Z`));
     const times = fake.asked.flatMap((r) => new URL(r.url).searchParams.get("time") ?? []);
-    expect(times.filter((t) => t === "2026-12-21T07:15:00.000Z").length).toBe(4);
+    expect(times.filter((t) => t === "2026-12-21T07:15:00.000Z").length).toBe(2);
+    expect(fake.asked.filter((r) => /to[Pp]lace=b/.test(r.url))).toEqual([]);
     expect(fake.asked.filter((r) => r.url.includes("/trip"))).toEqual([]);
     const fresh = (what: string, time: string) => freshFor(new URL(`https://x/api/v6/${what}?time=${time}`));
     const [gone, now] = [new Date(Date.now() - 180_000).toISOString(), new Date().toISOString()];

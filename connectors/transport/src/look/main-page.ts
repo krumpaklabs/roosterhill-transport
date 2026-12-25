@@ -23,10 +23,9 @@ import {
 import { bestOf, type Tools } from "./plan/plans";
 import { type Kept, planned } from "./read";
 import { departureWindow, rideFrom } from "./saved/departure-window";
-import { disruptionWindows, routesArea, routeWindow, routeWindows, troubleAreas } from "./saved/routes-area";
+import { disruptionWindows, routesArea, routeWindow, routeWindows } from "./saved/routes-area";
 import { addStopWindow, boardWindows, keptStopWindows, nearWindow } from "./saved/stop-windows";
 import { type StopNow, stopsArea, wanted } from "./saved/stops-area";
-import { noticesOf, troubleOf } from "./saved/trouble";
 
 /** Said once when the country's live times are gone, so nobody waits for a train that runs late. */
 const FROM_TIMETABLE: Piece = {
@@ -144,25 +143,19 @@ async function lostLive(k: Kept, boards: StopBoard[], { store }: Tools) {
   return Boolean(was && !live);
 }
 
-const more = (k: Kept, d: PageData): Inside => {
-  const wrong = new Set([
-    ...noticesOf(d.routes).flatMap((n) => n.routes),
-    ...d.routes.filter(troubleOf).map((r) => r.route.name),
-  ]).size;
-  return [
-    line("Disruptions", {
-      icon: "triangle-alert",
-      note: wrong ? `On ${wrong} of your routes` : "None on your routes",
-      href: "#disruptions",
-    }),
-    line("Close to you", { icon: "map-pin", note: "Stops you can walk to", href: "#near" }),
-    { part: "heading", text: "Set up" },
-    line("Your routes", { icon: "shopping-bag", note: String(k.routes.length), href: "#routes" }),
-    line("Country", { icon: "globe", note: COUNTRIES[k.country ?? ""] ?? "Not chosen", href: "#country" }),
-    line("How you travel", { icon: "walk", note: travelSays(k), href: "#how" }),
-    line("A journey you follow", { icon: "bell", note: "What to be told on the way", href: "#tell" }),
-  ];
-};
+const more = (k: Kept): Inside => [
+  line("Disruptions", {
+    icon: "triangle-alert",
+    note: "Look up your routes now",
+    send: does("disruptions"),
+  }),
+  line("Close to you", { icon: "map-pin", note: "Stops you can walk to", href: "#near" }),
+  { part: "heading", text: "Set up" },
+  line("Your routes", { icon: "shopping-bag", note: String(k.routes.length), href: "#routes" }),
+  line("Country", { icon: "globe", note: COUNTRIES[k.country ?? ""] ?? "Not chosen", href: "#country" }),
+  line("How you travel", { icon: "walk", note: travelSays(k), href: "#how" }),
+  line("A journey you follow", { icon: "bell", note: "What to be told on the way", href: "#tell" }),
+];
 
 const FOOT: Piece = {
   part: "note",
@@ -191,7 +184,7 @@ export async function mainPage(k: Kept, tools: Tools): Promise<DrawnPage> {
   const { store, planner, now, prices } = tools;
   const looksAt = k.board;
   const [d, found] = await Promise.all([
-    loadPage(store, planner, now, prices),
+    loadPage(store, planner, now),
     looksAt
       ? planner
           .departures(looksAt.id, looksAt.from ? new Date(looksAt.from) : undefined)
@@ -209,16 +202,15 @@ export async function mainPage(k: Kept, tools: Tools): Promise<DrawnPage> {
   const stops = stopsNow(k.stops, d.boards, d.soon);
   return {
     title: "Transport",
-    more: more(k, d),
+    more: more(k),
     children: [
-      ...(d.follow ? [] : troubleAreas(d.routes)),
       mapOf(k, d),
       ...(d.follow ? [] : [own("near", { list: "near", send: does("board"), card: true })]),
       ...(timetable ? [FROM_TIMETABLE] : []),
       {
         part: "columns",
         kind: "lead",
-        columns: [[stopsArea(k, stops, d.boards.length, d)], [routesArea(d.routes, d.down)]],
+        columns: [[stopsArea(k, stops, d.boards.length, d)], [routesArea(k.routes)]],
       },
       FOOT,
       own("country-follows", { on: k.auto, now: k.country ?? "", list: "near", send: does("country") }),
@@ -234,7 +226,7 @@ export async function mainPage(k: Kept, tools: Tools): Promise<DrawnPage> {
       ...run,
       addStopWindow(k),
       nearWindow(),
-      ...disruptionWindows(d.routes, now, tz),
+      ...disruptionWindows(k.checked, now, tz),
       ...routeWindows(k.routes),
       routeWindow("route-new", planned(k) ? asRoute(k) : {}),
       tellWindow(k.quiet),

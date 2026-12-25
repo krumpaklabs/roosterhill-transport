@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { transportHome } from "../../src/look/home";
 import type { Tools } from "../../src/look/plan/plans";
-import { type SavedRoute, transportStoreFor } from "../../src/store";
+import { transportStoreFor } from "../../src/store";
 import { NOW, type Scene } from "../made-up";
 import { person, tap } from "../people";
 
@@ -12,7 +12,7 @@ const ASK = { panels: ["journey" as const], week: "2026-12-21" };
 let n = 0;
 const me = (scene: Scene = {}) => person(scene, NOW, transportStoreFor(env, `home${++n}@example.com`));
 
-const home = ({ store, planner }: Tools, now: Date) => transportHome(store, planner, ASK, now);
+const home = ({ store }: Tools, now: Date) => transportHome(store, ASK, now);
 
 async function planned() {
   const one = await me();
@@ -50,27 +50,8 @@ describe("on Home", () => {
     });
   });
 
-  it("puts trouble on a route they take about now before all else, but not one for later", async () => {
-    const gone = { cancelled: true as const, notice: { headerText: "No Sprinters until 09:00" } };
-    const one = await me({ changes: { "spr-08:12": gone } });
-    const needs = async (now = NOW) => (await home(one, now)).needs;
-    expect(await needs()).toEqual([
-      expect.objectContaining({
-        title: "No Sprinters until 09:00",
-        note: expect.stringContaining("Work. The Intercity"),
-        first: true,
-        href: "/c/transport",
-      }),
-    ]);
-    // At its usual time only: a route that leaves at noon isn't asked about at eight.
-    const [work] = (await one.store.routes()).filter((r) => r.name === "Work");
-    await one.store.saveRoute({ ...(work as SavedRoute), leaves: "12:30" });
-    expect(await needs()).toBeUndefined();
-  });
-
-  it("still opens when the planner doesn't answer", async () => {
-    expect(await home(await me({ down: true }), NOW)).toEqual({
-      begin: { label: "Plan a journey", href: "/c/transport" },
-    });
+  it("asks nothing about their kept routes, only what is planned", async () => {
+    const one = await me({ changes: { "spr-08:12": { cancelled: true } } });
+    expect(await home(one, NOW)).toEqual({ begin: { label: "Plan a journey", href: "/c/transport" } });
   });
 });

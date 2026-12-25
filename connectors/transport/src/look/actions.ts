@@ -4,6 +4,7 @@ import { ArgError } from "@roosterhill/connector/args";
 import { countryCode } from "../countries";
 import type { Board, Run } from "../data";
 import { KINDS } from "../follow/notices";
+import { routesAt } from "../load";
 import { TransitousError } from "../services/transitous";
 import { PAGE } from "./bits";
 import { type Doing, type Fields, stopIn } from "./doing";
@@ -11,7 +12,9 @@ import { whenFrom } from "./fields";
 import { followActions } from "./follow/follow-actions";
 import { planActions } from "./plan/plan-actions";
 import type { Tools } from "./plan/plans";
+import { readKept } from "./read";
 import { saveActions } from "./saved/save-actions";
+import { checkedOf } from "./saved/trouble";
 
 /** Looking around: these keep only what the next page shows, and the Activity table doesn't list them. */
 const looking: Record<string, Doing> = {
@@ -49,6 +52,21 @@ const looking: Record<string, Doing> = {
     const run: Run = { trip, stop, name, time, line, headsign, asked: now.getTime() };
     await store.setMemo("run", JSON.stringify(run));
     return { redirect: `${PAGE}#run` };
+  },
+
+  /** What goes on along the kept routes: looked up at this tap, and kept for its window. */
+  disruptions: async ({ store, planner, now }) => {
+    const { routes, country, travel, travels } = await readKept(store, now);
+    if (!routes.length) throw new ArgError("Add a route first.");
+    const lost: string[] = [];
+    const found = await routesAt(planner, routes, { now, travel: travels ? travel : undefined }, (name) =>
+      lost.push(name),
+    );
+    // Without an answer for each, "All clear" would be a guess.
+    if (lost.length) throw new ArgError("The journey planner can't be reached right now.");
+    const checked = { ...checkedOf(found, now), ...(country ? { country } : {}) };
+    await store.setMemo("checked", JSON.stringify(checked));
+    return { redirect: `${PAGE}#disruptions` };
   },
 };
 

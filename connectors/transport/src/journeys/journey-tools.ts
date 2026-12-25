@@ -186,7 +186,7 @@ export async function leavingSoon({ store, planner, now }: Asking): Promise<Tool
       from: r.route.from.name,
       to: r.route.to.name,
       ...(r.journey ? { now: inWords(r.journey) } : { error: "No journey found now." }),
-      ...(troubleOf(r) ? { trouble: troubleOf(r)?.title } : {}),
+      ...(troubleOf(r) ? { trouble: troubleOf(r) } : {}),
     })),
     source: SOURCES_URL,
   });

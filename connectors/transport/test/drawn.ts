@@ -84,11 +84,11 @@ const change = await following({ step: 2, route: "Airport", full: true, now: new
 const there = await following({ step: 3, full: true, now: train });
 
 const nobody = { ...(await person()), store: storeInMemory() };
-const trouble = await page(
-  await person({
-    changes: { "spr-08:12": { cancelled: true, notice: { headerText: "No Sprinters until 09:00" } } },
-  }),
-);
+const checking = await person({
+  changes: { "spr-08:12": { cancelled: true, notice: { headerText: "No Sprinters until 09:00" } } },
+});
+await tap(checking, "disruptions");
+const checked = await page(checking);
 const night = await page(await person({ night: "05:42" }));
 const timetable = await page(await person({ timetable: true }));
 const down = await page(await person({ down: true }));
@@ -159,8 +159,8 @@ export const drawn: Drawn[] = [
   of(adding, "Transport")("Add a stop", "add-stop", "addstop"),
   one("A saved route", "route-0", "route"),
   one("Your routes", "routes", "routesw"),
-  one("Disruptions", "disruptions", "g_tr"),
-  one("What is going on", "notice-0", "dis"),
+  of(checked, "Transport")("Disruptions", "disruptions", "g_tr"),
+  of(checked, "Transport")("What is going on", "notice-0", "dis"),
   one("Close to you", "near", "g_near"),
   one("What to be told", "tell", "tellj"),
   of(board, "Transport")("A station tapped", "station"),
@@ -181,7 +181,6 @@ export const drawn: Drawn[] = [
   of(change, "Follow", "st")("State: a change"),
   of(there, "Follow", "tr")("State: you are there"),
   of(await page(nobody), "Transport")("State: nothing saved yet"),
-  of(trouble, "Transport")("State: a route in trouble"),
   of(night, "Transport")("State: after midnight"),
   of(timetable, "Transport")("State: no live times"),
   of(down, "Transport")("State: the planner is down"),

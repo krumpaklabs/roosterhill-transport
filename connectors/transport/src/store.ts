@@ -48,6 +48,7 @@ export type Memo =
   | "notice"
   | "draft"
   | "board"
+  | "checked"
   | "run"
   | "travel"
   | "quiet"

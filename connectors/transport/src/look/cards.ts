@@ -250,7 +250,7 @@ function asDeparture(j: Journey): Departure {
 export function soonCard(boards: StopBoard[], routes: RouteNow[], stops: number, now: Date): DrawnCard {
   for (const r of routes) {
     const trouble = troubleOf(r);
-    if (trouble) return troubleCard(r, trouble.title);
+    if (trouble) return troubleCard(r, trouble);
   }
   if (!stops) return EMPTY;
   const [route] = routes.filter((r) => r.journey);

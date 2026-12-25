@@ -2,7 +2,7 @@
 
 import type { NextOnes } from "./follow/next-one";
 import type { Told } from "./follow/notices";
-import type { Journey, Spot } from "./journeys/legs";
+import type { Journey, Note, Spot } from "./journeys/legs";
 import type { Departure, Leaves, Stop } from "./services/transitous";
 import type { Leaving } from "./stations/station";
 import type { SavedRoute, SavedStop } from "./store";
@@ -20,6 +20,9 @@ export type RouteNow = {
   /** All the planner found, that one too. */
   all?: Journey[];
 };
+
+/** An operator's notice, and the kept routes it is about. */
+export type RouteNotice = Note & { routes: string[]; tz?: string | undefined };
 
 /** The last plan made on the page, shown in the Journeys window. */
 export type LastPlan = {
@@ -44,6 +47,16 @@ export type LastPlan = {
   when: string;
   time?: string;
   journeys: Journey[];
+};
+
+/** The kept routes as they were when the Person asked what goes on (Disruptions). */
+export type Checked = {
+  asked: number;
+  notices: RouteNotice[];
+  /** A ride that is cancelled or very late, by route. */
+  trouble: { route: string; title: string }[];
+  /** Minutes late, by route. */
+  late: Record<string, number>;
 };
 
 /** Notifications while following: on for any phone or off, and the key a browser subscribes with. */
@@ -90,7 +103,6 @@ export type PageData = {
   soon: Soon[];
   /** All that leaves from each kept stop in the next hour, or else the first after it. */
   boards: StopBoard[];
-  routes: RouteNow[];
   plan: LastPlan | null;
   /** The journey followed, with its times as they are now. */
   follow: Following | null;
