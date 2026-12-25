@@ -208,8 +208,8 @@ export type Pieces = {
     | { send: Send; push?: { key: string; subscribe: string; app?: true } }
     | { name: string }
   );
-  /** With `name` and `value` in place of `send`, one of a form's: the ticked ones go along. */
-  tick: { on: boolean; label: string } & ({ send: Send } | { name: string; value: string });
+  /** With `name` and `value` in place of `send`, one of a form's: the ticked ones go along. `icon`: a setting, in grey. */
+  tick: { on: boolean; label: string; icon?: string } & ({ send: Send } | { name: string; value: string });
   amount: {
     label: string;
     name: string;
