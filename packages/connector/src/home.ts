@@ -42,7 +42,7 @@ export type HomeWeek = {
 };
 
 /** What a Person can put on Home besides what the Hub makes there itself. */
-export type HomePanel = "journey" | "lights" | "safe" | "list";
+export type HomePanel = "journey" | "news" | "lights" | "safe" | "list";
 
 export type HomeAsk = {
   /** The panels wanted, of those the Connector has. */

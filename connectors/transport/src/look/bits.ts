@@ -1,58 +1,22 @@
 // What every new Transport page is made of: its buttons and rows, and how times, lines and places read there.
-import type { DrawnWindow, Inside, Piece, Send } from "@roosterhill/connector";
+import type { Piece } from "@roosterhill/connector";
 import type { LineBadge, TransportOwn } from "@roosterhill/connector/own/transport";
+import { goes } from "@roosterhill/connector/pieces";
 import type { End } from "../data";
 import { type Journey, type Leg, minutesBetween } from "../journeys/legs";
 import { badge, lineColour, RAIL, rideTitle } from "../stations/lines";
 import { clockAt, euros, shortName } from "../words";
+
+export { area, DONE, does, goes, line, list, saves, sends, sheet } from "@roosterhill/connector/pieces";
 
 export const PAGE = "/c/transport";
 export const WAYS = `${PAGE}/ways`;
 /** Where the map says the Person is. */
 export const HERE = "Where I am";
 
-type Fields = Record<string, string>;
-export const does = (action: string, fields?: Fields): Send => ({ action, ...(fields ? { fields } : {}) });
-type Look = { kind?: "main" | "delete"; icon?: string; wide?: boolean; opens?: boolean };
-export const goes = (label: string, href: string, look: Look = {}): Piece => ({
-  part: "button",
-  label,
-  href,
-  ...look,
-});
-export const sends = (label: string, send: Send, look: Look = {}): Piece => ({
-  part: "button",
-  label,
-  send,
-  ...look,
-});
-export const saves = (label: string): Piece => ({ part: "button", label, kind: "main", submit: true });
-export const DONE = goes("Done", "#close", { kind: "main" });
 export const closes = (label = "Cancel") => goes(label, "#close");
-export const area = (title: string | undefined, children: Inside, aside?: Inside): Piece => ({
-  part: "area",
-  ...(title ? { title } : {}),
-  ...(aside ? { aside } : {}),
-  children,
-});
-export const list = (children: Inside): Piece => ({ part: "rows", children });
-export const line = (
-  title: string,
-  more: Omit<Extract<Piece, { part: "row" }>, "part" | "title"> = {},
-): Piece => ({ part: "row", title, ...more });
 export const own = <K extends keyof TransportOwn>(name: K, data: TransportOwn[K]) =>
   ({ part: "own", name, data }) as unknown as Piece;
-export const sheet = (
-  id: string,
-  title: string,
-  children: Inside,
-  more: Partial<DrawnWindow> = {},
-): DrawnWindow => ({
-  id,
-  title,
-  children,
-  ...more,
-});
 /** Back to the window More, for what is behind it. */
 export const FROM_MORE = { back: { href: "#more", label: "Back to More" } };
 

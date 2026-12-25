@@ -5,6 +5,7 @@ import type { BankOwn } from "./own/bank";
 import type { FitnessOwn } from "./own/fitness";
 import type { FlightsOwn } from "./own/flights";
 import type { MealsOwn } from "./own/meals";
+import type { NewsOwn } from "./own/news";
 import type { TransportOwn } from "./own/transport";
 import type { TvOwn } from "./own/tv";
 
@@ -212,7 +213,8 @@ export type Pieces = {
   order: {
     label: string;
     name: string;
-    items: { id: string; title: string; note?: Inside; icon?: string; start?: Inside }[];
+    /** `end`: its one control, before the grip (a switch). */
+    items: { id: string; title: string; note?: Inside; icon?: string; start?: Inside; end?: Inside }[];
   } & Sends;
   code: { label: string; text: string };
   // Forms.
@@ -314,6 +316,7 @@ type OwnPiece =
   | OwnOf<MealsOwn>
   | OwnOf<BankOwn>
   | OwnOf<FlightsOwn>
+  | OwnOf<NewsOwn>
   | OwnOf<TransportOwn>
   | OwnOf<TvOwn>;
 
@@ -356,6 +359,8 @@ export type DrawnPage = {
   more?: Inside;
   children: Inside;
   windows?: DrawnWindow[];
+  /** A page to read, which has its own headline: only the way back stands over it. */
+  reads?: true;
   /** A page for one job (a workout), without the menu. */
   work?: {
     close: { href: string; label: string };
