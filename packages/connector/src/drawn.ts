@@ -17,6 +17,8 @@ export type Drawn = {
   window?: string;
   /** The page in the tap version ("Meals"), or the chat card's caption ("Safe to spend"). */
   drawing: string;
+  /** Where that drawing is, when it isn't with the whole app's: the folder beside them ("trip-planner"). */
+  folder?: string;
   /** The tab to go to there, by its name in the tap version (`data-tab` in its file). */
   drawnTab?: string;
   /** The window to open there, by its name in the tap version (`data-win` in its file). */

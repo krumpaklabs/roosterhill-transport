@@ -222,7 +222,8 @@ export type Pieces = {
     unit?: string;
     icon?: string;
     big?: boolean;
-  } & Typed;
+  } & Typed &
+    Sends;
   "small-field": { label: string; before?: string; unit?: string } & Typed;
   /** `alone`: the one thing in its window, whose title says what it is, so `label` is only read out. */
   "long-field": {
