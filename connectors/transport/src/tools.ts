@@ -1,14 +1,15 @@
 import type { Caller, ToolResult } from "@roosterhill/connector";
-import { failed } from "@roosterhill/connector/answer";
-import { ArgError, num, str } from "@roosterhill/connector/args";
+import { failed, problem } from "@roosterhill/connector/answer";
+import { ArgError, num, obj, str } from "@roosterhill/connector/args";
 import { CAN_COME_BACK } from "@roosterhill/connector/bin";
 import type { Fetch } from "@roosterhill/connector/outside";
+import { guideAnswer } from "@roosterhill/connector/skill";
 import { COUNTRIES, countryCode } from "./countries";
 import { type Asking, followJourney, leavingSoon, ok, planJourney, soonest } from "./journeys/journey-tools";
 import { resolvePlace } from "./journeys/places";
 import { departuresCard, savedStopCard } from "./look/cards";
 import { type Departure, SOURCES_URL, type Stop, Transitous, TransitousError } from "./services/transitous";
-import { GUIDE } from "./skill";
+import { SKILL } from "./skill";
 import { transportStoreFor } from "./store";
 
 function country(args: Record<string, unknown>, fallback: string | null): string | undefined {
@@ -47,7 +48,7 @@ export async function call(
   try {
     switch (tool) {
       case "guide":
-        return { text: GUIDE };
+        return guideAnswer(SKILL, args);
       case "find_stop": {
         const code = country(args, await store.country());
         const stops = await planner.stops(str(args, "query"), { country: code });
@@ -88,46 +89,18 @@ export async function call(
           routes: await store.routes(),
         });
       }
-      case "save_stop": {
-        const code = str(args, "country", true);
-        const [id, name] = [str(args, "stop_id"), str(args, "name")];
-        await store.saveStop({
-          id,
-          name,
-          lat: num(args, "lat"),
-          lon: num(args, "lon"),
-          country: (code ? countryCode(code) : undefined) ?? (await store.country()) ?? undefined,
-        });
-        const { tz, departures } = await planner
-          .departures(id)
-          .catch(() => ({ tz: undefined, departures: [] as Departure[] }));
-        const here = { id, name, tz, departures };
-        return {
-          text: `Kept ${name}.`,
-          card: savedStopCard(here, now),
-        };
-      }
-      case "remove_stop":
-        return (await store.removeStop(str(args, "stop_id")))
-          ? { text: `Removed. ${CAN_COME_BACK}` }
-          : { text: "No kept stop has that id.", isError: true };
-      case "save_route": {
-        const code = (await store.country()) ?? undefined;
-        const kept = await store.stops();
-        const name = str(args, "name");
-        const from = await resolvePlace(planner, str(args, "from"), code, kept);
-        const to = await resolvePlace(planner, str(args, "to"), code, kept);
-        await store.saveRoute({ name, from, to, country: code });
-        return { text: `Saved ${name}: ${from.name} to ${to.name}.` };
-      }
-      case "remove_route":
-        return (await store.removeRoute(str(args, "name"), await store.country()))
-          ? { text: `Removed. ${CAN_COME_BACK}` }
-          : { text: "No route has that name.", isError: true };
-      case "set_country": {
-        const code = country({ country: str(args, "country") }, null) as string;
-        await store.setCountry(code);
-        return { text: `Getting around in ${COUNTRIES[code]}.` };
+      case "save":
+        return await save(asked, args);
+      case "remove": {
+        const [id, route] = [str(args, "stop_id", true), str(args, "route", true)];
+        if ((id === undefined) === (route === undefined))
+          throw new ArgError("Give stop_id or route: the one to remove.");
+        const gone =
+          id === undefined
+            ? await store.removeRoute(str(args, "route"), await store.country())
+            : await store.removeStop(id);
+        if (gone) return { text: `Removed. ${CAN_COME_BACK}` };
+        return problem(id === undefined ? "No route has that name." : "No kept stop has that id.");
       }
       default:
         return { text: `Transport has no tool called ${tool}.`, isError: true };
@@ -139,4 +112,37 @@ export async function call(
       return undefined;
     });
   }
+}
+
+/** Keeps a stop, a route or the country, one at a time. */
+async function save({ store, planner, now }: Asking, args: Record<string, unknown>): Promise<ToolResult> {
+  const given = ["stop", "route", "country"].filter((what) => args[what] !== undefined);
+  if (given.length !== 1) throw new ArgError("Give one of stop, route or country: what to keep.");
+  const kept = (await store.country()) ?? undefined;
+  if (args.stop !== undefined) {
+    const stop = obj(args.stop, "stop");
+    const [id, name, code] = [str(stop, "id"), str(stop, "name"), str(stop, "country", true)];
+    await store.saveStop({
+      id,
+      name,
+      lat: num(stop, "lat"),
+      lon: num(stop, "lon"),
+      country: (code ? countryCode(code) : undefined) ?? kept,
+    });
+    const { tz, departures } = await planner
+      .departures(id)
+      .catch(() => ({ tz: undefined, departures: [] as Departure[] }));
+    return { text: `Kept ${name}.`, card: savedStopCard({ id, name, tz, departures }, now) };
+  }
+  if (args.route !== undefined) {
+    const route = obj(args.route, "route");
+    const [name, stops] = [str(route, "name"), await store.stops()];
+    const from = await resolvePlace(planner, str(route, "from"), kept, stops);
+    const to = await resolvePlace(planner, str(route, "to"), kept, stops);
+    await store.saveRoute({ name, from, to, country: kept });
+    return { text: `Saved ${name}: ${from.name} to ${to.name}.` };
+  }
+  const code = country({ country: str(args, "country") }, null) as string;
+  await store.setCountry(code);
+  return { text: `Getting around in ${COUNTRIES[code]}.` };
 }

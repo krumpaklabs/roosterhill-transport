@@ -1,5 +1,8 @@
 // What an Agent can ask of Transport (tools.ts answers).
+import { CAN_COME_BACK } from "@roosterhill/connector/bin";
+import { guideInput } from "@roosterhill/connector/skill";
 import type { Tool } from "./may";
+import { SKILL } from "./skill";
 
 const place = {
   type: "string",
@@ -18,7 +21,7 @@ export const TOOLS: Tool[] = [
     title: "How to use Transport",
     description:
       "How to help the Person get around with RoosterHill Transport. Read it before the other tools.",
-    inputSchema: { type: "object" },
+    inputSchema: guideInput(SKILL),
   },
   {
     name: "find_stop",
@@ -75,16 +78,19 @@ export const TOOLS: Tool[] = [
     outside: FROM_OPERATORS,
     title: "Plan a journey",
     description:
-      "Journeys door to door on public transport: each with its walks, lines, stops on the way, tracks and live " +
-      "delays, by how the Person travels. Leaves now unless a time is given. It finds no fares and never books. The " +
-      "Person sees the first journey as a card in the chat, or with `all` every one.",
+      "Journeys door to door on public transport, by how the Person travels: each with its walks, lines, stops on the way, tracks " +
+      "and live delays. It finds no fares and never books. The Person sees the first journey as a card in the chat, or with " +
+      "`all` every one.",
     widget: true,
     inputSchema: {
       type: "object",
       properties: {
         from: place,
         to: place,
-        time: { type: "string", description: "An ISO date and time, such as 2026-12-21T08:30:00+01:00." },
+        time: {
+          type: "string",
+          description: "An ISO date and time, such as 2026-12-21T08:30:00+01:00; now when left out.",
+        },
         arrive_by: {
           type: "boolean",
           description: "True when the time is when to arrive, not when to leave.",
@@ -105,9 +111,8 @@ export const TOOLS: Tool[] = [
     outside: FROM_OPERATORS,
     title: "Follow a journey",
     description:
-      "Follows one journey for the Person: their Transport page then says what to do at each step, and their phone tells " +
-      "them of it. Only when they ask for it. It takes the place of the one they followed. The Person sees it as a card " +
-      "in the chat.",
+      "Follows one journey, only when the Person asks: their Transport page then says what to do at each step, and their phone " +
+      "tells them of it. It takes the place of the one they followed. The Person sees it as a card in the chat.",
     widget: true,
     inputSchema: {
       type: "object",
@@ -144,74 +149,58 @@ export const TOOLS: Tool[] = [
     inputSchema: { type: "object" },
   },
   {
-    name: "save_stop",
+    name: "save",
     kept: ["country"],
     line: "saved",
     kind: "change",
-    title: "Keep a stop",
+    title: "Keep a stop, a route or the country",
     description:
-      "Keeps a stop on the Person's page, under Your stops. Find it with find_stop first. The Person sees it as a card in " +
-      "the chat, with what leaves next.",
+      "Keeps a stop on the Person's page, a route they take often (in place of one with the same name), or the country they " +
+      "are getting around in, where stop searches look first. Find a stop with find_stop first. The Person sees a kept stop as a " +
+      "card in the chat, with what leaves next.",
     widget: true,
     inputSchema: {
       type: "object",
       properties: {
-        stop_id: { type: "string", description: "The id from find_stop." },
-        name: { type: "string" },
-        lat: { type: "number" },
-        lon: { type: "number" },
-        country: { type: "string", description: "Its ISO country code, from find_stop." },
+        stop: {
+          type: "object",
+          description: "A stop to keep, as find_stop gave it.",
+          properties: {
+            id: { type: "string" },
+            name: { type: "string" },
+            lat: { type: "number" },
+            lon: { type: "number" },
+            country: { type: "string", description: "Its ISO country code." },
+          },
+          required: ["id", "name", "lat", "lon"],
+        },
+        route: {
+          type: "object",
+          description: "A route to keep.",
+          properties: {
+            name: { type: "string", description: "Such as 'Home to work'." },
+            from: place,
+            to: place,
+          },
+          required: ["name", "from", "to"],
+        },
+        country: { type: "string", description: "A country name or ISO code, to get around in from now on." },
       },
-      required: ["stop_id", "name", "lat", "lon"],
     },
   },
   {
-    name: "remove_stop",
+    name: "remove",
     kept: [],
     line: "saved",
     kind: "delete",
-    title: "Remove a stop",
-    description: "Takes a kept stop off the Person's page.",
-    inputSchema: { type: "object", properties: { stop_id: { type: "string" } }, required: ["stop_id"] },
-  },
-  {
-    name: "save_route",
-    kept: [],
-    line: "saved",
-    kind: "change",
-    title: "Save a route",
-    description:
-      "Saves a trip the Person makes often, such as Home to work, replacing one with the same name.",
+    title: "Remove a stop or a route",
+    description: `Takes a kept stop or route off the Person's page; saved has them. ${CAN_COME_BACK}`,
     inputSchema: {
       type: "object",
       properties: {
-        name: { type: "string", description: "Its name, such as 'Home to work'." },
-        from: place,
-        to: place,
+        stop_id: { type: "string", description: "The stop's id, from saved." },
+        route: { type: "string", description: "The route's name, such as 'Home to work'." },
       },
-      required: ["name", "from", "to"],
-    },
-  },
-  {
-    name: "remove_route",
-    kept: [],
-    line: "saved",
-    kind: "delete",
-    title: "Remove a route",
-    description: "Removes one of the Person's saved routes, by name.",
-    inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
-  },
-  {
-    name: "set_country",
-    kept: ["country"],
-    line: "saved",
-    kind: "change",
-    title: "Set the country",
-    description: "Sets the country the Person is getting around in; stop searches look there first.",
-    inputSchema: {
-      type: "object",
-      properties: { country: { type: "string", description: "A country name or ISO code." } },
-      required: ["country"],
     },
   },
 ];

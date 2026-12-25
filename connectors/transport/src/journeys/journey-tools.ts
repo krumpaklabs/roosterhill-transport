@@ -26,7 +26,7 @@ export type Asking = {
 };
 type Args = Record<string, unknown>;
 
-export const ok = (value: unknown): ToolResult => ({ text: JSON.stringify(value, null, 2) });
+export const ok = (value: unknown): ToolResult => ({ text: JSON.stringify(value) });
 
 /** A journey as the Agent reads it: without what only the pages show: the map's lines and spots, and whole notices. */
 const inWords = (j: Journey) => ({

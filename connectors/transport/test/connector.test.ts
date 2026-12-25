@@ -60,9 +60,7 @@ describe("the Transport Connector", () => {
   it("remembers the country and searches stops there", async () => {
     const me = person();
     const { run } = withPlanner({ "/api/v1/geocode": GEOCODE });
-    expect((await run(me, "set_country", { country: "netherlands" })).text).toBe(
-      "Getting around in Netherlands.",
-    );
+    expect((await run(me, "save", { country: "netherlands" })).text).toBe("Getting around in Netherlands.");
     const found = json(await run(me, "find_stop", { query: "Overtoom" }));
     expect(found.country).toBe("Netherlands");
     expect(found.stops.map((s: { country: string }) => s.country)).toEqual(["NL"]);
@@ -74,7 +72,7 @@ describe("the Transport Connector", () => {
   });
 
   it("refuses a country Transitous doesn't cover", async () => {
-    const result = await withPlanner({}).run(person(), "set_country", { country: "Narnia" });
+    const result = await withPlanner({}).run(person(), "save", { country: "Narnia" });
     expect(result.isError).toBe(true);
     expect(result.text).toContain("doesn't cover Narnia");
   });
@@ -82,20 +80,20 @@ describe("the Transport Connector", () => {
   it("keeps stops in order and shows what is leaving soon from each", async () => {
     const me = person();
     const { run } = withPlanner({ "/api/v6/stoptimes": STOPTIMES });
-    await run(me, "save_stop", { stop_id: "a", name: "Overtoom", lat: 52.36, lon: 4.87, country: "NL" });
-    await run(me, "save_stop", { stop_id: "b", name: "Dorćol", lat: 44.82, lon: 20.46 });
+    await run(me, "save", { stop: { id: "a", name: "Overtoom", lat: 52.36, lon: 4.87, country: "NL" } });
+    await run(me, "save", { stop: { id: "b", name: "Dorćol", lat: 44.82, lon: 20.46 } });
     const soon = json(await run(me, "leaving_soon"));
     expect(soon.stops.map((s: { stop: string }) => s.stop)).toEqual(["Overtoom", "Dorćol"]);
     expect(soon.stops[0].departures[0]).toMatchObject({ line: "2", delayMin: 3 });
-    expect((await run(me, "remove_stop", { stop_id: "a" })).text).toContain("Removed.");
-    expect((await run(me, "remove_stop", { stop_id: "a" })).isError).toBe(true);
+    expect((await run(me, "remove", { stop_id: "a" })).text).toContain("Removed.");
+    expect((await run(me, "remove", { stop_id: "a" })).isError).toBe(true);
     expect(json(await run(me, "saved")).stops.map((s: { id: string }) => s.id)).toEqual(["b"]);
   });
 
   it("shows a stop's departures as a card: the line, where it goes, the time with its delay", async () => {
     const me = person();
     const { run } = withPlanner({ "/api/v6/stoptimes": STOPTIMES });
-    await run(me, "save_stop", { stop_id: "a", name: "Overtoom", lat: 52.36, lon: 4.87, country: "NL" });
+    await run(me, "save", { stop: { id: "a", name: "Overtoom", lat: 52.36, lon: 4.87, country: "NL" } });
     const { card } = await run(me, "departures", { stop: "Overtoom" });
     expect(card).toMatchObject({ title: "Overtoom" });
     const drawn = JSON.stringify(card);
@@ -128,7 +126,7 @@ describe("the Transport Connector", () => {
   it("shows the first journey as a card, whose buttons name the places as the Person did", async () => {
     const me = person();
     const { run } = withPlanner({ "/api/v1/geocode": GEOCODE, "/api/v6/plan": PLAN });
-    await run(me, "save_stop", { stop_id: "nl-OpenOV_stoparea:1", name: "Overtoom", lat: 52.36, lon: 4.87 });
+    await run(me, "save", { stop: { id: "nl-OpenOV_stoparea:1", name: "Overtoom", lat: 52.36, lon: 4.87 } });
     const { card } = await run(me, "plan_journey", { from: "overtoom", to: "Utrecht" });
     const drawn = JSON.stringify(card);
     for (const said of ["08:16", "46 min"]) expect(drawn).toContain(said);
@@ -141,7 +139,7 @@ describe("the Transport Connector", () => {
   it("plans from a kept stop's name to a stop found by name", async () => {
     const me = person();
     const { run, asked } = withPlanner({ "/api/v1/geocode": GEOCODE, "/api/v6/plan": PLAN });
-    await run(me, "save_stop", { stop_id: "nl-OpenOV_stoparea:1", name: "Overtoom", lat: 52.36, lon: 4.87 });
+    await run(me, "save", { stop: { id: "nl-OpenOV_stoparea:1", name: "Overtoom", lat: 52.36, lon: 4.87 } });
     const plan = json(
       await run(me, "plan_journey", { from: "overtoom", to: "Utrecht", time: "2026-12-21T08:15:00+01:00" }),
     );
@@ -162,8 +160,8 @@ describe("the Transport Connector", () => {
   it("saves, replaces and removes routes", async () => {
     const me = person();
     const { run } = withPlanner({});
-    await run(me, "save_route", { name: "Home to work", from: "52.36,4.87", to: "52.09,5.11" });
-    await run(me, "save_route", { name: "home to work", from: "52.36,4.87", to: "52.37,4.90" });
+    await run(me, "save", { route: { name: "Home to work", from: "52.36,4.87", to: "52.09,5.11" } });
+    await run(me, "save", { route: { name: "home to work", from: "52.36,4.87", to: "52.37,4.90" } });
     const { routes } = json(await run(me, "saved"));
     expect(routes).toEqual([
       {
@@ -172,14 +170,14 @@ describe("the Transport Connector", () => {
         to: { name: "52.37,4.90", place: "52.37,4.90" },
       },
     ]);
-    expect((await run(me, "remove_route", { name: "HOME TO WORK" })).text).toContain("Removed.");
+    expect((await run(me, "remove", { route: "HOME TO WORK" })).text).toContain("Removed.");
   });
 
   it("forgets everything for the Person, and still works after", async () => {
     const me = person();
     const { run } = withPlanner({});
-    await run(me, "set_country", { country: "RS" });
-    await run(me, "save_stop", { stop_id: "b", name: "Dorćol", lat: 44.82, lon: 20.46 });
+    await run(me, "save", { country: "RS" });
+    await run(me, "save", { stop: { id: "b", name: "Dorćol", lat: 44.82, lon: 20.46 } });
     await connector.forget(me);
     await connector.forget(me);
     expect(json(await run(me, "saved"))).toEqual({ country: null, stops: [], routes: [] });

@@ -2,8 +2,8 @@ import { ArgError } from "./args";
 import type { ToolResult } from "./index";
 import { OutsideError } from "./outside";
 
-/** A tool's answer as JSON an Agent can read, two spaces deep. */
-export const json = (value: unknown): ToolResult => ({ text: JSON.stringify(value, null, 2) });
+/** A tool's answer as JSON, without spaces: an Agent reads it as well, and pays for every letter. */
+export const json = (value: unknown): ToolResult => ({ text: JSON.stringify(value) });
 
 /** A tool's answer when it couldn't do what was asked: the reason, for the Agent to pass on or fix. */
 export const problem = (text: string): ToolResult => ({ text, isError: true });

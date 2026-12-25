@@ -14,7 +14,9 @@ import type {
   Quiet,
 } from "@roosterhill/connector";
 import { cachedFetch } from "@roosterhill/connector/cached";
+import { renamed } from "@roosterhill/connector/old-names";
 import { outside } from "@roosterhill/connector/outside";
+import { skillFiles } from "@roosterhill/connector/skill";
 import { newPlanner, streets } from "./journeys/planner";
 import { suggestStops } from "./load";
 import { act } from "./look/actions";
@@ -25,6 +27,7 @@ import { transportPage } from "./look/page";
 import { suggestNear, suggestPlaces } from "./look/plan/suggest";
 import { transportSettings } from "./look/settings";
 import { MAY } from "./may";
+import { OLD_NAMES } from "./old-names";
 import { freshFor } from "./services/cache";
 import { NsPrices } from "./services/ns";
 import { SKILL } from "./skill";
@@ -64,7 +67,12 @@ export default class TransportConnector
   }
 
   skills() {
-    return { "transport/SKILL.md": SKILL };
+    return skillFiles(SKILL);
+  }
+
+  /** What a tool was called before, until 10 January 2027. */
+  renamed(tool: string, args: Record<string, unknown>) {
+    return renamed(OLD_NAMES, tool, args);
   }
 
   call(caller: Caller, tool: string, args: Record<string, unknown>) {

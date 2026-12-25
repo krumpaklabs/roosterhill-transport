@@ -1,6 +1,7 @@
 // What every Connector Worker offers the Hub over its service binding (ADR 0002). The Hub decides who is asking, from
 // the Person Access signed in; a Connector never reads that from anything an Agent sends.
 
+import type { Renamed } from "./agent/old-names";
 import type { Preview } from "./ask";
 import type { DrawnCard, DrawnPage, Glance } from "./look";
 import type { Guarded, MayLines } from "./may";
@@ -98,6 +99,11 @@ export interface Connector {
    * `<name>_guide`-style tool too, for Agents without MCP Skills.
    */
   skills?(): Record<string, string> | Promise<Record<string, string>>;
+  /**
+   * Optional: a call of a tool by the name it had before (old-names.ts), as the call it is now. The Hub asks only about a
+   * name that isn't in `tools()`. Null for a name it never had.
+   */
+  renamed?(tool: string, args: Record<string, unknown>): Renamed | null | Promise<Renamed | null>;
 }
 
 /**
