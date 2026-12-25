@@ -35,6 +35,11 @@ export type MayLines<Line extends string = string> = Record<Line, MayLine>;
 export type Guarded<Line extends string = string> = {
   /** The line of the Connector's guardrails (`may()`) it falls under. */
   line: Line;
+  /**
+   * A line some of its calls fall under as well: what goes on a trip of their own, or on one others see. The Connector's
+   * `also()` says which calls, and the stricter of the two lines counts for those.
+   */
+  also?: Line;
   kind: Kind;
 };
 
@@ -45,6 +50,10 @@ export function mayOf(line: MayLine, set: May | undefined): May {
   if (set === "allow" || set === "ask") return set;
   return line.start ?? "allow";
 }
+
+/** The stricter of two. */
+export const stricter = (a: May, b: May): May =>
+  a === "never" || b === "never" ? "never" : a === "ask" ? a : b;
 
 /**
  * Whom the Hub asks one Connector for on behalf of another: the Person, and on an Agent's call the guardrails that are on
@@ -69,7 +78,7 @@ export function mayFaults(
   lines: MayLines,
 ): string[] {
   const found: string[] = [];
-  for (const { name, line, kind, inputSchema, kept } of tools) {
+  for (const { name, line, also, kind, inputSchema, kept } of tools) {
     const takes = Object.keys(inputSchema.properties ?? {});
     if (takes.length && !kept)
       found.push(`${name} doesn't say which arguments the activity log keeps (kept)`);
@@ -77,6 +86,8 @@ export function mayFaults(
       if (!takes.includes(arg)) found.push(`${name} keeps "${arg}", which it doesn't take`);
     if ((kind === "look") !== (lines[line]?.looks ?? false))
       found.push(`${name} is "${kind}", under "${lines[line]?.says}"`);
+    if (also && (!lines[also] || lines[also].looks || also === line))
+      found.push(`${name} can't fall under "${also}" as well`);
     if (kind === "look" && WRITES.test(name)) found.push(`${name} says it only looks`);
   }
   for (const [id, { says }] of Object.entries(lines))

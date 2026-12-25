@@ -6,6 +6,7 @@ import type { Preview } from "./ask";
 import type { DrawnCard, DrawnPage, Glance } from "./look";
 import type { Guarded, MayLines } from "./may";
 import type { MapSpot, MapStop } from "./places";
+import type { FromBank, FromTravel } from "./shared/bank-and-travel";
 import type { FromFitness } from "./shared/from-fitness";
 
 /** A JSON Schema object, as MCP carries a tool's input. */
@@ -51,6 +52,10 @@ export type Caller = {
    * Fitness itself, so no Connector reaches another. Absent while the Person's Fitness is off.
    */
   fitness?: FromFitness;
+  /** The Person's own payments, for Travel only, on `page` and `act`: never on an Agent's call. Absent while Bank is off. */
+  bank?: FromBank;
+  /** The Person's own trips, for Bank only, on `page` and `act`: never on an Agent's call. Absent while Travel is off. */
+  travel?: FromTravel;
 };
 
 /**
@@ -74,6 +79,8 @@ export interface Connector {
   /** What an Agent may do here, line by line (may.ts): every tool falls under one, and the Person sets each. */
   may(): MayLines | Promise<MayLines>;
   call(caller: Caller, tool: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult>;
+  /** Whether this call falls under its tool's `also` line too (may.ts). Asked only for a tool that names one; it changes nothing. */
+  also?(caller: Caller, tool: string, args: Record<string, unknown>): boolean | Promise<boolean>;
   /**
    * Optional: what a call would do, for the card that asks the Person first (ask.ts). It checks the call as `call` would
    * and changes nothing. Null, or no `preview` at all, and the card shows the tool's title with what the Agent filled in.
@@ -143,6 +150,15 @@ export interface ConnectorWithUndo extends Connector {
   recentlyDeleted(caller: Caller): Deleted[] | Promise<Deleted[]>;
   /** Puts it back as it was. Answers why it can't, in a sentence for the Person, or null. */
   bringBack(caller: Caller, id: string): string | null | Promise<string | null>;
+}
+
+/** Optional: a Connector that keeps something for the Person, who can delete all of it on Settings. */
+export interface ConnectorWithData extends Connector {
+  /**
+   * Deletes everything it holds for the Person, for good: they start again as if new. Unlike `forget`, they stay. Only the
+   * Person does this: there is no tool for it.
+   */
+  empty(caller: Caller): Promise<void>;
 }
 
 /** What the Person's browser told the Hub when they used a page form: the Connector may pass it on (to a bank, say). */
@@ -290,6 +306,7 @@ export * from "./look";
 export * from "./may";
 export * from "./places";
 export * from "./settings";
+export * from "./shared/bank-and-travel";
 export * from "./shared/from-fitness";
 export * from "./things/figure";
 export * from "./things/lights";

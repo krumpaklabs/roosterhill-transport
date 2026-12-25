@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Deleted } from "../index";
+import { STAYS } from "../push";
 import { bin } from "./bin";
 
 /**
@@ -59,12 +60,40 @@ export abstract class PersonStore<E = unknown> extends DurableObject<E> {
     return bin.restore(this.ctx.storage, id);
   }
 
+  /**
+   * Deletes everything this Person has here, so they start again (Delete everything on Settings). Their phones, the key
+   * those trust and the quiet hours stay: how to reach them, not what they kept. Table by table and not with `deleteAll`,
+   * as Cloudflare says of a store's changes, and not of that, that they can be turned back (docs/infra.md, Getting data back).
+   */
+  async empty() {
+    const { storage } = this.ctx;
+    await storage.deleteAlarm();
+    storage.transactionSync(() => {
+      dropAll(storage.sql, [...STAYS, ...this.stays]);
+      this.upgrade();
+    });
+  }
+
+  /** More tables of a store's own that `empty` leaves: what took setting up elsewhere, and is no data. */
+  protected readonly stays: readonly string[] = [];
+
   /** Removes everything this Person has here, at once, an alarm too (Remove on the Admin page). */
   async forget() {
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     this.upgrade();
   }
+}
+
+/** Drops every table and view but those named; one that points at another was made after it, so it goes first. */
+function dropAll(sql: SqlStorage, but: readonly string[]) {
+  const all = sql
+    .exec<{ type: string; name: string }>(
+      `SELECT type, name FROM sqlite_master WHERE type IN ('table', 'view')
+        AND substr(name, 1, 7) != 'sqlite_' AND substr(name, 1, 4) != '_cf_' ORDER BY type = 'view', rowid`,
+    )
+    .toArray();
+  for (const { type, name } of all.toReversed()) if (!but.includes(name)) sql.exec(`DROP ${type} "${name}"`);
 }
 
 /**

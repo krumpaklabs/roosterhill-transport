@@ -2,6 +2,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import type {
   Caller,
   ConnectorWithActions,
+  ConnectorWithData,
   ConnectorWithGlance,
   ConnectorWithHome,
   ConnectorWithMap,
@@ -41,6 +42,7 @@ export default class TransportConnector
   extends WorkerEntrypoint<Env>
   implements
     ConnectorWithActions,
+    ConnectorWithData,
     ConnectorWithGlance,
     ConnectorWithHome,
     ConnectorWithMap,
@@ -148,6 +150,11 @@ export default class TransportConnector
 
   bringBack(caller: Caller, id: string) {
     return transportStoreFor(this.env, caller.email).bringBack(id);
+  }
+
+  /** Delete everything, on Settings. */
+  async empty(caller: Caller) {
+    await transportStoreFor(this.env, caller.email).empty();
   }
 
   /** Deletes everything this Connector holds for the Person (Remove on the Admin page). */

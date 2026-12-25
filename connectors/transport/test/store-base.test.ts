@@ -69,4 +69,42 @@ describe("a Person's store (the shared base)", () => {
       expect(stepOf(state)).toBeUndefined();
     });
   });
+
+  it("is emptied to start again: everything but the phones and the quiet hours, and nobody else's", async () => {
+    const store = personStore(env.TRANSPORT_STORE, "empty@example.com");
+    const other = personStore(env.TRANSPORT_STORE, "stays@example.com");
+    const stop = { id: "s1", name: "Centraal", lat: 52.37, lon: 4.9 };
+    await store.saveStop(stop);
+    await other.saveStop(stop);
+    const { key } = await store.notifications();
+    await store.addPushSubscription({ endpoint: "https://fcm.googleapis.com/a", p256dh: "p", auth: "a" });
+    await runInDurableObject(store, async (_i, state) => {
+      const sql = state.storage.sql;
+      sql.exec(
+        "INSERT INTO deleted (at, who, title, what, icon) VALUES (?, '', 'Old', 'Stop', 'bus')",
+        Date.now(),
+      );
+      // One table that points at another, and a view: neither may stand in the way.
+      sql.exec("CREATE TABLE parent (id INTEGER PRIMARY KEY)");
+      sql.exec("CREATE TABLE child (of INTEGER NOT NULL REFERENCES parent (id))");
+      sql.exec("CREATE VIEW both AS SELECT id FROM parent JOIN child ON of = id");
+      sql.exec("INSERT INTO parent VALUES (1)");
+      sql.exec("INSERT INTO child VALUES (1)");
+      await state.storage.setAlarm(Date.now() + 60_000);
+    });
+    await store.empty();
+    expect(await store.stops()).toEqual([]);
+    expect(await store.recentlyDeleted()).toEqual([]);
+    expect(await store.notifications()).toEqual({ on: true, key });
+    await runInDurableObject(store, async (_i, state) => {
+      expect(await state.storage.getAlarm()).toBeNull();
+      const left = state.storage.sql.exec(
+        "SELECT 1 FROM sqlite_master WHERE name IN ('parent', 'child', 'both')",
+      );
+      expect(left.toArray()).toEqual([]);
+    });
+    await store.saveStop(stop);
+    expect(await store.stops()).toHaveLength(1);
+    expect(await other.stops()).toHaveLength(1);
+  });
 });

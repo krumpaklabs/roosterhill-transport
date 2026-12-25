@@ -138,6 +138,9 @@ async function savedPushKey(sql: Sql): Promise<{ key: CryptoKey; publicKey: stri
 /** The table of a list of phones: the Connector's one, or one more by its name. */
 const listOf = (list?: "days") => (list ? `push_sub_${list}` : "push_sub");
 
+/** The tables that stay when the Person deletes everything (PersonStore's `empty`): not `push_news`, what they were told. */
+export const STAYS = ["push_key", "push_quiet", listOf(), listOf("days")];
+
 /** The tables of `Phones`, made with a store's own; `list` for one more list of phones (`Phones`). */
 export function pushTables(sql: Sql, list?: "days") {
   sql.exec(
