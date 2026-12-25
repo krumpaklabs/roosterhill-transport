@@ -43,7 +43,7 @@ export type Caller = {
   email: string;
   /**
    * The Invite list, in lower case: everyone who can sign in to RoosterHill. The Hub gives it only to a Connector that
-   * lets People share something (Flights' shared trips), and only on `call` and `act`, so it can refuse to share with
+   * lets People share something (Travel's trips, Bank's collections), and only on `call` and `act`, so it can refuse to share with
    * anyone else. Absent means the Hub didn't say: share with nobody.
    */
   invited?: string[];

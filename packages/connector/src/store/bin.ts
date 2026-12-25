@@ -17,6 +17,12 @@ type Options = {
   now?: number;
 };
 
+/** A deleted thing with its rows, to go on waiting in another store. */
+export type Binned = Shown & {
+  at: number;
+  rows: { table: string; row: Record<string, string | number | null> }[];
+};
+
 const TAKEN = "Something with that name is there now. Rename or delete it first, then restore this.";
 const PART = "What this belongs to was deleted too. Restore that first.";
 const GONE = "That can't be restored any more.";
@@ -90,6 +96,45 @@ export const bin = {
       )
       .toArray()
       .map((row) => ({ ...row, id: String(row.id) }));
+  },
+
+  /** All that can still come back, with its rows, the oldest first: for another store to keep (`keep`). No blobs. */
+  all(sql: SqlStorage): Binned[] {
+    return sql
+      .exec<{ id: number; at: number; title: string; what: string; icon: string }>(
+        "SELECT id, at, title, what, icon FROM deleted ORDER BY id",
+      )
+      .toArray()
+      .map(({ id, ...shown }) => ({
+        ...shown,
+        rows: sql
+          .exec<{ tbl: string; body: string }>(
+            "SELECT tbl, body FROM deleted_row WHERE deleted = ? ORDER BY rowid",
+            id,
+          )
+          .toArray()
+          .map(({ tbl, body }) => ({ table: tbl, row: JSON.parse(body) })),
+      }));
+  },
+
+  /** Keeps something that was deleted in another store, for the rest of its 7 days. */
+  keep(sql: SqlStorage, { at, title, what, icon, rows }: Binned) {
+    const { id } = sql
+      .exec<{ id: number }>(
+        "INSERT INTO deleted (at, who, title, what, icon) VALUES (?, '', ?, ?, ?) RETURNING id",
+        at,
+        title,
+        what,
+        icon,
+      )
+      .one();
+    for (const { table, row } of rows)
+      sql.exec(
+        "INSERT INTO deleted_row (deleted, tbl, body) VALUES (?, ?, ?)",
+        id,
+        table,
+        JSON.stringify(row),
+      );
   },
 
   /** Puts a deleted thing back as it was. Answers why not, or null. */
