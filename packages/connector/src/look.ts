@@ -366,6 +366,8 @@ export type DrawnPage = {
   windows?: DrawnWindow[];
   /** A page to read, which has its own headline: only the way back stands over it. */
   reads?: true;
+  /** Only the page's own button stands at its top, such as Done: it changes the page it came from. */
+  alone?: true;
   /** A page for one job (a workout), without the menu. */
   work?: {
     close: { href: string; label: string };
