@@ -217,10 +217,10 @@ const TELLS: [Kind, string, string][] = [
   ["cancelled", "Cancelled", "x"],
 ];
 
-/** `quiet`: the kinds the Person doesn't want. In Settings the window has an id of its own. */
-export const tellWindow = (quiet: Kind[], id = "tell"): DrawnWindow =>
+/** `quiet`: the kinds the Person doesn't want. */
+export const tellWindow = (quiet: Kind[]): DrawnWindow =>
   sheet(
-    id,
+    "tell",
     "A journey you follow",
     list(
       TELLS.map(([kind, label, icon]) => {

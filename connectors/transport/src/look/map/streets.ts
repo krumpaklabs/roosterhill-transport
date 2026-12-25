@@ -1,19 +1,25 @@
 // The map in a chat card. A card can load nothing, so its streets are read here, from OpenFreeMap, and go along as lines:
 // where the journey starts, with the walk to the first stop and the stations around it.
-import type { MapSpot } from "@roosterhill/connector";
 import type { Fetch } from "@roosterhill/connector/outside";
 import type { TransportOwn } from "@roosterhill/connector/own/transport";
+import {
+  eachTile,
+  MAX_ZOOM,
+  metreAt,
+  type Point,
+  type Shape,
+  shapesIn,
+  spotAt,
+  world,
+} from "@roosterhill/connector/tiles";
 import type { Leg } from "../../journeys/legs";
 import type { Transitous } from "../../services/transitous";
 import { sketched } from "./map-part";
 import { stationsIn } from "./on-map";
-import { type Shape, shapesIn } from "./tiles";
 
 type Sketch = TransportOwn["sketch"];
 type Frame = NonNullable<Sketch["frame"]>;
-type Point = [x: number, y: number];
 
-export const TILES = "tiles.openfreemap.org";
 /** The size of the drawing, in its own units. */
 const [WIDE, HIGH] = [600, 270];
 /** Metres from side to side, at least; how much larger than the walk; and the room for a pin above it, for names under it. */
@@ -21,17 +27,6 @@ const [LEAST, ROOM, LOWER] = [1800, 2.4, 0.04];
 const MOST = 6000;
 /** What a card may hold of streets, in letters: without the smallest streets, else without any. */
 const LETTERS = 40_000;
-const MAX_ZOOM = 14;
-
-/** Where a place is on the world's square map, from 0 to 1. */
-const world = ({ lat, lon }: MapSpot): Point => {
-  const s = Math.sin((lat * Math.PI) / 180);
-  return [(lon + 180) / 360, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)];
-};
-const spotAt = ([x, y]: Point): MapSpot => ({
-  lat: (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI,
-  lon: x * 360 - 180,
-});
 
 /** The part of the world shown: the walk that comes first, else the first stop. */
 function frameOf(ways: Sketch["ways"]): { min: Point; size: number } | null {
@@ -41,7 +36,7 @@ function frameOf(ways: Sketch["ways"]): { min: Point; size: number } | null {
   const seen = (first.line ? [start] : first.points).map(world);
   const [xs, ys] = [seen.map((p) => p[0]), seen.map((p) => p[1])];
   const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const metre = 1 / (40_075_017 * Math.cos((start.lat * Math.PI) / 180));
+  const metre = metreAt(start.lat);
   const needs = Math.max(right - left, (bottom - top) * (WIDE / HIGH)) * ROOM;
   const size = Math.min(MOST * metre, Math.max(LEAST * metre, needs));
   return {
@@ -115,32 +110,18 @@ type Lines = Pick<Frame, "water" | "roads" | "streets" | "rails">;
 
 /** Water, roads and railways in a part of the world. */
 async function linesIn(fetcher: Fetch, { min, size }: { min: Point; size: number }): Promise<Lines> {
-  const read = async (url: string) => {
-    const answer = await fetcher(url);
-    if (!answer.ok) throw new Error(`${TILES} answered ${answer.status}`);
-    return answer;
-  };
-  const about: { tiles?: string[] } = await (await read(`https://${TILES}/planet`)).json();
-  const address = about.tiles?.[0] ?? "";
-  const zoom = Math.min(MAX_ZOOM, Math.floor(Math.log2(1 / size)));
-  const side = 2 ** zoom;
   const k = WIDE / size;
-  const [left, top] = min.map((v) => Math.floor(v * side)) as Point;
-  const right = Math.floor((min[0] + size) * side);
-  const bottom = Math.floor((min[1] + (size * HIGH) / WIDE) * side);
-  const wanted: Point[] = [];
-  for (let x = left; x <= right; x++) for (let y = top; y <= bottom; y++) wanted.push([x, y]);
-  const tiles = await Promise.all(
-    wanted.map(async ([x, y]) => {
-      const url = address.replace("{z}", `${zoom}`).replace("{x}", `${x}`).replace("{y}", `${y}`);
-      const tile = new Uint8Array(await (await read(url)).arrayBuffer());
-      const place = ([a, b]: Point): Point => [((x + a) / side - min[0]) * k, ((y + b) / side - min[1]) * k];
-      const layers = shapesIn(tile, ["water", "transportation"]);
-      const placed = (all: Shape[] = []) =>
-        all.map((s) => ({ ...s, parts: s.parts.map((p) => p.map(place)) }));
-      return { water: placed(layers.water), ways: placed(layers.transportation) };
-    }),
-  );
+  const max: Point = [min[0] + size, min[1] + (size * HIGH) / WIDE];
+  const zoom = Math.min(MAX_ZOOM, Math.floor(Math.log2(1 / size)));
+  const tiles = await eachTile(fetcher, { min, max, zoom }, (tile, onWorld) => {
+    const layers = shapesIn(tile, ["water", "transportation"]);
+    const place = (p: Point): Point => {
+      const [x, y] = onWorld(p);
+      return [(x - min[0]) * k, (y - min[1]) * k];
+    };
+    const placed = (all: Shape[] = []) => all.map((s) => ({ ...s, parts: s.parts.map((p) => p.map(place)) }));
+    return { water: placed(layers.water), ways: placed(layers.transportation) };
+  });
   const ways = tiles.flatMap((t) => t.ways).filter((s) => s.kind === "line");
   const of = (kinds: Set<string>) =>
     ways

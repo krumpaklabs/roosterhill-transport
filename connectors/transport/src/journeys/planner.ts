@@ -1,6 +1,6 @@
 import { cachedFetch } from "@roosterhill/connector/cached";
 import { outside } from "@roosterhill/connector/outside";
-import { TILES } from "../look/map/streets";
+import { TILES } from "@roosterhill/connector/tiles";
 import { freshFor } from "../services/cache";
 import { Transitous } from "../services/transitous";
 

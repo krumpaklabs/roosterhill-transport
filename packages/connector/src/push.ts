@@ -1,7 +1,7 @@
 import { SignJWT } from "jose";
 import type { Notice } from "./index";
+import type { News, Quiet } from "./news";
 import { type Fetch, outside } from "./outside";
-import type { News, Quiet } from "./settings";
 
 /**
  * Web Push without a payload (Fitness's rest alerts, Flights' price alerts, Transport's journey), so nothing needs

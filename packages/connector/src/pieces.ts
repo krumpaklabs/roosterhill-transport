@@ -38,3 +38,20 @@ export const sheet = (
   children: Inside,
   more: Partial<DrawnWindow> = {},
 ): DrawnWindow => ({ id, title, children, ...more });
+
+type DayField = { name: string; label: string; value?: string };
+/**
+ * The first and the last day of something, on months that scroll: drag from one to the other, or tap both. Without `to`
+ * it is one day. With an action of its own it sends once both are picked.
+ */
+export type DayRange = {
+  label: string;
+  from: DayField;
+  to?: DayField;
+  first: string;
+  last: string;
+  today?: string;
+  under?: Record<string, { text: string; good?: boolean }>;
+  /** Says how many nights are between them. */
+  nights?: boolean;
+};

@@ -6,7 +6,6 @@ import type {
   ConnectorWithGlance,
   ConnectorWithHome,
   ConnectorWithMap,
-  ConnectorWithSettings,
   ConnectorWithSuggest,
   ConnectorWithUndo,
   HomeAsk,
@@ -26,7 +25,6 @@ import { transportHome } from "./look/home";
 import { stationsIn } from "./look/map/on-map";
 import { transportPage } from "./look/page";
 import { suggestNear, suggestPlaces } from "./look/plan/suggest";
-import { transportSettings } from "./look/settings";
 import { MAY } from "./may";
 import { OLD_NAMES } from "./old-names";
 import { freshFor } from "./services/cache";
@@ -46,7 +44,6 @@ export default class TransportConnector
     ConnectorWithGlance,
     ConnectorWithHome,
     ConnectorWithMap,
-    ConnectorWithSettings,
     ConnectorWithSuggest,
     ConnectorWithUndo
 {
@@ -136,11 +133,6 @@ export default class TransportConnector
 
   async quiet(caller: Caller, hours: Quiet | null) {
     await transportStoreFor(this.env, caller.email).setQuiet(hours);
-  }
-
-  /** What a journey followed may tell, for What to be told in Settings. */
-  async settings(caller: Caller) {
-    return transportSettings(await transportStoreFor(this.env, caller.email).muted());
   }
 
   /** What the Person deleted in the last 7 days, for Settings. */

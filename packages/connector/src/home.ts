@@ -52,6 +52,8 @@ export type HomeAsk = {
 };
 
 export type HomeAnswer = {
+  /** Something that is going on right now, above all panels and there whatever they switched off. Left out when nothing is. */
+  going?: Inside;
   today?: HomeLine[];
   tomorrow?: HomeLine[];
   needs?: HomeNeed[];

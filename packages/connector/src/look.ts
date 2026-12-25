@@ -8,6 +8,7 @@ import type { MealsOwn } from "./own/meals";
 import type { NewsOwn } from "./own/news";
 import type { TransportOwn } from "./own/transport";
 import type { TvOwn } from "./own/tv";
+import type { DayRange } from "./pieces";
 
 /** Words, a piece, or a few of either. */
 export type Inside = string | Piece | (string | Piece)[];
@@ -18,6 +19,8 @@ export type Send = {
   fields?: Record<string, string>;
   /** A slow one (a flight search): shapes stand on the page while it runs, under this title. */
   wait?: string;
+  /** Under that title, what it is waiting for: "Asking the airlines, usually 5 to 10 seconds". */
+  meanwhile?: string;
   /** One the AI does: the window with this id opens and says so (its `working`), with a Stop, until the answer is in. */
   works?: string;
   /** One that goes to a site that sends the Person back (a bank): on an iPhone's home screen it opens this window instead (parts/form/leaves.ts). */
@@ -28,14 +31,15 @@ export type Send = {
 
 /**
  * What a button does: opens a window (`#<id>`), a page of the Connector's own or another site over https; sends
- * something; sends the form it stands in (`submit`, with its own `name` and `value` when it has them); copies words, or
+ * something; sends the form it stands in (`submit`, with its own `name` and `value` when it has them, and `anyway` also while
+ * something in it is still to fill in); copies words, or
  * with `share` hands them to the device's own share menu where it has one; or, in a chat card, sends the assistant a
  * message as the Person's own (`ask`).
  */
 export type Does =
   | { href: string }
   | { send: Send }
-  | { submit: true; name?: string; value?: string }
+  | { submit: true; name?: string; value?: string; anyway?: true }
   | { copy: string; share?: boolean }
   | { ask: string };
 
@@ -266,6 +270,8 @@ export type Pieces = {
   /** `small`: a button at the end of a row, whose title says what it is. */
   select: { label: string; name: string; options: PickOption[]; on: string; small?: boolean } & Sends;
   search: { label: string; name: string; value?: string } & Sends;
+  /** The last line of a list: what is typed goes on it with Enter, and the line is ready for the next one. */
+  "add-line": { label: string; name: string; maxlength?: number } & Sends;
   /** One of a long list the page has already, found as they type; a tap sends its value as `name`. `far`: only once searched for. */
   find: { label: string; name: string; none: string; send: Send; options: FindOption[]; children?: Inside };
   /** Two to four choices: links (`to`: each value's address), a field, or in a chat card what each says for the Person (`asks`). */
@@ -282,20 +288,11 @@ export type Pieces = {
     many?: boolean;
     across?: number;
   } & Sends;
-  /** One month; a day tapped sends `name` with its date. */
-  month: {
-    of: string;
-    name: string;
-    from?: string;
-    to?: string;
-    today?: string;
-    first?: string;
-    last?: string;
-    under?: Record<string, { text: string; good?: boolean }>;
-    /** The arrows beside its name, for the month before and after it. */
-    earlier?: Send;
-    later?: Send;
-  } & Sends;
+  /**
+   * The first and the last day of something, on months that scroll: drag from one to the other, or tap both. Without
+   * `to` it is one day. With an action of its own it sends once both are picked.
+   */
+  dates: DayRange & Sends;
   /** Sent along unseen. */
   hidden: { name: string; value: string };
   /** Photos of a few pages, taken or chosen one by one and made smaller first; the form's own button sends them. */

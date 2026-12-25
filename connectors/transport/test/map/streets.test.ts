@@ -1,37 +1,22 @@
+import { tileOf } from "@roosterhill/connector/testing/tiles";
+import { shapesIn } from "@roosterhill/connector/tiles";
 import { describe, expect, it, vi } from "vitest";
 import type { Leg } from "../../src/journeys/legs";
 import { cardMap } from "../../src/look/map/streets";
-import { shapesIn } from "../../src/look/map/tiles";
 import { HOME, madeUpPlanner, NOW } from "../made-up";
 
-const words = (s: string) => [...new TextEncoder().encode(s)];
-const size = (n: number): number[] => (n < 128 ? [n] : [(n % 128) + 128, ...size(Math.floor(n / 128))]);
-const part = (no: number, bytes: number[]) => [no * 8 + 2, ...size(bytes.length), ...bytes];
-const zigzag = (n: number) => size(n < 0 ? -n * 2 - 1 : n * 2);
-/** A tile with one line from a corner to the one across, in a layer. */
+/** A tile with one line from a corner to the one across and half back, in a layer. */
 const tile = (layer: string, kind: string) =>
-  new Uint8Array(
-    part(3, [
-      ...part(1, words(layer)),
-      ...part(2, [
-        ...part(2, [0, 0]),
-        ...[3 * 8, 2],
-        ...part(4, [
-          9,
-          ...zigzag(0),
-          ...zigzag(0),
-          18,
-          ...zigzag(4096),
-          ...zigzag(4096),
-          ...zigzag(-2048),
-          ...zigzag(0),
-        ]),
-      ]),
-      ...part(3, words("class")),
-      ...part(4, part(1, words(kind))),
-      ...[5 * 8, ...size(4096)],
-    ]),
-  );
+  tileOf(layer, [
+    {
+      points: [
+        [0, 0],
+        [1, 1],
+        [0.5, 1],
+      ],
+      tags: { class: kind },
+    },
+  ]);
 
 const planner = madeUpPlanner();
 const legs = async (): Promise<Leg[]> => {
