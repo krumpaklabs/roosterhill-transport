@@ -1,8 +1,8 @@
 // One journey: when to leave, its steps, what to take when it is missed, and its way on the map.
-import type { NewPage, NewWindow, Piece } from "@roosterhill/connector";
+import type { DrawnPage, DrawnWindow, Piece } from "@roosterhill/connector";
 import { endOf, liveJourney } from "../../follow/follow";
-import { journeyKey } from "../../journeys/journeys";
 import type { Journey, Leg } from "../../journeys/legs";
+import { journeyKey } from "../../journeys/legs";
 import { shortName } from "../../words";
 import {
   area,
@@ -29,7 +29,6 @@ import {
   titleOf,
   trackOf,
   until,
-  WAYS,
   zone,
 } from "../bits";
 import { stopsWindow } from "../follow/follow-part";
@@ -163,7 +162,7 @@ export function inWords(j: Journey) {
   return [`To ${endOf(j)}: leave ${clock(j.start)}, there ${clock(j.end)}.`, ...rides].join("\n");
 }
 
-const sendWindow = (j: Journey): NewWindow => {
+const sendWindow = (j: Journey): DrawnWindow => {
   const words = inWords(j);
   return sheet(
     "send",
@@ -184,7 +183,7 @@ const sendWindow = (j: Journey): NewWindow => {
   );
 };
 
-export async function journeyPage(k: Kept, n: number, { planner, now }: Tools): Promise<NewPage | null> {
+export async function journeyPage(k: Kept, n: number, { planner, now }: Tools): Promise<DrawnPage | null> {
   const plan = k.plan;
   const planned = plan?.journeys[n];
   if (!plan || !planned) return null;
@@ -229,7 +228,6 @@ export async function journeyPage(k: Kept, n: number, { planner, now }: Tools): 
     ...(later.length ? [area("If you miss it", own("ways", { rows: later.slice(0, LATER) }))] : []),
   ];
   return {
-    look: "new",
     title: `To ${shortName(plan.to)}`,
     short: "this journey",
     note: facts.filter(Boolean).join(", "),

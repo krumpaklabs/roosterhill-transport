@@ -1,13 +1,13 @@
-// The map of the new pages: to plan on, with the ways there, with one journey, and with the one being followed.
+// The map of the pages: to plan on, with the ways there, with one journey, and with the one being followed.
 import type { MapSpot, Piece, Send } from "@roosterhill/connector";
 import type { Followed } from "@roosterhill/connector/own/transport";
 import { type Journey, type Leg, spotOf } from "../../journeys/legs";
 import { MAX_ROUTES } from "../../load";
-import { callsOf, viewOf, waysOf } from "../../page/map";
 import { lineColour } from "../../stations/lines";
 import { metres } from "../../stations/same-station";
 import { does, isWalk, own, routeIcon, sends, whereOf, zone } from "../bits";
 import type { Kept } from "../read";
+import { callsOf, viewOf, waysOf } from "./on-map";
 
 /** From, To, the kept routes, when, and Go, over the map. */
 function panel(k: Kept) {
@@ -38,7 +38,7 @@ function panel(k: Kept) {
 
 export function mapPart(
   k: Kept,
-  size: "plan" | "ways" | "journey",
+  size: "plan" | "ways" | "journey" | "home",
   {
     journey,
     follow,
@@ -53,8 +53,9 @@ export function mapPart(
     ...(spot ? { at: spot } : {}),
   });
   const tz = journey && zone(journey);
+  const alone = size === "journey" || size === "home";
   // A journey opens on the walk it starts with, where one is now; the rest is a move of the map away.
-  const walk = size === "journey" && !follow && isWalk(legs[0]) ? [start, spotOf(legs[0]?.to)] : [];
+  const walk = alone && !follow && isWalk(legs[0]) ? [start, spotOf(legs[0]?.to)] : [];
   const ahead = legs[1]?.stops[0]?.at;
   const [, first] = walk;
   // With the way on from there, where the next stop is near.
@@ -67,8 +68,8 @@ export function mapPart(
     view: viewOf(k.country, at ?? k.stops[0]),
     ...(tz ? { tz } : {}),
     // One journey is where it goes, whatever From and To have become since.
-    from: asEnd(from, size === "journey" || follow ? start : (whereOf(from) ?? start)),
-    to: asEnd(to, size === "journey" || follow ? end : (whereOf(to) ?? end)),
+    from: asEnd(from, alone || follow ? start : (whereOf(from) ?? start)),
+    to: asEnd(to, alone || follow ? end : (whereOf(to) ?? end)),
     ways: waysOf(legs),
     calls: callsOf(legs),
     ...(open.length ? { open } : {}),

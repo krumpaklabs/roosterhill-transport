@@ -1,5 +1,5 @@
 // From, To, when and how, the country, and what to be told on the way.
-import type { Inside, NewWindow, Piece } from "@roosterhill/connector";
+import type { DrawnWindow, Inside, Piece } from "@roosterhill/connector";
 import { COUNTRIES } from "../../countries";
 import type { End, TravelKind } from "../../data";
 import type { Kind } from "../../follow/notices";
@@ -16,7 +16,7 @@ function routeEnds(k: Kept): { title: string; icon: string; end: End }[] {
   return ends.filter((e, i) => ends.findIndex((o) => o.end.place === e.end.place) === i).slice(0, 4);
 }
 
-function placeWindow(k: Kept, end: "from" | "to", again: boolean): NewWindow {
+function placeWindow(k: Kept, end: "from" | "to", again: boolean): DrawnWindow {
   const pick = (e: End) => {
     const at = e.at ?? spotIn(e.place);
     return does("place", {
@@ -73,7 +73,7 @@ export const placeWindows = (k: Kept, again = false) => [
 ];
 
 /** When to go: now, or a day and a time to leave at or be there by. */
-export function whenWindow(k: Kept, today: string): NewWindow {
+export function whenWindow(k: Kept, today: string): DrawnWindow {
   const { when, day, time } = k.draft;
   return sheet(
     "when",
@@ -113,7 +113,7 @@ const CHANGE = [
 export const travelSays = ({ travel: t }: Kept) =>
   `Walk up to ${t.walk} min, ${t.changes === 0 ? "no changes" : `at most ${t.changes} ${t.changes === 1 ? "change" : "changes"}`}`;
 
-export function howWindow(k: Kept, again = false): NewWindow {
+export function howWindow(k: Kept, again = false): DrawnWindow {
   const t = k.travel;
   return sheet(
     "how",
@@ -161,7 +161,7 @@ export function howWindow(k: Kept, again = false): NewWindow {
   );
 }
 
-export function countryWindow(k: Kept): NewWindow {
+export function countryWindow(k: Kept): DrawnWindow {
   const of = (code: string) => ({ value: code, label: COUNTRIES[code] ?? code });
   const recent = k.recent.filter((c) => c in COUNTRIES);
   const all = Object.keys(COUNTRIES)
@@ -217,13 +217,14 @@ const TELLS: [Kind, string, string][] = [
   ["cancelled", "Cancelled", "x"],
 ];
 
-export const tellWindow = (k: Kept): NewWindow =>
+/** `quiet`: the kinds the Person doesn't want. In Settings the window has an id of its own. */
+export const tellWindow = (quiet: Kind[], id = "tell"): DrawnWindow =>
   sheet(
-    "tell",
+    id,
     "A journey you follow",
     list(
       TELLS.map(([kind, label, icon]) => {
-        const on = !k.quiet.includes(kind);
+        const on = !quiet.includes(kind);
         return line(label, {
           icon,
           end: { part: "switch", on, label, send: does("tell", { kind, on: on ? "" : "1" }) },

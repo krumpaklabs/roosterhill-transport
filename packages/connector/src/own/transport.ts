@@ -1,5 +1,5 @@
 import type { Inside, Send } from "../look";
-import type { LineColour, MapSpot, PlanMapBlock } from "../transit";
+import type { LineColour, MapSpot } from "../places";
 
 /** A line as its sign shows it: its short name in its own colours. */
 export type LineBadge = { label: string; line: LineColour };
@@ -44,7 +44,11 @@ export type WayRow = {
 /** From or To: the words, the place as the planner knows it, and where it is. */
 export type PlanEnd = { value?: string; id?: string; at?: MapSpot };
 
-type Sketched = Pick<PlanMapBlock, "calls"> & {
+/** A stop a journey calls at; `change` where one gets on or off. */
+type Called = { name: string; at: MapSpot; change?: boolean };
+
+type Sketched = {
+  calls: Called[];
   label: string;
   /** Each leg's points, in its line's colour; a walk has none. */
   ways: { points: MapSpot[]; line?: LineColour }[];
@@ -64,7 +68,7 @@ type SketchFrame = {
 };
 
 type Boxed = { mark: StepMark; title: string; note?: string; until?: string };
-/** One step of a journey followed. The browser moves from one to the next (kit/follow), so each says all it needs. */
+/** One step of a journey followed. The browser moves from one to the next (own/transport/follow), so each says all it needs. */
 export type FollowedStep = Boxed & {
   /** Over the panel, in the place of its title: "You are there". */
   head?: string;
@@ -74,7 +78,7 @@ export type FollowedStep = Boxed & {
   calls?: string[];
   next?: Boxed;
   ahead: { mark: StepMark; text: string; time: string }[];
-  /** How the Person's location tells this step is over (transit.ts, FollowStep). */
+  /** How the Person's location tells this step is over (connectors/transport/src/follow/follow.ts, FollowStep). */
   over?: { at: MapSpot; from: string; way?: MapSpot[] };
   /** In the place of Next: what to do about a ride that doesn't go. On the last step it stands above Done. */
   instead?: { label: string; send: Send };
@@ -99,14 +103,24 @@ export type Followed = {
   steps: FollowedStep[];
 };
 
-/** What only this Connector draws in the new look: each name with its data (docs/parts.md, "What only one Connector draws"). */
+/** What only this Connector draws: each name with its data (docs/parts.md, "What only one Connector draws"). */
 export type TransportOwn = {
   /**
-   * The map (kit/plan-map): the stops around, and the journey from A to B. `panel` lies over it to plan with, `follow` to
+   * The map (maps/plan-map): the stops around, and the journey from A to B. `panel` lies over it to plan with, `follow` to
    * follow a journey with. A tap on a stop sends the action `station` with its `id`, `name` and `at`.
    */
-  map: Pick<PlanMapBlock, "title" | "view" | "tz" | "ways" | "calls"> & {
-    size: "plan" | "ways" | "journey";
+  map: {
+    /** For screen readers: the map has no title on the page. */
+    title: string;
+    /** What it shows when there is no journey on it. */
+    view: MapSpot & { zoom: number };
+    /** The clock its times are on (Europe/Amsterdam), when it is known. */
+    tz?: string;
+    /** The journey leg by leg: its `shape` (a polyline at six decimals), or a straight line when nobody knows its way. */
+    ways: ({ line?: LineColour } & ({ shape: string } | { between: [MapSpot, MapSpot] }))[];
+    calls: Called[];
+    /** `home`: over the whole width of its panel on Home. */
+    size: "plan" | "ways" | "journey" | "home";
     from: PlanEnd;
     to: PlanEnd;
     station?: string;

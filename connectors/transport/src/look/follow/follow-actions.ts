@@ -1,10 +1,10 @@
 // Following a journey, taking another way when a ride doesn't go, and the way back.
 import { ArgError } from "@roosterhill/connector/args";
+import { readPushSubscription } from "@roosterhill/connector/push";
 import type { Following } from "../../data";
 import { over } from "../../follow/follow";
 import { stepOn } from "../../follow/rides";
-import { journeyKey } from "../../journeys/journeys";
-import { type Journey, type Leg, minutesBetween, spotOf } from "../../journeys/legs";
+import { type Journey, journeyKey, type Leg, minutesBetween, spotOf } from "../../journeys/legs";
 import { isSpot, isWalk, PAGE, ridesOf, WAYS } from "../bits";
 import type { Doing } from "../doing";
 import { routePlan } from "../plan/plan-actions";
@@ -49,6 +49,31 @@ const placeOf = (p: Leg["from"] | Leg["to"] | undefined) => {
 };
 
 export const followActions: Record<string, Doing> = {
+  "follow-step": async ({ store, now }, fields) => {
+    const at = Math.min(Number(fields.at) || now.getTime(), now.getTime());
+    await store.followStep(fields.key ?? "", Number(fields.step), at);
+    return { redirect: PAGE };
+  },
+
+  "follow-stop": async ({ store }, { key = "" }) => {
+    await store.stopFollowing(key);
+    return { redirect: PAGE };
+  },
+
+  /** Notifications off, on the phone it was pressed on. The subscription itself turns them on. */
+  "follow-notify": async ({ store }, { endpoint }) => {
+    await store.stopNotifying(endpoint);
+    return { redirect: PAGE };
+  },
+
+  /** Only a browser's own push service: the store calls this address while a journey is followed. */
+  "push-subscribe": async ({ store }, fields) => {
+    const sub = readPushSubscription(fields);
+    if (!sub) throw new ArgError("This browser can't get notifications.");
+    await store.addPushSubscription(sub);
+    return { redirect: PAGE };
+  },
+
   "follow-way": async (tools, { way }) => {
     const { plan, draft, country } = await readKept(tools.store, tools.now);
     const journey = plan?.journeys.find((j, i) => journeyKey(j, i) === way);

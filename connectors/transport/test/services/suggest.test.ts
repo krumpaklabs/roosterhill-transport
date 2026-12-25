@@ -1,10 +1,10 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { suggestStops } from "../../src/load";
-import { act } from "../../src/page/actions";
+import { act } from "../../src/look/actions";
 import { Transitous } from "../../src/services/transitous";
 import { transportStoreFor } from "../../src/store";
-import { fakeTransitous, GEOCODE, PLAN } from "../fake";
+import { fakeTransitous, GEOCODE } from "../fake";
 
 let n = 0;
 const store = () => transportStoreFor(env, `suggest${++n}@example.com`);
@@ -74,31 +74,17 @@ describe("stops suggested as the Person types", () => {
     expect(new URL(asked[0]?.url ?? "").searchParams.get("language")).toBe("sr-Latn");
   });
 
-  it("plans from the stop picked in the list, not from a guess at its name, and remembers it", async () => {
+  it("keeps a route between the stops picked in the list, and looks a typed name up", async () => {
     const me = store();
-    const { planner, asked } = watched({ "/api/v1/geocode": GEOCODE, "/api/v6/plan": PLAN });
-    const fields = {
-      from: "Overtoom",
-      fromId: "nl-picked:9",
-      to: "Utrecht Centraal",
-      toId: "nl-picked:10",
-      when: "0",
-    };
-    expect(await act(me, planner, "plan", fields)).toEqual({ redirect: "/c/transport#journeys" });
-    const url = new URL(asked.at(-1)?.url ?? "");
-    expect(url.searchParams.get("fromPlace")).toBe("nl-picked:9");
-    expect(url.searchParams.get("toPlace")).toBe("nl-picked:10");
-    expect(asked.some((r) => r.url.includes("/geocode"))).toBe(false);
-    expect(JSON.parse((await me.memo("plan")) ?? "{}")).toMatchObject({
-      fromId: "nl-picked:9",
-      toId: "nl-picked:10",
-    });
-  });
-
-  it("ignores a picked id with spaces in it and looks the name up instead", async () => {
-    const me = store();
-    const { planner, asked } = watched({ "/api/v1/geocode": GEOCODE, "/api/v6/plan": PLAN });
-    await act(me, planner, "plan", { from: "Overtoom", fromId: "not an id", to: "1,2", when: "0" });
-    expect(new URL(asked.at(-1)?.url ?? "").searchParams.get("fromPlace")).toBe("nl-OpenOV_stoparea:1");
+    const { planner, asked } = watched({ "/api/v1/geocode": GEOCODE });
+    const save = (fields: Record<string, string>) =>
+      act({ store: me, planner, now: new Date() }, "route-save", fields);
+    await save({ name: "Work", from: "Overtoom", fromId: "nl-picked:9", to: "Dam", toId: "nl-picked:10" });
+    expect(asked).toHaveLength(0);
+    await save({ name: "Back", from: "Overtoom", fromId: "nl-picked:10", to: "Overtoom" });
+    expect((await me.routes()).map((r) => [r.from.place, r.to.place])).toEqual([
+      ["nl-picked:9", "nl-picked:10"],
+      ["nl-picked:10", "nl-OpenOV_stoparea:1"],
+    ]);
   });
 });

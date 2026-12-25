@@ -7,7 +7,7 @@
 
 export type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
-export type OutsideLimits = {
+type OutsideLimits = {
   /** How long the source gets to answer, headers and body together. */
   ms?: number;
   /** The largest answer read, in bytes. */
@@ -18,7 +18,7 @@ export type OutsideLimits = {
  * Where a call may go: these host names, or those a check allows. `ANY_SITE` is only for an address the Person
  * themselves saw and chose, never for one an Agent sent.
  */
-export type Hosts = readonly string[] | ((url: URL) => boolean);
+type Hosts = readonly string[] | ((url: URL) => boolean);
 
 /** Any public site but RoosterHill itself. */
 export const ANY_SITE: Hosts = ({ hostname }) =>
@@ -28,8 +28,8 @@ export const ANY_SITE: Hosts = ({ hostname }) =>
 const HOPS = 3;
 const MOVED = [301, 302, 303, 307, 308];
 
-export const OUTSIDE_MS = 10_000;
-export const OUTSIDE_BYTES = 8 * 1024 * 1024;
+const OUTSIDE_MS = 10_000;
+const OUTSIDE_BYTES = 8 * 1024 * 1024;
 
 /**
  * Thrown when a source was too slow, sent too much, or is none this call may reach. The message names the host, never

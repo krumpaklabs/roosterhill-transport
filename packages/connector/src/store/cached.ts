@@ -1,4 +1,4 @@
-import type { Fetch } from "./outside";
+import type { Fetch } from "../outside";
 
 /**
  * Fetches through this data centre's cache, so the same question asked again soon (a page reload, two tools in one

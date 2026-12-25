@@ -1,8 +1,8 @@
 import { env } from "cloudflare:workers";
-import type { NewPage } from "@roosterhill/connector";
+import type { DrawnPage } from "@roosterhill/connector";
 import { describe, expect, it } from "vitest";
-import { LOOKS, newAct } from "../src/look/actions";
-import { newPage } from "../src/look/page";
+import { act, LOOKS } from "../src/look/actions";
+import { transportPage } from "../src/look/page";
 import type { Tools } from "../src/look/plan/plans";
 import { suggestNear, suggestPlaces } from "../src/look/plan/suggest";
 import { Transitous, TransitousError } from "../src/services/transitous";
@@ -11,20 +11,20 @@ import { fakeTransitous, PLAN } from "./fake";
 import { HOME, NOW, type Scene, STOPS } from "./made-up";
 import { page, person, tap } from "./people";
 
-// What the new pages do for a Person when they press something, with their real store.
+// What the pages do for a Person when they press something, with their real store.
 
 let n = 0;
 const me = (scene: Scene = {}) => person(scene, NOW, transportStoreFor(env, `look${++n}@example.com`));
 const refused = async (of: Tools, action: string, fields: Record<string, string> = {}) =>
-  (await newAct(of, action, fields))?.notice;
+  (await act(of, action, fields))?.notice;
 const memo = async (of: Tools, key: "draft" | "plan" | "travel" | "follow") =>
   JSON.parse((await of.store.memo(key)) ?? "null");
 const id = (name: string) => STOPS[name]?.id ?? "";
 const UTRECHT = { end: "to", place: "nl-OpenOV_stoparea:utrecht", name: "Utrecht Centraal", at: "" };
 const FROM_HOME = { end: "from", place: HOME.place, name: HOME.name, at: HOME.place };
-const windows = (p: NewPage) => (p.windows ?? []).map((w) => w.id);
+const windows = (p: DrawnPage) => (p.windows ?? []).map((w) => w.id);
 
-describe("planning on the new pages", () => {
+describe("planning on the pages", () => {
   it("keeps From and To as they are picked, turns them round, and plans them on Go", async () => {
     const of = await me();
     await tap(of, "place", FROM_HOME);
@@ -54,7 +54,7 @@ describe("planning on the new pages", () => {
       expect((await refused(of, "place", { ...UTRECHT, place }))?.kind, place.slice(0, 9)).toBe("error");
     expect((await refused(of, "when", { when: "leave", time: "25:00" }))?.text).toBe("Choose a time.");
     expect((await refused(of, "page", { which: "later" }))?.text).toBe("Plan the journey again.");
-    expect(await newAct(of, "toString", {})).toBeUndefined();
+    expect((await refused(of, "toString"))?.kind).toBe("error");
   });
 
   it("says when the first one goes when there is no way at that time", async () => {
@@ -75,7 +75,7 @@ describe("planning on the new pages", () => {
     const asking = { ...of, planner: new Transitous(fake.fetcher) };
     const asked = () =>
       new URL(fake.asked.filter((r) => r.url.includes("/plan")).at(-1)?.url ?? "").searchParams;
-    await newAct(asking, "go", { route: "Work" });
+    await act(asking, "go", { route: "Work" });
     expect(asked().get("pedestrianProfile")).toBeNull();
     await tap(of, "travel", {
       "take-train": "on",
@@ -91,7 +91,7 @@ describe("planning on the new pages", () => {
       extra: 0,
       stepFree: true,
     });
-    await newAct(asking, "go", { route: "Work" });
+    await act(asking, "go", { route: "Work" });
     expect(asked().get("maxTransfers")).toBe("1");
     expect(asked().get("pedestrianProfile")).toBe("WHEELCHAIR");
     expect(asked().get("transitModes")).not.toContain("BUS");
@@ -299,8 +299,8 @@ describe("the new page", () => {
 
   it("is the page itself for a way of a plan that is gone, and nothing for another address", async () => {
     const of = await me();
-    for (const sub of ["way-0", "ways"]) expect((await newPage(of, sub))?.title, sub).toBe("Transport");
-    for (const sub of ["way--1", "way-x", "other"]) expect(await newPage(of, sub), sub).toBeNull();
+    for (const sub of ["way-0", "ways"]) expect((await transportPage(of, sub))?.title, sub).toBe("Transport");
+    for (const sub of ["way--1", "way-x", "other"]) expect(await transportPage(of, sub), sub).toBeNull();
   });
 
   it("says a kept route in trouble at the top, with what to take instead", async () => {
@@ -319,16 +319,16 @@ describe("the new page", () => {
 
   it("lists as looks only what keeps nothing but what the page shows", async () => {
     const of = await me();
-    const before = [await of.store.stops(), await of.store.routes(), await of.store.quiet()];
+    const before = [await of.store.stops(), await of.store.routes(), await of.store.muted()];
     for (const look of LOOKS)
-      await newAct(of, look, {
+      await act(of, look, {
         ...UTRECHT,
         id: id("Dam"),
         q: "dam",
         trip: "spr-08:12",
         time: NOW.toISOString(),
       });
-    expect([await of.store.stops(), await of.store.routes(), await of.store.quiet()]).toEqual(before);
+    expect([await of.store.stops(), await of.store.routes(), await of.store.muted()]).toEqual(before);
     expect(await memo(of, "follow")).toBeNull();
   });
 });

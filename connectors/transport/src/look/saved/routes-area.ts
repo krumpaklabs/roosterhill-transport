@@ -1,5 +1,5 @@
 // Your routes: the journey to take now on each, what goes wrong on them, and the windows to change one.
-import type { NewWindow, Piece } from "@roosterhill/connector";
+import type { DrawnWindow, Piece } from "@roosterhill/connector";
 import type { RouteNow } from "../../data";
 import type { Journey } from "../../journeys/legs";
 import type { SavedRoute } from "../../store";
@@ -74,8 +74,8 @@ export function routesArea(routes: RouteNow[], down = false): Piece {
   );
 }
 
-/** At the top of the page while a kept route has trouble: what goes wrong and what to take instead. */
-export function troubleAreas(routes: RouteNow[]): Piece[] {
+/** The kept routes in trouble: what goes wrong, what to take instead, and the button that opens it. */
+export function troubles(routes: RouteNow[]) {
   return routes.flatMap((r) => {
     const t = troubleOf(r);
     if (!t || !r.journey) return [];
@@ -87,28 +87,25 @@ export function troubleAreas(routes: RouteNow[]): Piece[] {
       : slower > 0
         ? `The ${name} is ${slower} min slower`
         : `The ${name} at ${clockOf(t.other as Journey)(by.from.time)} goes`;
-    return [
-      area(r.route.name, [
-        own("now", { icon: "triangle-alert", tone: "bad", title: t.title, note }),
-        {
-          part: "buttons",
-          children: [
-            ...(by
-              ? [
-                  sends(
-                    `Take the ${name}`,
-                    does("route-open", { route: r.route.name, start: (t.other as Journey).start }),
-                    { kind: "main" },
-                  ),
-                ]
-              : []),
-            sends("All ways", does("go", { route: r.route.name })),
-          ],
-        },
-      ]),
-    ];
+    const take = by
+      ? sends(
+          `Take the ${name}`,
+          does("route-open", { route: r.route.name, start: (t.other as Journey).start }),
+          { kind: "main" },
+        )
+      : undefined;
+    return [{ route: r.route.name, title: t.title, note, take }];
   });
 }
+
+/** At the top of the page while a kept route has trouble. */
+export const troubleAreas = (routes: RouteNow[]): Piece[] =>
+  troubles(routes).map(({ route, title, note, take }) =>
+    area(route, [
+      own("now", { icon: "triangle-alert", tone: "bad", title, note }),
+      { part: "buttons", children: [...(take ? [take] : []), sends("All ways", does("go", { route }))] },
+    ]),
+  );
 
 const dayOf = (iso: string, tz: string | undefined, now: Date) => {
   const say = (d: Date, how: Intl.DateTimeFormatOptions) =>
@@ -132,7 +129,7 @@ const when = (n: Told, now: Date) => {
 };
 
 /** Disruptions, behind More, and a window for each notice. */
-export function disruptionWindows(routes: RouteNow[], now: Date, tz: string | undefined): NewWindow[] {
+export function disruptionWindows(routes: RouteNow[], now: Date, tz: string | undefined): DrawnWindow[] {
   const notices = noticesOf(routes);
   const longer = (name: string) => {
     const j = routes.find((r) => r.route.name === name)?.journey;
@@ -191,7 +188,7 @@ export function routeWindow(
   id: string,
   route: Partial<SavedRoute>,
   back?: { href: string; label: string },
-): NewWindow {
+): DrawnWindow {
   const { name, from, to, leaves = "" } = route;
   const end = (e: SavedRoute["from"] | undefined) => (e ? { value: shortName(e.name), id: e.place } : {});
   const times = leaves && !HALF_HOURS.includes(leaves) ? [leaves, ...HALF_HOURS] : HALF_HOURS;
@@ -239,7 +236,7 @@ export function routeWindow(
 }
 
 /** Every kept route, and a window for each. */
-export const routeWindows = (routes: SavedRoute[]): NewWindow[] => [
+export const routeWindows = (routes: SavedRoute[]): DrawnWindow[] => [
   sheet(
     "routes",
     "Your routes",

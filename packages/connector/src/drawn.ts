@@ -1,4 +1,4 @@
-import type { NewCard, NewPage } from "./look";
+import type { DrawnCard, DrawnPage } from "./look";
 import type { MayLines } from "./may";
 
 /**
@@ -9,8 +9,6 @@ import type { MayLines } from "./may";
 export type Drawn = {
   /** What it is, "Log weight"; also the picture's file name. */
   name: string;
-  /** What the Connector sends. */
-  shows: NewPage | NewCard;
   /** What an assistant may do there: then its page has the window "may" (`may()`, docs/mcp.md). */
   may?: MayLines;
   /** A page that is another place in the menu than the Connector's own, by its part of the address ("lights"). */
@@ -23,4 +21,7 @@ export type Drawn = {
   drawnTab?: string;
   /** The window to open there, by its name in the tap version (`data-win` in its file). */
   drawnWindow?: string;
-};
+} & ({ /** The page the Connector sends. */ shows: DrawnPage; card?: undefined } | Card);
+
+/** What it sends to a chat. */
+type Card = { card: DrawnCard; shows?: undefined };

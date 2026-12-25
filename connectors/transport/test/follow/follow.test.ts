@@ -1,11 +1,9 @@
 import { env } from "cloudflare:workers";
-import type { PageWindow, PlanFollow } from "@roosterhill/connector";
 import { describe, expect, it } from "vitest";
-import { liveJourney, stepsOf } from "../../src/follow/follow";
-import type { Journey, Leg } from "../../src/journeys/legs";
+import { liveJourney } from "../../src/follow/follow";
+import { type Journey, journeyKey, type Leg } from "../../src/journeys/legs";
 import { loadPage } from "../../src/load";
-import { act } from "../../src/page/actions";
-import { transportPage } from "../../src/page/page";
+import { act } from "../../src/look/actions";
 import { freshFor } from "../../src/services/cache";
 import { Transitous, TransitousError } from "../../src/services/transitous";
 import { transportStoreFor } from "../../src/store";
@@ -64,51 +62,6 @@ const JOURNEY: Journey = {
   legs: [TRAM, WALK, TRAIN],
 };
 
-describe("a journey's steps", () => {
-  it("say what to do next, and what comes after it", () => {
-    const steps = stepsOf(JOURNEY);
-    expect(steps.map((s) => [s.title, s.detail, s.ahead.map((a) => `${a.time} ${a.text}`)])).toEqual([
-      [
-        "Tram 25 leaves",
-        "From Kronenburg · 15:18",
-        ["15:26 Change at Station Zuid", "15:33 Sprinter from track 2", "15:43 Diemen Zuid"],
-      ],
-      [
-        "Get off at Station Zuid",
-        "15:26",
-        ["15:26 Walk to track 2, 3 min", "15:33 Sprinter to Lelystad Centrum", "15:43 Diemen Zuid"],
-      ],
-      ["Sprinter from track 2", "3 min walk · 15:33", ["15:43 Diemen Zuid"]],
-      ["Get off at Diemen Zuid", "15:43", []],
-      ["You have arrived", "25 min · 1 change", []],
-    ]);
-    expect(steps[0]?.sub).toBe("Arrive 15:43 · on time");
-    expect(steps[1]?.calls).toEqual([at("14:19"), at("14:26")]);
-    expect(steps[0]?.over?.way).toHaveLength(3);
-  });
-
-  it("end with the walk when the journey does", () => {
-    const steps = stepsOf({
-      ...JOURNEY,
-      end: at("14:29"),
-      legs: [TRAM, { ...WALK, to: { ...WALK.to, name: "Office", lat: 52.33, lon: 4.87 } }],
-    });
-    expect(steps.map((s) => s.title)).toEqual([
-      "Tram 25 leaves",
-      "Get off at Station Zuid",
-      "Walk to Office",
-      "You have arrived",
-    ]);
-    expect(steps[1]?.ahead.map((a) => a.text)).toEqual(["Walk 3 min", "Office"]);
-  });
-
-  it("warn of a ride that is cancelled, only while it is still to come", () => {
-    const steps = stepsOf({ ...JOURNEY, legs: [{ ...TRAM, cancelled: true }, WALK, TRAIN] });
-    expect(steps.map((s) => s.warn ?? false)).toEqual([true, false, false, false, false]);
-    expect(steps[0]?.sub).toBe("Tram 25 at 15:18 is cancelled");
-  });
-});
-
 const run = (leg: Leg): Journey => ({ ...JOURNEY, legs: [leg] });
 
 describe("a journey's times now", () => {
@@ -146,10 +99,6 @@ describe("a journey's times now", () => {
     // Its run wasn't found: as it was planned.
     expect(live.legs[2]).toEqual(TRAIN);
     expect(live.start).toBe(at("14:26"));
-    const steps = stepsOf(live);
-    expect(steps[1]).toMatchObject({ sub: "You may miss Sprinter at 15:33", warn: true });
-    // On the Sprinter there is nothing left to miss.
-    expect(steps[3]).toMatchObject({ sub: "Arrive 15:43 · on time" });
   });
 
   it("find a train that was moved to another platform, which is another stop", async () => {
@@ -163,10 +112,10 @@ describe("a journey's times now", () => {
       { trip: async () => moved },
       { journey: { ...JOURNEY, legs: [train] }, step: 0 },
     );
-    expect(stepsOf(live)[0]).toMatchObject({
-      title: "Sprinter from track 5",
-      detail: "From Amsterdam Zuid · 14:39",
-      sub: "Arrive 14:49 · 6 min late",
+    expect(live.legs[0]).toMatchObject({
+      from: { track: "5", time: at("14:39") },
+      to: { time: at("14:49") },
+      delayMin: 6,
     });
   });
 
@@ -227,38 +176,35 @@ const planner = () =>
   );
 type Store = ReturnType<typeof store>;
 
-const page = async (me: Store, now = NOW) => transportPage(await loadPage(me, planner(), now));
-const follow = async (me: Store, now = NOW): Promise<PlanFollow | undefined> => {
-  const [map] = (await page(me, now)).blocks;
-  return map?.kind === "plan-map" ? map.follow : undefined;
-};
-const buttons = (w: PageWindow | undefined) =>
-  (w?.controls ?? []).flatMap((c) => (c.kind === "button" ? [c] : []));
+const follow = async (me: Store, now = NOW) => (await loadPage(me, planner(), now)).follow;
 const press = async (me: Store, action: string, fields: Record<string, string>, now = NOW) =>
-  act(me, planner(), action, fields, now);
+  act({ store: me, planner: planner(), now }, action, fields);
+const place = (end: string, name: string, id: string) => ({ end, name, place: id });
 
-/** A planned journey, followed with the button in its window. */
+/** A planned journey, followed with the button on its page. */
+async function followOne(me: Store) {
+  await press(me, "place", place("from", "Overtoom", "a:1"));
+  await press(me, "place", place("to", "Utrecht Centraal", "b:2"));
+  await press(me, "go", {});
+  const plan = JSON.parse((await me.memo("plan")) ?? "null");
+  const way = journeyKey(plan.journeys[0], 0);
+  expect(await press(me, "follow-way", { way })).toEqual({ redirect: "/c/transport" });
+  return way;
+}
 async function following() {
   const me = store();
-  await press(me, "plan", { from: "Overtoom", fromId: "a:1", to: "Utrecht Centraal", toId: "b:2" });
-  const window = (await page(me)).windows?.find((w) => w.id === "journey-0");
-  const [save, go] = buttons(window);
-  expect([save?.label, go?.label]).toEqual(["Save as route", "Follow"]);
-  const fields = go?.form?.fields ?? {};
-  expect(await press(me, "follow", fields)).toEqual({ redirect: "/c/transport" });
-  return { me, key: fields.key ?? "" };
+  return { me, key: await followOne(me) };
 }
 
 describe("following a journey", () => {
-  it("shows its steps over the map without keeping a route, until it is stopped", async () => {
+  it("goes on without keeping a route, until it is stopped", async () => {
     const { me, key } = await following();
     expect(await me.routes()).toEqual([]);
-    expect(await follow(me)).toMatchObject({ key, title: "To Utrecht Centraal", step: 0, all: "#following" });
-    expect((await page(me)).windows?.some((w) => w.id === "following")).toBe(true);
+    expect(await follow(me)).toMatchObject({ key, step: 0 });
     await press(me, "follow-stop", { key: "another" });
-    expect(await follow(me)).toBeDefined();
+    expect(await follow(me)).not.toBeNull();
     await press(me, "follow-stop", { key });
-    expect(await follow(me)).toBeUndefined();
+    expect(await follow(me)).toBeNull();
   });
 
   it("keeps the step from the device that was there last", async () => {
@@ -280,16 +226,14 @@ describe("following a journey", () => {
 
   it("waits in its own country, and is gone some hours after it ended", async () => {
     const { me } = await following();
-    expect(await follow(me, new Date("2026-12-21T10:30:00Z"))).toBeDefined();
-    expect(await follow(me, new Date("2026-12-21T11:30:00Z"))).toBeUndefined();
+    expect(await follow(me, new Date("2026-12-21T10:30:00Z"))).not.toBeNull();
+    expect(await follow(me, new Date("2026-12-21T11:30:00Z"))).toBeNull();
     await me.setCountry("NL");
-    await press(me, "plan", { from: "Overtoom", fromId: "a:1", to: "Utrecht Centraal", toId: "b:2" });
-    const again = (await page(me)).windows?.find((w) => w.id === "journey-0");
-    await press(me, "follow", buttons(again)[1]?.form?.fields ?? {});
+    await followOne(me);
     await me.setCountry("RS");
-    expect(await follow(me)).toBeUndefined();
+    expect(await follow(me)).toBeNull();
     await me.setCountry("NL");
-    expect(await follow(me)).toBeDefined();
+    expect(await follow(me)).not.toBeNull();
   });
 
   it("asks for the kept stops and routes once in five minutes meanwhile, and for no other vehicle", async () => {
@@ -312,53 +256,10 @@ describe("following a journey", () => {
     expect([fresh("plan", now), fresh("stoptimes", now)]).toEqual([60, 30]);
   });
 
-  it("says the next one to take instead, planned again only after five minutes", async () => {
-    const { me, key } = await following();
-    // The same journeys, each a quarter of an hour later.
-    const later = JSON.parse(
-      JSON.stringify(PLAN)
-        .replace(/T(\d\d):(\d\d):00Z/g, (_, h, m) => {
-          const t = Number(h) * 60 + Number(m) + 15;
-          return `T${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}:00Z`;
-        })
-        .replaceAll('"tripId":"', '"tripId":"later-'),
-    );
-    const working = fakeTransitous({ "/api/v6/plan": later });
-    const step = async (minutes: number, fake = working) => {
-      const now = new Date(NOW.getTime() + minutes * 60_000);
-      const [map] = transportPage(await loadPage(me, new Transitous(fake.fetcher), now)).blocks;
-      const f = map?.kind === "plan-map" ? map.follow : undefined;
-      return f?.steps[f.step];
-    };
-    const first = await step(0);
-    expect(first?.next).toMatchObject({ mark: first?.mark, title: "Next one" });
-    expect(Date.parse(first?.next?.until ?? "") - Date.parse(first?.until ?? "")).toBe(15 * 60_000);
-    await step(1);
-    const plans = () => working.asked.filter((r) => r.url.includes("/plan")).length;
-    expect(plans()).toBe(1);
-    await step(5);
-    expect(plans()).toBe(2);
-    // On board, it is about the next ride already.
-    await press(me, "follow-step", { key, step: "1", at: String(NOW.getTime() + 1) });
-    expect((await step(5))?.next).toBeUndefined();
-    expect(plans()).toBe(3);
-    // Back at the stop, it is there still, while it hasn't left.
-    await press(me, "follow-step", { key, step: "0", at: String(NOW.getTime() + 2) });
-    expect((await step(6))?.next).toBeDefined();
-    expect((await step(60))?.next).toBeUndefined();
-    // Transitous away: asked once in five minutes too.
-    const away = fakeTransitous({});
-    for (const minutes of [70, 71, 72]) await step(minutes, away);
-    expect(away.asked.filter((r) => r.url.includes("/plan")).length).toBe(1);
-  });
-
   it("asks to plan again when the plan has changed since, or the journey is long over", async () => {
     const { me, key } = await following();
-    expect(await press(me, "follow", { key }, new Date("2026-12-22T07:15:00Z"))).toMatchObject({
-      notice: { kind: "error" },
-    });
-    expect(await press(store(), "follow", { key: "old" })).toEqual({
-      notice: { kind: "error", text: "Plan the journey again." },
-    });
+    const again = { notice: { kind: "error", text: "Plan the journey again." } };
+    expect(await press(me, "follow-way", { way: key }, new Date("2026-12-22T07:15:00Z"))).toEqual(again);
+    expect(await press(store(), "follow-way", { way: "old" })).toEqual(again);
   });
 });

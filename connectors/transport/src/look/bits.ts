@@ -1,5 +1,5 @@
 // What every new Transport page is made of: its buttons and rows, and how times, lines and places read there.
-import type { Inside, NewWindow, Piece, Send } from "@roosterhill/connector";
+import type { DrawnWindow, Inside, Piece, Send } from "@roosterhill/connector";
 import type { LineBadge, TransportOwn } from "@roosterhill/connector/own/transport";
 import type { End } from "../data";
 import { type Journey, type Leg, minutesBetween } from "../journeys/legs";
@@ -46,8 +46,8 @@ export const sheet = (
   id: string,
   title: string,
   children: Inside,
-  more: Partial<NewWindow> = {},
-): NewWindow => ({
+  more: Partial<DrawnWindow> = {},
+): DrawnWindow => ({
   id,
   title,
   children,

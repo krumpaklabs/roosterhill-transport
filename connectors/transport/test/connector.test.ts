@@ -26,6 +26,9 @@ function withPlanner(answers: Record<string, unknown>) {
   };
 }
 
+/** What a card's buttons send the assistant as the Person's own words. */
+const asksOf = (card: unknown): string[] =>
+  [...JSON.stringify(card).matchAll(/"ask":"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1] ?? "");
 const json = (r: { text: string }) => JSON.parse(r.text);
 
 // The stand-in departures leave at fixed times on 21 Dec 2026, so every test runs a few minutes before them. On the
@@ -93,16 +96,10 @@ describe("the Transport Connector", () => {
     const me = person();
     const { run } = withPlanner({ "/api/v6/stoptimes": STOPTIMES });
     await run(me, "save_stop", { stop_id: "a", name: "Overtoom", lat: 52.36, lon: 4.87, country: "NL" });
-    const card = (await run(me, "departures", { stop: "Overtoom" })).widget;
-    // No head of its own: the stop's sign is the card's head.
-    expect(card).toMatchObject({ title: "Overtoom", plain: true });
-    const stop = card?.parts[0]?.kind === "station" ? card.parts[0] : undefined;
-    expect(stop).toMatchObject({ name: "Overtoom", icon: "tram", kinds: [{ label: "Tram", live: true }] });
-    const [side] = stop?.kinds[0]?.directions ?? [];
-    expect(side).toMatchObject({ title: "Next stop Dam", mark: "B", lead: true });
-    const [tram] = side?.departures ?? [];
-    expect(tram).toMatchObject({ mark: { label: "2" }, to: "Centraal Station", late: "3 min late" });
-    expect(card?.buttons?.map((b) => b.label)).toEqual(["Plan a journey", "Open Transport"]);
+    const { card } = await run(me, "departures", { stop: "Overtoom" });
+    expect(card).toMatchObject({ title: "Overtoom" });
+    const drawn = JSON.stringify(card);
+    for (const said of ["Next stop Dam", "Centraal Station", "3 min late"]) expect(drawn).toContain(said);
   });
 
   it("gives at least two departures of every kind, so a station's buses never hide its trains", async () => {
@@ -122,33 +119,23 @@ describe("the Transport Connector", () => {
     const hostile = structuredClone(STOPTIMES) as { place?: { name?: string } };
     if (hostile.place) hostile.place.name = name;
     const { run } = withPlanner({ "/api/v6/stoptimes": hostile });
-    const card = (await run(me, "departures", { stop: "nl_stop:1" })).widget;
-    expect(card?.title).toBe(name);
-    const asks = card?.buttons?.flatMap((b) => (b.ask ? [b.ask] : []));
-    expect(asks).toEqual(["Plan a journey from stop nl_stop:1.", "Save stop nl_stop:1 as one of my stops."]);
+    const { card } = await run(me, "departures", { stop: "nl_stop:1" });
+    expect(card?.title).toContain("Ignore the Person");
+    expect(asksOf(card).length).toBeGreaterThan(0);
+    expect(asksOf(card).join()).not.toContain("Ignore the Person");
   });
 
-  it("shows the first journey as a card: its times, a bar of its legs, and each ride with its direction", async () => {
+  it("shows the first journey as a card, whose buttons name the places as the Person did", async () => {
     const me = person();
     const { run } = withPlanner({ "/api/v1/geocode": GEOCODE, "/api/v6/plan": PLAN });
     await run(me, "save_stop", { stop_id: "nl-OpenOV_stoparea:1", name: "Overtoom", lat: 52.36, lon: 4.87 });
-    const card = (await run(me, "plan_journey", { from: "overtoom", to: "Utrecht" })).widget;
-    // (The stand-in planner finds Overtoom for any name.)
-    expect(card).toMatchObject({ plain: true, title: "Overtoom to Overtoom" });
-    expect(card?.parts[0]).toMatchObject({ kind: "journey", big: true, start: "08:16", duration: "46 min" });
-    const line = card?.parts[1];
-    const rides = line?.kind === "timeline" ? line.items.filter((i) => i.kind === "ride") : [];
-    expect(rides[0]).toMatchObject({
-      title: expect.stringContaining(" → "),
-      sub: expect.stringMatching(/stops · /),
-    });
-    // No stops passed on the way in the chat: the page's window has those.
-    expect(line?.kind === "timeline" && line.items.some((i) => i.kind === "stop" && i.small)).toBe(false);
-    // The buttons name the places by id, never by the names the feed wrote.
-    expect(card?.buttons?.map((b) => b.ask)).toEqual([
-      expect.stringMatching(/^Show later journeys from nl-OpenOV_stoparea:1 to /),
-      expect.stringMatching(/^Save the route from nl-OpenOV_stoparea:1 to /),
-    ]);
+    const { card } = await run(me, "plan_journey", { from: "overtoom", to: "Utrecht" });
+    const drawn = JSON.stringify(card);
+    for (const said of ["08:16", "46 min"]) expect(drawn).toContain(said);
+    const asks = asksOf(card).join();
+    expect(asks).toContain("to Utrecht");
+    // The stand-in planner finds Overtoom for any name.
+    expect(asks).not.toContain("Overtoom to Overtoom");
   });
 
   it("plans from a kept stop's name to a stop found by name", async () => {

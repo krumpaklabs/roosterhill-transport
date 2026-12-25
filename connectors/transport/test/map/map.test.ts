@@ -1,12 +1,9 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { loadPage } from "../../src/load";
-import { act } from "../../src/page/actions";
-import { planMap, stationsIn } from "../../src/page/map";
+import { callsOf, stationsIn, viewOf, waysOf } from "../../src/look/map/on-map";
 import { Transitous } from "../../src/services/transitous";
-import { transportStoreFor } from "../../src/store";
 import { call } from "../../src/tools";
-import { fakeTransitous, GEOCODE, PLAN, STOPTIMES } from "../fake";
+import { fakeTransitous, GEOCODE, PLAN } from "../fake";
 
 // Around Station Zuid: its trains on two platforms, its metro and its trams, a bus stop, a coach and a dead stop.
 const stop = (id: string, name: string, lat: number, lon: number, modes: string[], more = {}) => ({
@@ -56,9 +53,6 @@ describe("the stations on the map", () => {
   });
 });
 
-const NOW = new Date("2026-12-21T07:15:00Z");
-let n = 0;
-const store = () => transportStoreFor(env, `map${++n}@example.com`);
 const withShapes = {
   itineraries: PLAN.itineraries.map((it) => ({
     ...it,
@@ -70,88 +64,29 @@ const withShapes = {
     })),
   })),
 };
-const ALL = {
-  "/api/v1/geocode": GEOCODE,
-  "/api/v6/stoptimes": STOPTIMES,
-  "/api/v6/plan": withShapes,
-};
-const trip = { from: "Overtoom", fromId: "a:1", to: "Utrecht Centraal", toId: "b:2" };
 
-describe("From and To on the map", () => {
-  it("hold the last plan, with its journey drawn in the lines' colours and a walk straight and grey", async () => {
-    const me = store();
-    const { planner } = watched(ALL);
-    await act(me, planner, "plan", { ...trip, when: "0" }, NOW);
-    const map = planMap(await loadPage(me, planner, NOW));
-    expect(map.from).toEqual({ value: "Overtoom", valueId: "a:1", at: { lat: 52.36, lon: 4.87 } });
-    expect(map.to.valueId).toBe("b:2");
-    expect(map.ways).toEqual([
+describe("a journey on the map", () => {
+  it("is drawn in the lines' colours, with a walk straight and grey", async () => {
+    const [journey] = await watched({ "/api/v6/plan": withShapes }).planner.plan("a:1", "b:2");
+    const legs = journey?.legs ?? [];
+    expect(waysOf(legs)).toEqual([
       { shape: "abc", line: { color: "#004699", ink: "#ffffff" } },
       { between: [{ lat: 52.37, lon: 4.87 }, expect.objectContaining({ lon: 4.87 })] },
       { shape: "abc", line: { color: "#ffc917", ink: "#003082" } },
     ]);
-    expect(map.calls.filter((c) => c.change).length).toBeGreaterThan(1);
+    expect(callsOf(legs).filter((c) => c.change).length).toBeGreaterThan(1);
   });
 
-  it("offer the kept routes, one tap each, until a journey is followed", async () => {
-    const me = store();
-    const { planner } = watched(ALL);
-    const [from, to] = [
-      { name: "Overtoom", place: "a:1" },
-      { name: "Utrecht Centraal", place: "b:2" },
-    ];
-    await me.saveRoute({ name: "Work", from, to });
-    const { quick } = planMap(await loadPage(me, planner, NOW));
-    expect(quick?.map((q) => q.label)).toEqual(["Work"]);
-    expect(await act(me, planner, "plan", quick?.[0]?.fields ?? {}, NOW)).toEqual({
-      redirect: "/c/transport#journeys",
-    });
-    const page = await loadPage(me, planner, NOW);
-    expect(planMap(page)).toMatchObject({ from: { valueId: "a:1" }, to: { valueId: "b:2" } });
+  it("opens on the first kept stop, else on the country's busiest city, else on Europe", () => {
+    expect(viewOf(null, undefined).zoom).toBeLessThan(5);
+    expect(viewOf("RS", undefined)).toMatchObject({ lat: 44.813, lon: 20.461 });
+    expect(viewOf("RS", { lat: 44.8, lon: 20.47 })).toMatchObject({ lat: 44.8, lon: 20.47 });
   });
 
-  it("open on the first kept stop, else on the country's busiest city", async () => {
-    const me = store();
-    const { planner } = watched(ALL);
-    expect(planMap(await loadPage(me, planner, NOW)).view.zoom).toBeLessThan(5);
-    await me.setCountry("RS");
-    expect(planMap(await loadPage(me, planner, NOW))).toMatchObject({
-      place: "Serbia",
-      view: { lat: 44.813, lon: 20.461 },
-    });
-    await me.saveStop({ id: "rs-1", name: "Trg Slavija", lat: 44.8, lon: 20.47, country: "RS" });
-    expect(planMap(await loadPage(me, planner, NOW)).view).toMatchObject({ lat: 44.8, lon: 20.47 });
-  });
-
-  it("leave at a time on From's own clock, tomorrow when it has gone, and say so when there is none", async () => {
-    const me = store();
-    const { planner, asked } = watched(ALL);
-    const at = async (time: string) => {
-      const result = await act(me, planner, "plan", { ...trip, when: "leave", time }, NOW);
-      const plans = asked.filter((r) => r.url.includes("/plan"));
-      return { result, time: new URL(plans.at(-1)?.url ?? "http://x").searchParams.get("time") };
-    };
-    // The first plan ever made: no earlier one to take the clock from.
-    expect((await at("09:30")).time).toBe("2026-12-21T08:30:00.000Z");
-    expect((await at("06:00")).time).toBe("2026-12-22T05:00:00.000Z");
-    // Neither stop's clock known: no guess, and nothing planned.
-    const { planner: blind, asked: none } = watched({ ...ALL, "/api/v6/stoptimes": {} });
-    expect(await act(me, blind, "plan", { ...trip, when: "leave", time: "09:30" }, NOW)).toMatchObject({
-      notice: { kind: "error" },
-    });
-    expect(none.some((r) => r.url.includes("/plan"))).toBe(false);
-    expect((await at("")).result).toEqual({ notice: { kind: "error", text: "Choose a time." } });
-  });
-
-  it("keep the drawing out of what the Agent reads", async () => {
-    const { planner } = watched(ALL);
-    const answer = await call(
-      env,
-      { email: `map${++n}@example.com` },
-      "plan_journey",
-      { from: "a:1", to: "b:2" },
-      planner,
-    );
+  it("keeps the drawing out of what the assistant reads", async () => {
+    const { planner } = watched({ "/api/v1/geocode": GEOCODE, "/api/v6/plan": withShapes });
+    const me = { email: "map@example.com" };
+    const answer = await call(env, me, "plan_journey", { from: "a:1", to: "b:2" }, planner);
     expect(answer.text).toContain("Utrecht Centraal");
     expect(answer.text).not.toMatch(/"shape"|"at"/);
   });

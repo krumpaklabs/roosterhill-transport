@@ -2,13 +2,14 @@
 import type { ActionResult } from "@roosterhill/connector";
 import { ArgError } from "@roosterhill/connector/args";
 import type { Found } from "../../data";
+import { resolvePlace } from "../../journeys/places";
 import { inCountry, MAX_STOPS } from "../../load";
-import { act, field } from "../../page/actions";
 import { KINDS } from "../../stations/lines";
 import type { SavedStop, Shown } from "../../store";
 import { shortName } from "../../words";
-import { isSpot, PAGE } from "../bits";
+import { PAGE } from "../bits";
 import { type Doing, stopIn } from "../doing";
+import { field } from "../fields";
 import type { Tools } from "../plan/plans";
 import { readKept } from "../read";
 
@@ -131,16 +132,11 @@ export const saveActions: Record<string, Doing> = {
     // Home to work may be in two countries: the one the page shows.
     const old = was ? (await readKept(store, tools.now)).routes.find((r) => r.name === was) : undefined;
     if (was && !old) throw new ArgError("That route is gone.");
-    // An address has no stop to look up: it is kept as it was picked.
-    const spots = [fields.fromId, fields.toId].some((id) => isSpot(id ?? ""));
-    if (!was && !spots && !leaves) return act(store, planner, "save-route", fields, tools.now);
     const end = async (which: "from" | "to") => {
       const text = field(fields, which, which === "from" ? "From" : "To");
       const id = fields[`${which}Id`]?.trim();
       if (id) return { name: text, place: stopIn({ id, name: text }).id };
-      const [best] = await planner.stops(text, { country: (await store.country()) ?? undefined });
-      if (!best) throw new ArgError(`No stop called "${text}" found.`);
-      return { name: best.name, place: best.id };
+      return resolvePlace(planner, text, (await store.country()) ?? undefined, await store.stops());
     };
     const country = old?.country ?? (await store.country()) ?? undefined;
     const route = {

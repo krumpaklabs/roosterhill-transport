@@ -1,4 +1,4 @@
-import type { Notice } from "@roosterhill/connector";
+import type { Notice, Quiet } from "@roosterhill/connector";
 import { bin } from "@roosterhill/connector/bin";
 import { Phones, type PushSubscription, pushTables } from "@roosterhill/connector/push";
 import { PersonStore, personStore } from "@roosterhill/connector/store";
@@ -160,16 +160,20 @@ export class TransportStore extends PersonStore<Env> {
   }
 
   /** The kinds of notification the Person doesn't want, on any of their phones. */
-  quiet(): Kind[] {
+  muted(): Kind[] {
     const off = JSON.parse(this.memo("quiet") ?? "[]") as string[];
     return KINDS.filter((k) => off.includes(k));
   }
 
   /** Turns one kind on or off, also for the journey followed now. */
   async tell(kind: Kind, on: boolean) {
-    const rest = this.quiet().filter((k) => k !== kind);
+    const rest = this.muted().filter((k) => k !== kind);
     this.setMemo("quiet", JSON.stringify(on ? rest : [...rest, kind]));
     await this.lookSoon();
+  }
+
+  setQuiet(hours: Quiet | null) {
+    this.phones.setQuiet(hours);
   }
 
   private get phones() {
@@ -233,7 +237,7 @@ export class TransportStore extends PersonStore<Env> {
     if (kept?.key !== f.key || !sameRides(kept.journey, ran)) return;
     const mine = { ...kept, ran, next };
     this.setMemo("follow", JSON.stringify(mine));
-    const [due, more] = notices(mine, now, this.quiet());
+    const [due, more] = notices(mine, now, this.muted());
     // The phone asks for this one before the next takes its place.
     const again = more ? now.getTime() + 20_000 : lookAgain(mine, now);
     if (again !== null) await this.ctx.storage.setAlarm(again);

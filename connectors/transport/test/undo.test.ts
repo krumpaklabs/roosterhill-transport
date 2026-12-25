@@ -1,4 +1,4 @@
-// What was deleted is kept 7 days and comes back as it was (packages/connector/src/bin.ts), tried on Transport's store.
+// What was deleted is kept 7 days and comes back as it was (packages/connector/src/store/bin.ts), tried on Transport's store.
 import { env, runInDurableObject } from "cloudflare:test";
 import { expect, it } from "vitest";
 import { transportStoreFor } from "../src/store";

@@ -1,5 +1,5 @@
 // One departure: where it is now, its stops from the Person's on, the ones after it, its price, and Take this one.
-import type { NewWindow, Piece } from "@roosterhill/connector";
+import type { DrawnWindow, Piece } from "@roosterhill/connector";
 import { type Journey, type Leg, minutesBetween, spotOf } from "../../journeys/legs";
 import type { Departure } from "../../services/transitous";
 import { RAIL, rideTitle } from "../../stations/lines";
@@ -7,7 +7,7 @@ import { clockAt, shortName } from "../../words";
 import { big, does, line, list, markOf, own, sends, sheet, trackOf, until } from "../bits";
 import { sketched } from "../map/map-part";
 
-export type Vehicle = {
+type Vehicle = {
   dep: Departure;
   /** The kept or tapped stop it leaves from. */
   stop: { id: string; name: string };
@@ -66,7 +66,7 @@ export const stopTimes = (l: Leg, tz: string | undefined, now?: Date) =>
     ...(now && Date.parse(c.time) < now.getTime() ? { past: true } : {}),
   }));
 
-export function departureWindow(id: string, v: Vehicle, now: Date): NewWindow {
+export function departureWindow(id: string, v: Vehicle, now: Date): DrawnWindow {
   const { dep, trip, tz } = v;
   const title = rideTitle(dep.mode, dep.line, shortName(dep.headsign));
   const ride = v.ride?.legs[0];

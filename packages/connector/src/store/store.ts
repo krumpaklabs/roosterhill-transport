@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
+import type { Deleted } from "../index";
 import { bin } from "./bin";
-import type { Deleted } from "./index";
 
 /**
  * The base of every Connector's store for one Person (ADR 0004): a Durable Object with SQLite, named from the

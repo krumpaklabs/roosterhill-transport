@@ -1,6 +1,6 @@
 // The new Transport pages beside their drawings: `pnpm drawn transport`. Each is made by the code that makes the real one,
 // from a made-up morning.
-import type { NewCard, NewPage, ToolResult } from "@roosterhill/connector";
+import type { DrawnCard, DrawnPage, ToolResult } from "@roosterhill/connector";
 import type { Drawn } from "@roosterhill/connector/drawn";
 import { leavingSoon, planJourney } from "../src/journeys/journey-tools";
 import { departuresCard, savedStopCard } from "../src/look/cards";
@@ -113,7 +113,6 @@ async function chat(
       store,
       planner: madeUpPlanner(scene),
       now: NOW,
-      isNew: true,
       streets: (input, init) => fetch(input, init),
     },
     args,
@@ -128,7 +127,7 @@ async function leaves(name: string, make: typeof departuresCard) {
 }
 
 const of =
-  (shows: NewPage, drawing: string, drawnTab?: string) =>
+  (shows: DrawnPage, drawing: string, drawnTab?: string) =>
   (name: string, window?: string, drawnWindow?: string): Drawn => ({
     name,
     shows,
@@ -138,10 +137,10 @@ const of =
     ...(window ? { window } : {}),
     ...(drawnWindow ? { drawnWindow } : {}),
   });
-const card = (name: string, drawing: string, shows: NewCard): Drawn => ({
+const card = (name: string, drawing: string, shows: DrawnCard): Drawn => ({
   name: `Chat, ${name}`,
   drawing,
-  shows,
+  card: shows,
 });
 const [one, way, all] = [of(transport, "Transport"), of(journey, "Journey"), of(ways, "Transport", "ways")];
 

@@ -1,4 +1,4 @@
-// The new look's page vocabulary (docs/parts.md, "From a Connector"): a page is a tree of pieces, each one of the parts
+// The page vocabulary (docs/parts.md, "From a Connector"): a page is a tree of pieces, each one of the parts
 // in packages/ui/parts with its data. The Hub draws them and checks every link and form (apps/hub/src/look/draw.tsx),
 // and its compiler checks that each piece here fits the part it names. All text is drawn as text, never as HTML.
 import type { BankOwn } from "./own/bank";
@@ -38,9 +38,9 @@ export type Does =
  */
 type Sends = { send?: Send };
 
-export type NewTone = "now" | "good" | "bad";
+export type Tone = "now" | "good" | "bad";
 /** A state, a category's own colour (Bank), or what food is made of. */
-export type NewColour =
+export type Colour =
   | "ink"
   | "acc"
   | "good"
@@ -50,7 +50,7 @@ export type NewColour =
   | "protein"
   | "carbs"
   | "fat";
-export type NewOption = { value: string; label: string };
+export type PickOption = { value: string; label: string };
 
 /** A field's own rules, as the browser knows them. */
 type Typed = {
@@ -78,7 +78,7 @@ export type Pieces = {
     title: Inside;
     note?: Inside;
     icon?: string;
-    tone?: NewTone;
+    tone?: Tone;
     start?: Inside;
     value?: string;
     unit?: string;
@@ -99,12 +99,12 @@ export type Pieces = {
     title: string;
     note?: string;
     icon?: string;
-    tone?: NewTone;
+    tone?: Tone;
     state?: "past" | "next";
     end?: Inside;
     href?: string;
   };
-  next: { icon: string; tone?: NewTone; title: string; note?: string; children?: Inside };
+  next: { icon: string; tone?: Tone; title: string; note?: string; children?: Inside };
   blank: { icon: string; title: string; note?: string; children?: Inside };
   status: { icon: string; tone?: "good" | "bad"; children: Inside };
   loading: { rows: number };
@@ -127,29 +127,29 @@ export type Pieces = {
   // Words and small things.
   note: { children: Inside };
   figure: { size?: "hero" | "mid"; unit?: string; children: Inside };
-  tag: { tone?: NewTone; children: Inside };
-  icon: { icon: string; tone?: NewTone };
+  tag: { tone?: Tone; children: Inside };
+  icon: { icon: string; tone?: Tone };
   "step-number": { n: number; now?: boolean };
   photo: { src?: string; icon: string; product?: boolean };
   person: { name: string };
-  dot: { colour: NewColour };
+  dot: { colour: Colour };
   // Numbers.
   stats: { items: { value: string; label: string; href?: string }[] };
-  meter: { label: string; value: number; of: number; colour?: NewColour };
+  meter: { label: string; value: number; of: number; colour?: Colour };
   /** `full`: how far along, 0 to 1. */
-  ring: { full: number; value: string; label: string; colour?: NewColour; size?: number };
+  ring: { full: number; value: string; label: string; colour?: Colour; size?: number };
   /** The time left until a moment (ms since 1970), with `of`, how many seconds it was, in a ring. At its end the phone buzzes and beeps (`quiet`: only buzzes), and the page is asked for again. */
-  countdown: { until: number; of?: number; colour?: NewColour; size?: number; quiet?: boolean };
+  countdown: { until: number; of?: number; colour?: Colour; size?: number; quiet?: boolean };
   /** A total in its pieces. */
-  pieces: { pieces: { amount: number; colour: NewColour }[]; value: string; label: string; size?: number };
-  split: { pieces: { title: string; amount: number; value: string; colour: NewColour; href?: string }[] };
+  pieces: { pieces: { amount: number; colour: Colour }[]; value: string; label: string; size?: number };
+  split: { pieces: { title: string; amount: number; value: string; colour: Colour; href?: string }[] };
   bars: {
     label: string;
     bars: {
       label: string;
       amount: number;
       value: string;
-      colour?: NewColour;
+      colour?: Colour;
       href?: string;
       /** In a chat card, in place of `href`: what a tap says for the Person. */
       ask?: string;
@@ -166,7 +166,7 @@ export type Pieces = {
     before?: string;
     after?: string;
     ticks?: number[];
-    colour?: NewColour;
+    colour?: Colour;
     height?: number;
   };
   // Buttons.
@@ -185,11 +185,12 @@ export type Pieces = {
   /**
    * With `push` it is a notifications switch: turning it on first asks the browser, which subscribes with `key` (the
    * Connector's VAPID public key) and posts `endpoint`, `p256dh` and `auth` to the action `subscribe`. It hides where
-   * the browser can't. A field `endpoint` in `send` makes it this browser's own. With `name` in place of `send` it is a
+   * the browser can't. A field `endpoint` in `send` makes it this browser's own. `app`: it is told by the App's
+   * own worker, which knows only Fitness's rests. With `name` in place of `send` it is a
    * field of the form it stands in: "on" goes along when it is on, nothing when it is off.
    */
   switch: { on: boolean; label: string } & (
-    | { send: Send; push?: { key: string; subscribe: string } }
+    | { send: Send; push?: { key: string; subscribe: string; app?: true } }
     | { name: string }
   );
   /** With `name` and `value` in place of `send`, one of a form's: the ticked ones go along. */
@@ -250,10 +251,10 @@ export type Pieces = {
     answers?: boolean;
   };
   /** `small`: a button at the end of a row, whose title says what it is. */
-  select: { label: string; name: string; options: NewOption[]; on: string; small?: boolean } & Sends;
+  select: { label: string; name: string; options: PickOption[]; on: string; small?: boolean } & Sends;
   search: { label: string; name: string; value?: string } & Sends;
   /** Two to four choices: links (`to`: each value's address), a field, or in a chat card what each says for the Person (`asks`). */
-  choice: { label: string; options: NewOption[]; on: string; wide?: boolean } & (
+  choice: { label: string; options: PickOption[]; on: string; wide?: boolean } & (
     | { to: Record<string, string> }
     | { asks: Record<string, string> }
     | ({ name: string } & Sends)
@@ -261,7 +262,7 @@ export type Pieces = {
   pick: {
     label: string;
     name: string;
-    options: (NewOption & { over?: string; icon?: string })[];
+    options: (PickOption & { over?: string; icon?: string })[];
     on: string[];
     many?: boolean;
     across?: number;
@@ -299,7 +300,7 @@ export type Pieces = {
 
 /** What only one Connector draws (two may each have a "week"), by its name (own/<id>.ts), drawn in apps/hub/src/look/own/<id>.tsx. */
 type OwnOf<T> = { [K in keyof T]: { part: "own"; name: K; data: T[K] } }[keyof T];
-export type OwnPiece =
+type OwnPiece =
   | OwnOf<FitnessOwn>
   | OwnOf<MealsOwn>
   | OwnOf<BankOwn>
@@ -311,7 +312,7 @@ export type OwnPiece =
 export type Piece = { [K in keyof Pieces]: { part: K } & Pieces[K] }[keyof Pieces] | OwnPiece;
 
 /** A window of a page, opened by a link to `#<id>`. */
-export type NewWindow = {
+export type DrawnWindow = {
   id: string;
   title: string;
   note?: string;
@@ -324,9 +325,8 @@ export type NewWindow = {
   foot?: Inside;
 };
 
-/** A Connector's page in the new look, for a caller whose `look` is "new"; any other gets a ConnectorPage. */
-export type NewPage = {
-  look: "new";
+/** A Connector's page. */
+export type DrawnPage = {
   title: string;
   /** Its name in a few letters, for the window behind More ("More in Bills"), when the title is long. */
   short?: string;
@@ -341,7 +341,7 @@ export type NewPage = {
    */
   more?: Inside;
   children: Inside;
-  windows?: NewWindow[];
+  windows?: DrawnWindow[];
   /** A page for one job (a workout), without the menu. */
   work?: {
     close: { href: string; label: string };
@@ -353,8 +353,8 @@ export type NewPage = {
   };
 };
 
-/** A card in the chat in the new look: four or five facts and at most two buttons. */
-export type NewCard = {
+/** A card in the chat: four or five facts and at most two buttons. */
+export type DrawnCard = {
   title: string;
   note?: string;
   children: Inside;

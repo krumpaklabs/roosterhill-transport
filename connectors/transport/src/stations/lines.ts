@@ -34,7 +34,7 @@ function dark(hex: string) {
   return lum < 150;
 }
 
-export const MODE_WORD: Record<string, string> = {
+const MODE_WORD: Record<string, string> = {
   TRAM: "Tram",
   BUS: "Bus",
   SUBWAY: "Metro",

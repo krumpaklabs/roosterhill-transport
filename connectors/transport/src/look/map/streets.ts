@@ -4,9 +4,9 @@ import type { MapSpot } from "@roosterhill/connector";
 import type { Fetch } from "@roosterhill/connector/outside";
 import type { TransportOwn } from "@roosterhill/connector/own/transport";
 import type { Leg } from "../../journeys/legs";
-import { stationsIn } from "../../page/map";
 import type { Transitous } from "../../services/transitous";
 import { sketched } from "./map-part";
+import { stationsIn } from "./on-map";
 import { type Shape, shapesIn } from "./tiles";
 
 type Sketch = TransportOwn["sketch"];

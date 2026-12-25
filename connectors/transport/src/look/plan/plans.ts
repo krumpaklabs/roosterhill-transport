@@ -1,12 +1,12 @@
-// Planning from the new pages: From, To and when are kept as they are chosen, and a plan is made of them.
+// Planning from the pages: From, To and when are kept as they are chosen, and a plan is made of them.
 import { ArgError } from "@roosterhill/connector/args";
 import type { Draft, End, LastPlan } from "../../data";
 import type { Journey } from "../../journeys/legs";
-import { whenFrom } from "../../page/actions";
 import type { NsPrices } from "../../services/ns";
 import type { Transitous } from "../../services/transitous";
 import { clockAt } from "../../words";
 import { dayIn, HERE, isSpot, spotIn, zone } from "../bits";
+import { whenFrom } from "../fields";
 import { type Kept, readKept, type Store } from "../read";
 
 export type Tools = { store: Store; planner: Transitous; now: Date; prices?: NsPrices | undefined };

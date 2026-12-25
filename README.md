@@ -14,9 +14,9 @@ is copied here when it is merged. Pull requests are not taken here.
 
 ## What is here
 
-- `connectors/transport/`: the Worker. `src/services/transitous.ts` is the Transitous client, `src/tools.ts` the tools an
-  Agent calls, `src/ns.ts` NS train prices in the Netherlands, `src/page.ts` and `src/actions.ts` the Dashboard page, `src/store.ts` each person's own store (a
-  Durable Object), and `test/` the tests, which never reach Transitous.
+- `connectors/transport/`: the Worker. `src/services/transitous.ts` is the Transitous client, `src/services/ns.ts` NS
+  train prices in the Netherlands, `src/tools.ts` the tools an Agent calls, `src/look/` the Dashboard
+  pages, `src/store.ts` each person's own store (a Durable Object), and `test/` the tests, which never reach Transitous.
 - `packages/connector/src/index.ts`: the types every RoosterHill connector shares with the hub; beside it, the
   helpers this one uses, such as `push.ts`, which signs its notifications (each person's key is made in their own store).
 

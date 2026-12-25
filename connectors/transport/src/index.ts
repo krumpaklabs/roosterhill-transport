@@ -3,25 +3,28 @@ import type {
   Caller,
   ConnectorWithActions,
   ConnectorWithGlance,
+  ConnectorWithHome,
   ConnectorWithMap,
-  ConnectorWithNotice,
+  ConnectorWithSettings,
   ConnectorWithSuggest,
   ConnectorWithUndo,
-  EitherPage,
+  HomeAsk,
   MapSpot,
+  News,
+  Quiet,
 } from "@roosterhill/connector";
 import { cachedFetch } from "@roosterhill/connector/cached";
 import { outside } from "@roosterhill/connector/outside";
 import { newPlanner, streets } from "./journeys/planner";
-import { loadPage, suggestStops } from "./load";
-import { newAct } from "./look/actions";
+import { suggestStops } from "./load";
+import { act } from "./look/actions";
 import { glanceOf } from "./look/glance";
-import { newPage } from "./look/page";
+import { transportHome } from "./look/home";
+import { stationsIn } from "./look/map/on-map";
+import { transportPage } from "./look/page";
 import { suggestNear, suggestPlaces } from "./look/plan/suggest";
+import { transportSettings } from "./look/settings";
 import { MAY } from "./may";
-import { act } from "./page/actions";
-import { stationsIn } from "./page/map";
-import { transportPage } from "./page/page";
 import { freshFor } from "./services/cache";
 import { NsPrices } from "./services/ns";
 import { SKILL } from "./skill";
@@ -34,10 +37,11 @@ export { TransportStore } from "./store";
 export default class TransportConnector
   extends WorkerEntrypoint<Env>
   implements
-    ConnectorWithActions<EitherPage>,
+    ConnectorWithActions,
     ConnectorWithGlance,
+    ConnectorWithHome,
     ConnectorWithMap,
-    ConnectorWithNotice,
+    ConnectorWithSettings,
     ConnectorWithSuggest,
     ConnectorWithUndo
 {
@@ -77,12 +81,9 @@ export default class TransportConnector
     };
   }
 
-  /** The Person's Transport page on the Dashboard. In the new look all ways and one journey have pages of their own. */
-  async page(caller: Caller, sub?: string): Promise<EitherPage | null> {
-    const work = this.workingFor(caller);
-    if (caller.look === "new") return newPage(work, sub);
-    if (sub !== undefined) return null;
-    return transportPage(await loadPage(work.store, work.planner, work.now, work.prices));
+  /** The Person's Transport page on the Dashboard; all ways and one journey have pages of their own. */
+  page(caller: Caller, sub?: string) {
+    return transportPage(this.workingFor(caller), sub);
   }
 
   /** What Transport says in All, and what can be done in it from any page. */
@@ -90,11 +91,14 @@ export default class TransportConnector
     return glanceOf(transportStoreFor(this.env, caller.email));
   }
 
-  /** A button on a Transport page, for the Person the Hub named. The new pages' have names of their own. */
-  async act(caller: Caller, action: string, fields: Record<string, string>) {
-    const work = this.workingFor(caller);
-    const done = await newAct(work, action, fields);
-    return done ?? act(work.store, work.planner, action, fields, work.now, work.prices);
+  /** The next journey and trouble on a usual route, for Home. */
+  home(caller: Caller, ask: HomeAsk) {
+    return transportHome(transportStoreFor(this.env, caller.email), newPlanner(), ask);
+  }
+
+  /** A button on a Transport page, for the Person the Hub named. */
+  act(caller: Caller, action: string, fields: Record<string, string>) {
+    return act(this.workingFor(caller), action, fields);
   }
 
   /** What the Person can pick as they type: stops, places to plan from or to, and the stops around a spot. */
@@ -113,6 +117,20 @@ export default class TransportConnector
   /** What the last notification about the journey said, for the phone it just woke (the Hub's /c/transport/notice). */
   notice(caller: Caller) {
     return transportStoreFor(this.env, caller.email).notice();
+  }
+
+  /** The bell has none of these: a journey's news is old by the time anyone looks. */
+  news(): News[] {
+    return [];
+  }
+
+  async quiet(caller: Caller, hours: Quiet | null) {
+    await transportStoreFor(this.env, caller.email).setQuiet(hours);
+  }
+
+  /** What a journey followed may tell, for What to be told in Settings. */
+  async settings(caller: Caller) {
+    return transportSettings(await transportStoreFor(this.env, caller.email).muted());
   }
 
   /** What the Person deleted in the last 7 days, for Settings. */

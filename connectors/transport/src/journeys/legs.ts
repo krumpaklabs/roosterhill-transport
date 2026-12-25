@@ -167,3 +167,6 @@ function toLeg(l: Raw): Leg {
     ...(notes.length ? { notes } : {}),
   };
 }
+
+/** Tells one of a plan's journeys from the others, and from those of another plan. */
+export const journeyKey = (j: Journey, i: number) => `${j.start}/${j.end}/${i}`;

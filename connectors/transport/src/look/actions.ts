@@ -1,12 +1,13 @@
-// The buttons of the new Transport pages. Each has a name of its own, so the older page's (page/actions.ts) stay as they are.
+// The buttons of Transport's pages.
 import type { ActionResult } from "@roosterhill/connector";
 import { ArgError } from "@roosterhill/connector/args";
+import { countryCode } from "../countries";
 import type { Board, Run } from "../data";
 import { KINDS } from "../follow/notices";
-import { whenFrom } from "../page/actions";
 import { TransitousError } from "../services/transitous";
 import { PAGE } from "./bits";
 import { type Doing, type Fields, stopIn } from "./doing";
+import { whenFrom } from "./fields";
 import { followActions } from "./follow/follow-actions";
 import { planActions } from "./plan/plan-actions";
 import type { Tools } from "./plan/plans";
@@ -52,6 +53,13 @@ const looking: Record<string, Doing> = {
 };
 
 const setting: Record<string, Doing> = {
+  country: async ({ store }, { country = "" }) => {
+    const code = countryCode(country);
+    if (!code) throw new ArgError("Choose a country from the list.");
+    await store.setCountry(code);
+    return { redirect: PAGE };
+  },
+
   tell: async ({ store }, { kind, on }) => {
     const known = KINDS.find((k) => k === kind);
     if (!known) throw new ArgError("That isn't something to be told of.");
@@ -76,14 +84,10 @@ const ACTIONS: Record<string, Doing> = {
 /** Those that change nothing the Person keeps: `looks` in the Hub's list of Connectors. */
 export const LOOKS = [...Object.keys(looking), "pick-when", "place", "swap", "page", "stop-find"];
 
-/** Does what a button of the new pages asks; undefined for one that isn't theirs. */
-export async function newAct(
-  tools: Tools,
-  action: string,
-  fields: Fields,
-): Promise<ActionResult | undefined> {
+/** Does what a button asks. Anything it couldn't do comes back as a line on the page. */
+export async function act(tools: Tools, action: string, fields: Fields): Promise<ActionResult> {
   const doing = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : undefined;
-  if (!doing) return undefined;
+  if (!doing) return { notice: { kind: "error", text: "That button isn't known." } };
   try {
     return await doing(tools, fields);
   } catch (error) {

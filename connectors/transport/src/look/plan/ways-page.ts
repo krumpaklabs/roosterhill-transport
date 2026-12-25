@@ -1,5 +1,5 @@
 // All ways to get there: From and To, when and how, and the journeys found with the ones before and after them.
-import type { NewPage, Piece } from "@roosterhill/connector";
+import type { DrawnPage, Piece } from "@roosterhill/connector";
 import type { LastPlan } from "../../data";
 import { clockAt, shortName } from "../../words";
 import { area, dayIn, does, fare, goes, own, PAGE, sends, zone } from "../bits";
@@ -54,7 +54,7 @@ function none({ first }: LastPlan, now: Date, tz: string | undefined): Piece {
   };
 }
 
-export function waysPage(k: Kept, now: Date, tz: string | undefined): NewPage | null {
+export function waysPage(k: Kept, now: Date, tz: string | undefined): DrawnPage | null {
   const plan = k.plan;
   if (!plan) return null;
   const { journeys } = plan;
@@ -78,7 +78,6 @@ export function waysPage(k: Kept, now: Date, tz: string | undefined): NewPage | 
     ],
   };
   return {
-    look: "new",
     title: `To ${shortName(plan.to)}`,
     back: { href: PAGE, label: "Transport" },
     ...(kept

@@ -26,7 +26,7 @@ const plain = (name: string) =>
     .trim();
 
 /** A leg on an NS train: Transitous names NS as the agency of its trains. */
-export const isNsTrain = (leg: Leg) =>
+const isNsTrain = (leg: Leg) =>
   leg.mode !== "WALK" && /^NS( |$)|Nederlandse Spoorwegen/i.test(leg.agency ?? "");
 
 // The station list changes a few times a year: kept for a day in this isolate, besides the cache.

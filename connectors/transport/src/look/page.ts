@@ -1,4 +1,4 @@
-import type { NewPage } from "@roosterhill/connector";
+import type { DrawnPage } from "@roosterhill/connector";
 import { mainPage } from "./main-page";
 import { journeyPage } from "./plan/journey-page";
 import type { Tools } from "./plan/plans";
@@ -24,10 +24,10 @@ function asPlanned(k: Kept): Kept {
 }
 
 /**
- * Transport's pages in the new look, by their part of the address: all ways (`ways`), one of them (`way-0`), or the page
+ * Transport's pages, by their part of the address: all ways (`ways`), one of them (`way-0`), or the page
  * itself, also for a way of a plan that is gone. Null for an address that isn't there.
  */
-export async function newPage(tools: Tools, sub?: string): Promise<NewPage | null> {
+export async function transportPage(tools: Tools, sub?: string): Promise<DrawnPage | null> {
   const way = /^way-(\d{1,2})$/.exec(sub ?? "")?.[1];
   if (sub !== undefined && sub !== "ways" && way === undefined) return null;
   const k = await readKept(tools.store, tools.now);

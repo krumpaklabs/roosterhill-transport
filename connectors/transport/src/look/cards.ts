@@ -1,7 +1,7 @@
 // Transport's answers as cards in the chat. What a button says for the Person is in plain words, never a stop's code, and
 // a name in it is one they or their assistant used, never one that only an operator wrote.
 
-import type { NewCard, Piece } from "@roosterhill/connector";
+import type { DrawnCard, Piece } from "@roosterhill/connector";
 import type { TransportOwn } from "@roosterhill/connector/own/transport";
 import type { RouteNow, StopBoard } from "../data";
 import { endOf } from "../follow/follow";
@@ -53,7 +53,7 @@ export function journeyCard(
   j: Journey,
   saved: boolean,
   map: Omit<TransportOwn["sketch"], "label">,
-): NewCard {
+): DrawnCard {
   const home = said(a.from);
   return {
     title: `Leave at ${clockOf(j)(j.start)}`,
@@ -71,7 +71,7 @@ export function journeyCard(
 }
 
 /** A journey followed from now on: what to do is on the page, and what changes comes to the phone. */
-export function followedCard(a: Asked, j: Journey): NewCard {
+export function followedCard(a: Asked, j: Journey): DrawnCard {
   return {
     title: `Leave at ${clockOf(j)(j.start)}`,
     note: `You follow this journey to ${shortName(a.toName)}`,
@@ -81,7 +81,7 @@ export function followedCard(a: Asked, j: Journey): NewCard {
 }
 
 /** All ways found: a tap on one asks for it. */
-export function waysCard(a: Asked, found: Journey[], when: string | undefined): NewCard {
+export function waysCard(a: Asked, found: Journey[], when: string | undefined): DrawnCard {
   const journeys = found.slice(0, WAYS);
   const fastest = fastestOf(journeys);
   const [first] = journeys;
@@ -98,7 +98,7 @@ export function waysCard(a: Asked, found: Journey[], when: string | undefined): 
   };
 }
 
-export const noWayCard = (a: Asked): NewCard => ({
+export const noWayCard = (a: Asked): DrawnCard => ({
   title: `To ${shortName(a.toName)}`,
   note: `From ${fromSays(a)}`,
   children: {
@@ -114,7 +114,7 @@ type Here = { id: string; name: string; tz?: string | undefined; departures: Dep
 const TRAINS = 4;
 
 /** What leaves from a stop: each train by itself, the rest by where it goes next. */
-export function departuresCard(stop: Here, asked: string, saved: boolean, now: Date): NewCard {
+export function departuresCard(stop: Here, asked: string, saved: boolean, now: Date): DrawnCard {
   const lines: Leaving[] = linesOf(stop.departures, now);
   const { kinds, live } = kindsOf(stop, lines, now);
   const trains = kinds[0]?.label === "Train" && kinds.length === 1;
@@ -140,7 +140,7 @@ export function departuresCard(stop: Here, asked: string, saved: boolean, now: D
 }
 
 /** A stop just saved, with what leaves next. */
-export function savedStopCard(stop: Here, now: Date): NewCard {
+export function savedStopCard(stop: Here, now: Date): DrawnCard {
   const lines = linesOf(stop.departures, now).slice(0, 2);
   const name = shortName(stop.name);
   const numbers = [...new Set(stop.departures.filter((d) => /^\d/.test(d.line)).map((d) => d.line))]
@@ -166,7 +166,7 @@ export function savedStopCard(stop: Here, now: Date): NewCard {
   };
 }
 
-const EMPTY: NewCard = {
+const EMPTY: DrawnCard = {
   title: "Your stops",
   children: {
     part: "blank",
@@ -181,7 +181,7 @@ const EMPTY: NewCard = {
 const inLine = (l: Leg) => nameOf(l).replace(/^[A-Z][a-z]+ (?=\S*\d)/, (kind) => kind.toLowerCase());
 
 /** A kept route in trouble: what else goes there. */
-function troubleCard({ route, journey, all }: RouteNow, title: string): NewCard {
+function troubleCard({ route, journey, all }: RouteNow, title: string): DrawnCard {
   const j = journey as Journey;
   const others = (all ?? [])
     .filter((o) => o !== j && !o.legs.some((l) => l.cancelled) && ridesOf(o).length)
@@ -247,7 +247,7 @@ function asDeparture(j: Journey): Departure {
 }
 
 /** What the Person keeps, now: a route in trouble first, else what leaves from their stops. */
-export function soonCard(boards: StopBoard[], routes: RouteNow[], stops: number, now: Date): NewCard {
+export function soonCard(boards: StopBoard[], routes: RouteNow[], stops: number, now: Date): DrawnCard {
   for (const r of routes) {
     const trouble = troubleOf(r);
     if (trouble) return troubleCard(r, trouble.title);

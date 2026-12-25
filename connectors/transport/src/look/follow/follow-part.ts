@@ -1,5 +1,5 @@
 // The journey followed on the map, and its windows: every stop, what to be told of, and whether to stop.
-import type { NewWindow, Piece } from "@roosterhill/connector";
+import type { DrawnWindow, Piece } from "@roosterhill/connector";
 import type { Followed } from "@roosterhill/connector/own/transport";
 import type { Following, PageData } from "../../data";
 import { endOf } from "../../follow/follow";
@@ -48,7 +48,7 @@ export function followedNow(
 }
 
 /** Every stop of a journey, a list per ride. */
-export function stopsWindow(id: string, j: Journey, now?: Date): NewWindow {
+export function stopsWindow(id: string, j: Journey, now?: Date): DrawnWindow {
   const rides = ridesOf(j);
   const n = rides.reduce((sum, l) => sum + l.stops.length + 1, 0);
   return sheet(
@@ -63,7 +63,7 @@ export function stopsWindow(id: string, j: Journey, now?: Date): NewWindow {
   );
 }
 
-export const followWindows = (f: Following, now: Date): NewWindow[] => [
+export const followWindows = (f: Following, now: Date): DrawnWindow[] => [
   stopsWindow(ALL, f.journey, now),
   sheet(
     STOPPING,

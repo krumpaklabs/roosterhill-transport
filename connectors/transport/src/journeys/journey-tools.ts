@@ -3,7 +3,6 @@ import type { ToolResult } from "@roosterhill/connector";
 import { ArgError, str } from "@roosterhill/connector/args";
 import type { Fetch } from "@roosterhill/connector/outside";
 import type { LastPlan, Travel } from "../data";
-import { stepsOf } from "../follow/follow";
 import { inCountry, parse, routesAt, stopBoards } from "../load";
 import { type Asked, followedCard, journeyCard, noWayCard, soonCard, waysCard } from "../look/cards";
 import { leads, stepCount } from "../look/follow/steps";
@@ -12,20 +11,16 @@ import { named } from "../look/plan/plans";
 import { troubleOf } from "../look/saved/trouble";
 import { type Departure, SOURCES_URL, type Transitous } from "../services/transitous";
 import { kindOf } from "../stations/lines";
-import { linesOf, stationPart } from "../stations/station";
 import type { transportStoreFor } from "../store";
-import { journeyWidget } from "../widgets";
-import { clockAt, shortName } from "../words";
-import { journeyKey } from "./journeys";
+import { clockAt } from "../words";
 import type { Journey } from "./legs";
+import { journeyKey } from "./legs";
 import { resolvePlace } from "./places";
 
 export type Asking = {
   store: ReturnType<typeof transportStoreFor>;
   planner: Transitous;
   now: Date;
-  /** The Person sees the new look. */
-  isNew: boolean;
   /** Reads the streets under a chat card's map. */
   streets?: Fetch | undefined;
 };
@@ -107,30 +102,19 @@ export async function planJourney(asking: Asking, args: Args): Promise<ToolResul
   );
   const [first] = journeys;
   const answer = ok({ from: from.name, to: to.name, journeys: journeys.map(inWords), source: SOURCES_URL });
-  if (asking.isNew) {
-    if (!first) return { ...answer, card: noWayCard(names(undefined)) };
-    const clock = at && clockAt(at.toISOString(), first.legs[0]?.from.tz);
-    const when = clock && (args.arrive_by === true ? `there by ${clock}` : `after ${clock}`);
-    const card =
-      args.all === true
-        ? waysCard(names(first), journeys, when)
-        : journeyCard(names(first), first, saved, await cardMap(first.legs, asking.planner, asking.streets));
-    return { ...answer, card };
-  }
-  if (!first) return answer;
-  const widget = journeyWidget({
-    from: from.name,
-    to: to.name,
-    fromPlace: from.place,
-    toPlace: to.place,
-    journey: first,
-  });
-  return { ...answer, widget };
+  if (!first) return { ...answer, card: noWayCard(names(undefined)) };
+  const clock = at && clockAt(at.toISOString(), first.legs[0]?.from.tz);
+  const when = clock && (args.arrive_by === true ? `there by ${clock}` : `after ${clock}`);
+  const card =
+    args.all === true
+      ? waysCard(names(first), journeys, when)
+      : journeyCard(names(first), first, saved, await cardMap(first.legs, asking.planner, asking.streets));
+  return { ...answer, card };
 }
 
 /** Follows the journey that starts at `start`, else the first one now. */
 export async function followJourney(asking: Asking, args: Args): Promise<ToolResult> {
-  const { store, planner, now, isNew } = asking;
+  const { store, planner, now } = asking;
   const { country, from, to, names, label, travel } = await ends(asking, args);
   const start = time({ time: args.start }) ?? now;
   const journeys = label(await planner.plan(from.place, to.place, { at: start, travel }));
@@ -160,8 +144,7 @@ export async function followJourney(asking: Asking, args: Args): Promise<ToolRes
   };
   await store.setMemo("plan", JSON.stringify(plan));
   await store.setMemo("draft", JSON.stringify(draft));
-  // The older page has no step for leaving for the stop.
-  const lead = isNew && leads(journey);
+  const lead = leads(journey);
   await store.follow({
     key,
     journey,
@@ -169,34 +152,24 @@ export async function followJourney(asking: Asking, args: Args): Promise<ToolRes
     ...(lead ? { lead } : {}),
     start: fromName,
     step: 0,
-    last: (lead ? stepCount(journey) : stepsOf(journey).length) - 1,
+    last: stepCount(journey) - 1,
     at: now.getTime(),
   });
   return {
     ...ok({ following: inWords(journey), page: "https://roosterhill.app/c/transport", source: SOURCES_URL }),
-    ...(isNew
-      ? { card: followedCard(names(journey), journey) }
-      : {
-          widget: journeyWidget({
-            from: from.name,
-            to: to.name,
-            fromPlace: from.place,
-            toPlace: to.place,
-            journey,
-          }),
-        }),
+    card: followedCard(names(journey), journey),
   };
 }
 
 /** What leaves from every kept stop, and how the kept routes run. */
-export async function leavingSoon({ store, planner, now, isNew }: Asking): Promise<ToolResult> {
+export async function leavingSoon({ store, planner, now }: Asking): Promise<ToolResult> {
   const { country, recent, stops, routes, memos } = await store.kept();
   const lost: string[] = [];
   const travel = parse<Travel>(memos.travel ?? null) ?? undefined;
   const mine = routes.filter((r) => inCountry({ country: r.country, id: r.from.place }, country, recent));
   const [each, ways] = await Promise.all([
     Promise.all(
-      stops.map(async (s) => (await stopBoards(planner, [s], { first: isNew }, (x) => lost.push(x)))[0]),
+      stops.map(async (s) => (await stopBoards(planner, [s], { first: true }, (x) => lost.push(x)))[0]),
     ),
     routesAt(planner, mine, { now, travel }, () => undefined),
   ]);
@@ -217,29 +190,7 @@ export async function leavingSoon({ store, planner, now, isNew }: Asking): Promi
     })),
     source: SOURCES_URL,
   });
-  if (isNew) return { ...answer, card: soonCard(boards, ways, stops.length, now) };
-  const parts = boards.map((b) =>
-    stationPart({
-      id: b.stop.id,
-      name: shortName(b.stop.name),
-      tz: b.tz,
-      lines: linesOf(b.departures, now),
-      now,
-      perWay: 2,
-      ways: 2,
-      empty: "Nothing leaves from here soon.",
-    }),
-  );
-  if (!parts.length) return answer;
-  return {
-    ...answer,
-    widget: {
-      title: "Your stops",
-      plain: true,
-      parts,
-      buttons: [{ label: "Open Transport", main: true, href: "/c/transport" }],
-    },
-  };
+  return { ...answer, card: soonCard(boards, ways, stops.length, now) };
 }
 
 /** The next `count` departures, and at least two of every kind: a station's many buses never hide its trains. */

@@ -1,5 +1,5 @@
 // The Transport page: the map to plan on or the journey followed, the stops and routes kept, and the windows of it all.
-import type { Inside, NewPage, NewWindow, Piece } from "@roosterhill/connector";
+import type { DrawnPage, DrawnWindow, Inside, Piece } from "@roosterhill/connector";
 import { COUNTRIES } from "../countries";
 import type { PageData, Soon, StopBoard } from "../data";
 import type { Journey } from "../journeys/legs";
@@ -49,7 +49,7 @@ function stopsNow(stops: SavedStop[], boards: StopBoard[], soon: Soon[]): StopNo
 /** Where each soon one goes from the Person's stop, for its map and its price. */
 const goesOn = (s: Soon) => rideFrom(s.trip, s.first.stop ?? s.stop.name, s.first.time);
 
-async function soonWindows(d: PageData, prices: Tools["prices"]): Promise<NewWindow[]> {
+async function soonWindows(d: PageData, prices: Tools["prices"]): Promise<DrawnWindow[]> {
   const rides = d.soon.map(goesOn);
   const trains = rides.filter((r, i): r is Journey => Boolean(r && RAIL.test(d.soon[i]?.first.mode ?? "")));
   if (prices) await prices.price(trains).catch(() => undefined);
@@ -187,11 +187,11 @@ function mapOf(k: Kept, d: PageData): Piece {
   return mapPart(k, "plan", { journey: shown });
 }
 
-export async function mainPage(k: Kept, tools: Tools): Promise<NewPage> {
+export async function mainPage(k: Kept, tools: Tools): Promise<DrawnPage> {
   const { store, planner, now, prices } = tools;
   const looksAt = k.board;
   const [d, found] = await Promise.all([
-    loadPage(store, planner, now, prices, true),
+    loadPage(store, planner, now, prices),
     looksAt
       ? planner
           .departures(looksAt.id, looksAt.from ? new Date(looksAt.from) : undefined)
@@ -208,7 +208,6 @@ export async function mainPage(k: Kept, tools: Tools): Promise<NewPage> {
   const today = dayIn(now, tz);
   const stops = stopsNow(k.stops, d.boards, d.soon);
   return {
-    look: "new",
     title: "Transport",
     more: more(k, d),
     children: [
@@ -238,7 +237,7 @@ export async function mainPage(k: Kept, tools: Tools): Promise<NewPage> {
       ...disruptionWindows(d.routes, now, tz),
       ...routeWindows(k.routes),
       routeWindow("route-new", planned(k) ? asRoute(k) : {}),
-      tellWindow(k),
+      tellWindow(k.quiet),
       ...(d.follow ? followWindows(d.follow, now) : []),
     ],
   };

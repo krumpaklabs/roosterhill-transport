@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Following } from "../../src/data";
 import { type Due, lookAgain, notices, wantsNext } from "../../src/follow/notices";
 import type { Leg } from "../../src/journeys/legs";
-import { act } from "../../src/page/actions";
+import { act } from "../../src/look/actions";
 import { Transitous } from "../../src/services/transitous";
 import { transportStoreFor } from "../../src/store";
 import { fakeTransitous } from "../fake";
@@ -210,7 +210,7 @@ const SUB = {
 let n = 0;
 const store = () => transportStoreFor(env as never, `notify${++n}@example.com`);
 const press = (me: ReturnType<typeof store>, action: string, fields: Record<string, string>) =>
-  act(me, new Transitous(fakeTransitous({}).fetcher), action, fields);
+  act({ store: me, planner: new Transitous(fakeTransitous({}).fetcher), now: new Date() }, action, fields);
 /** The board's journey, leaving in four minutes. */
 function soon(): Following {
   const by = Math.floor(Date.now() / 60_000) * 60_000 + 4 * 60_000 - Date.parse(at("14:18"));

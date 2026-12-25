@@ -301,7 +301,7 @@ export class Transitous {
 /** An address, or a place by its name, that is no stop. */
 export type Place = { name: string; at: Spot; area?: string | undefined };
 
-export type PlanOptions = {
+type PlanOptions = {
   at?: Date | undefined;
   arriveBy?: boolean | undefined;
   /** How the Person travels; without it, as the planner does by itself. */

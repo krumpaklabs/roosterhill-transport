@@ -1,14 +1,11 @@
-// From and To on the map (board TransportMap): what was planned last, its journey in the lines' colours, and the part
-// of the world the map opens on.
-import type { MapStop, PlanMapBlock } from "@roosterhill/connector";
-import { COUNTRIES } from "../countries";
-import type { PageData } from "../data";
-import { followed } from "../follow/follow";
-import { type Journey, type Leg, type Spot, spotOf } from "../journeys/legs";
-import { lineColour } from "../stations/lines";
-import { CLOSE, LEAST_ZOOM, type MapStation } from "../stations/map-stations";
-import { sameStation } from "../stations/same-station";
-import { shortName } from "../words";
+// What the map shows: a journey in its lines' colours, the stations around, and the part of the world it opens on.
+import type { MapStop } from "@roosterhill/connector";
+import type { TransportOwn } from "@roosterhill/connector/own/transport";
+import { type Leg, type Spot, spotOf } from "../../journeys/legs";
+import { lineColour } from "../../stations/lines";
+import { CLOSE, LEAST_ZOOM, type MapStation } from "../../stations/map-stations";
+import { sameStation } from "../../stations/same-station";
+import { shortName } from "../../words";
 
 /** Where a country's map opens when the Person has no stop there yet: its busiest city. */
 const CITIES: Record<string, [lat: number, lon: number]> = {
@@ -55,12 +52,8 @@ const CITY_ZOOM = 12.5;
 /** All of Europe, when no country is chosen. */
 const EUROPE = { lat: 50, lon: 11, zoom: 3.5 };
 
-/** The journey drawn: the first one that hasn't left, else the first. */
-const shown = (journeys: Journey[], now: Date) =>
-  journeys.find((j) => Date.parse(j.start) >= now.getTime() - 60_000) ?? journeys[0];
-
 /** The part of the world the map opens on without a journey: around the first kept stop, else the country's city. */
-export function viewOf(country: string | null, kept: Spot | undefined): PlanMapBlock["view"] {
+export function viewOf(country: string | null, kept: Spot | undefined): TransportOwn["map"]["view"] {
   const city = CITIES[country ?? ""];
   if (kept) return { lat: kept.lat, lon: kept.lon, zoom: CITY_ZOOM };
   return city ? { lat: city[0], lon: city[1], zoom: CITY_ZOOM } : EUROPE;
@@ -68,7 +61,7 @@ export function viewOf(country: string | null, kept: Spot | undefined): PlanMapB
 
 /** A journey's legs over the map, each in its line's colour. */
 export const waysOf = (legs: Leg[]) =>
-  legs.flatMap((l): PlanMapBlock["ways"] => {
+  legs.flatMap((l): TransportOwn["map"]["ways"] => {
     const line = l.mode === "WALK" ? {} : { line: lineColour(l.mode, l.color, l.textColor, l.line) };
     const [a, b] = [spotOf(l.from), spotOf(l.to)];
     if (l.shape) return [{ shape: l.shape, ...line }];
@@ -76,54 +69,8 @@ export const waysOf = (legs: Leg[]) =>
     return a && b ? [{ between: [a, b] as [Spot, Spot], ...line }] : [];
   });
 
-export function planMap(d: PageData): PlanMapBlock {
-  const last = d.plan;
-  const journey = d.follow?.journey ?? (last ? shown(last.journeys, d.now) : undefined);
-  const legs = journey?.legs ?? [];
-  const from = spotOf(legs[0]?.from);
-  const to = spotOf(legs.at(-1)?.to);
-  const when = last?.when === "leave" || last?.when === "arrive" ? last.when : "0";
-  const tz = legs[0]?.from.tz ?? d.soon.find((s) => s.tz)?.tz;
-  return {
-    kind: "plan-map",
-    title: "Plan a journey",
-    action: "plan",
-    submit: "Go",
-    placeholder: "Stop or station",
-    suggest: "stops",
-    place: COUNTRIES[d.country ?? ""] ?? "",
-    from: {
-      ...(last ? { value: last.from } : {}),
-      ...(last?.fromId ? { valueId: last.fromId } : {}),
-      ...(from ? { at: from } : {}),
-    },
-    to: {
-      ...(last ? { value: last.to } : {}),
-      ...(last?.toId ? { valueId: last.toId } : {}),
-      ...(to ? { at: to } : {}),
-    },
-    times: [
-      { value: "0", label: "Now", on: when === "0" },
-      { value: "leave", label: "Leave at", on: when === "leave", clock: true },
-      { value: "arrive", label: "Arrive by", on: when === "arrive", clock: true },
-    ],
-    quick: d.follow
-      ? []
-      : d.routes.map(({ route: { name, from, to } }) => ({
-          label: name,
-          fields: { from: from.name, fromId: from.place, to: to.name, toId: to.place, when: "0" },
-        })),
-    ...(last?.time ? { time: last.time } : {}),
-    ...(tz ? { tz } : {}),
-    view: viewOf(d.country, d.stops[0]),
-    ways: waysOf(legs),
-    calls: callsOf(legs),
-    ...(d.follow ? { follow: followed(d.follow, d.now, d.notify) } : {}),
-  };
-}
-
 /** The stops a journey calls at, in order. A change is one station, however many of its stops the journey uses. */
-export function callsOf(legs: Leg[]): PlanMapBlock["calls"] {
+export function callsOf(legs: Leg[]): TransportOwn["map"]["calls"] {
   const calls = legs
     .filter((l) => l.mode !== "WALK")
     .flatMap((l) => [

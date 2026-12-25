@@ -1,13 +1,7 @@
-import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { journeyTimeline } from "../../src/journeys/journeys";
 import type { Journey } from "../../src/journeys/legs";
-import { loadPage } from "../../src/load";
-import { act } from "../../src/page/actions";
-import { transportPage } from "../../src/page/page";
 import { forgetStations, NsPrices } from "../../src/services/ns";
 import { Transitous } from "../../src/services/transitous";
-import { transportStoreFor } from "../../src/store";
 import { fakeTransitous, PLAN } from "../fake";
 
 const KEY = "test-ns-key";
@@ -99,33 +93,5 @@ describe("NS train prices", () => {
     const js = await journeys();
     await new NsPrices(KEY, fakeTransitous(NS, 500).fetcher).price(js);
     expect(js[0]?.legs.some((l) => l.fare)).toBe(false);
-  });
-
-  it("shows the ticket where the train is boarded, and what the trains cost on the journey", async () => {
-    const js = await journeys();
-    await new NsPrices(KEY, fakeTransitous(NS).fetcher).price(js);
-    const board = journeyTimeline(js[0] as Journey).find(
-      (i) => i.kind === "stop" && i.name === "Amsterdam Centraal" && i.down !== "walk",
-    );
-    expect(board).toMatchObject({ detail: "Track 5 · 2nd class €8.70" });
-    // A chat card's brief timeline says the price on the train ride, not on the stop.
-    const brief = journeyTimeline(js[0] as Journey, true);
-    expect(brief.find((i) => i.kind === "ride" && i.sub?.endsWith("2nd class €8.70"))).toBeDefined();
-    expect(brief.some((i) => i.kind === "stop" && i.detail?.includes("€"))).toBe(false);
-
-    const me = transportStoreFor(env, "ns@example.com");
-    const planner = new Transitous(fakeTransitous({ "/api/v6/plan": PLAN }).fetcher);
-    await act(
-      me,
-      planner,
-      "plan",
-      { from: "Overtoom", fromId: "a:1", to: "Utrecht", toId: "b:2", when: "0" },
-      new Date(),
-      new NsPrices(KEY, fakeTransitous(NS).fetcher),
-    );
-    const page = transportPage(await loadPage(me, planner, new Date("2026-12-21T07:16:00Z")));
-    const options = page.windows?.find((w) => w.id === "journeys");
-    const rows = (options?.parts ?? []).flatMap((p) => (p.kind === "rows" ? p.rows : []));
-    expect(rows[0]).toMatchObject({ detail: "46 min · 1 change", value: "€8.70" });
   });
 });

@@ -1,5 +1,5 @@
 // The windows of a kept stop: all that leaves from it, another time, its name, what to show, and adding one.
-import type { NewWindow, Piece } from "@roosterhill/connector";
+import type { DrawnWindow, Piece } from "@roosterhill/connector";
 import type { PageData, StopBoard } from "../../data";
 import { MAX_STOPS } from "../../load";
 import type { Departure, Leaves } from "../../services/transitous";
@@ -70,8 +70,8 @@ function boardWindow(
   all: Departure[],
   now: Date,
   time: string,
-  extra: Partial<NewWindow> = {},
-): NewWindow {
+  extra: Partial<DrawnWindow> = {},
+): DrawnWindow {
   const from = laterThan(all);
   return sheet(id, shortName(stop.name), board(stop, all, now), {
     note: live(all),
@@ -83,7 +83,12 @@ function boardWindow(
   });
 }
 
-const timeWindow = (id: string, stop: { id: string; name: string }, today: string, back: string): NewWindow =>
+const timeWindow = (
+  id: string,
+  stop: { id: string; name: string },
+  today: string,
+  back: string,
+): DrawnWindow =>
   sheet(id, "Another time", [own("moment", { day: today, today, required: true })], {
     note: shortName(stop.name),
     back: { href: back, label: "Back" },
@@ -92,8 +97,8 @@ const timeWindow = (id: string, stop: { id: string; name: string }, today: strin
   });
 
 /** The windows of every kept stop, by its place on the page. */
-export function keptStopWindows(k: Kept, boards: StopBoard[], now: Date): NewWindow[] {
-  const each = boards.flatMap((b, i): NewWindow[] => {
+export function keptStopWindows(k: Kept, boards: StopBoard[], now: Date): DrawnWindow[] {
+  const each = boards.flatMap((b, i): DrawnWindow[] => {
     const { stop, departures: all, tz } = b;
     const of = { id: stop.id, name: stop.name, tz, first: stop.show?.first };
     return [
@@ -108,7 +113,7 @@ export function keptStopWindows(k: Kept, boards: StopBoard[], now: Date): NewWin
       timeWindow(`time-${i}`, stop, dayIn(now, tz), `#all-${i}`),
     ];
   });
-  const mine = k.stops.flatMap((stop, i): NewWindow[] => {
+  const mine = k.stops.flatMap((stop, i): DrawnWindow[] => {
     const b = boards.find((x) => x.stop.id === stop.id);
     return [
       moreOf(k, i),
@@ -149,7 +154,7 @@ export function keptStopWindows(k: Kept, boards: StopBoard[], now: Date): NewWin
 }
 
 /** The icon of a stop: More for it. */
-function moreOf(k: Kept, i: number): NewWindow {
+function moreOf(k: Kept, i: number): DrawnWindow {
   const stop = k.stops[i] as Kept["stops"][number];
   const name = shortName(stop.name);
   const first = stop.show?.first;
@@ -170,7 +175,7 @@ function moreOf(k: Kept, i: number): NewWindow {
 }
 
 /** Which kinds and which ways of a stop show on the page. */
-function showWindow(k: Kept, i: number, b: StopBoard | undefined): NewWindow {
+function showWindow(k: Kept, i: number, b: StopBoard | undefined): DrawnWindow {
   const stop = k.stops[i] as Kept["stops"][number];
   const all = b?.departures ?? [];
   const { off = [], first, to = [] } = stop.show ?? {};
@@ -241,7 +246,7 @@ function showWindow(k: Kept, i: number, b: StopBoard | undefined): NewWindow {
 }
 
 /** A station tapped on the map or close by, or a kept one at another time. */
-export function boardWindows(k: Kept, found: Leaves | undefined, now: Date): NewWindow[] {
+export function boardWindows(k: Kept, found: Leaves | undefined, now: Date): DrawnWindow[] {
   const b = k.board;
   if (!b) return [];
   const stop = { id: b.id, name: b.name, tz: found?.tz };
@@ -305,7 +310,7 @@ const near = (add: boolean) =>
 /** The stops the Person can walk to, behind More. */
 export const nearWindow = () => sheet("near", "Close to you", near(false), FROM_MORE);
 
-export function addStopWindow(k: Kept): NewWindow {
+export function addStopWindow(k: Kept): DrawnWindow {
   if (k.stops.length >= MAX_STOPS)
     return sheet(
       "add-stop",

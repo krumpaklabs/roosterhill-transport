@@ -1,4 +1,4 @@
-// Which ride of a journey a step is about. Each ride has two steps, getting on and getting off (`stepsOf` in follow.ts).
+// Which ride of a journey a step is about. Each ride has two steps, getting on and getting off (`stepsFor` in look/follow/steps.ts).
 import type { Following } from "../data";
 import type { Journey, Leg } from "../journeys/legs";
 

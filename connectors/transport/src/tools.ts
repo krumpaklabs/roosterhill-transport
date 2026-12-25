@@ -9,9 +9,7 @@ import { resolvePlace } from "./journeys/places";
 import { departuresCard, savedStopCard } from "./look/cards";
 import { type Departure, SOURCES_URL, type Stop, Transitous, TransitousError } from "./services/transitous";
 import { GUIDE } from "./skill";
-import { linesOf } from "./stations/station";
 import { transportStoreFor } from "./store";
-import { departuresWidget } from "./widgets";
 
 function country(args: Record<string, unknown>, fallback: string | null): string | undefined {
   const given = str(args, "country", true);
@@ -45,7 +43,7 @@ export async function call(
 ): Promise<ToolResult> {
   const store = transportStoreFor(env, caller.email);
   const now = new Date();
-  const asked: Asking = { store, planner, now, isNew: caller.look === "new", streets };
+  const asked: Asking = { store, planner, now, streets };
   try {
     switch (tool) {
       case "guide":
@@ -73,18 +71,7 @@ export async function call(
         const here = { id: stop.place, name, tz, departures };
         return {
           ...ok({ stop: name, departures: soonest(departures, count), source: SOURCES_URL }),
-          ...(caller.look === "new"
-            ? { card: departuresCard(here, str(args, "stop"), saved, now) }
-            : {
-                widget: departuresWidget({
-                  stop: name,
-                  id: stop.place,
-                  tz,
-                  lines: linesOf(departures, now),
-                  saved,
-                  now,
-                }),
-              }),
+          card: departuresCard(here, str(args, "stop"), saved, now),
         };
       }
       case "plan_journey":
@@ -117,18 +104,7 @@ export async function call(
         const here = { id, name, tz, departures };
         return {
           text: `Kept ${name}.`,
-          ...(caller.look === "new"
-            ? { card: savedStopCard(here, now) }
-            : {
-                widget: departuresWidget({
-                  stop: name,
-                  id,
-                  tz,
-                  lines: linesOf(departures, now),
-                  saved: true,
-                  now,
-                }),
-              }),
+          card: savedStopCard(here, now),
         };
       }
       case "remove_stop":

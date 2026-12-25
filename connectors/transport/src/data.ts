@@ -37,7 +37,7 @@ export type LastPlan = {
   /** The stops' ids, so planning again from the bar asks for the same stops. */
   fromId?: string;
   toId?: string;
-  /** The places as the planner was asked (a stop's id, or "lat,lon"), where the new pages made it. */
+  /** The places as the planner was asked (a stop's id, or "lat,lon"), where the pages made it. */
   fromPlace?: string;
   toPlace?: string;
   /** "0" for now, or "leave" or "arrive" at `time`. */
@@ -73,7 +73,7 @@ export type Following = {
   told?: Told | undefined;
 };
 
-/** A search in the Add a stop window, kept until the next one so the window shows it after the page reloads. */
+/** A search in the Add a stop window, kept until the next one so the window shows it after the page is drawn again. */
 export type Found = {
   q: string;
   /** The country it looked in. */
@@ -91,8 +91,6 @@ export type PageData = {
   /** All that leaves from each kept stop in the next hour, or else the first after it. */
   boards: StopBoard[];
   routes: RouteNow[];
-  /** The last search in the Add a stop window: what was typed and the stops it found. */
-  found: Found | null;
   plan: LastPlan | null;
   /** The journey followed, with its times as they are now. */
   follow: Following | null;

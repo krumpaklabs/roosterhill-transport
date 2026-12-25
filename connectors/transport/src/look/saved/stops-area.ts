@@ -4,7 +4,7 @@ import type { DepartureRow, TransportOwn } from "@roosterhill/connector/own/tran
 import type { Journey } from "../../journeys/legs";
 import type { Departure } from "../../services/transitous";
 import { kindOf } from "../../stations/lines";
-import { type Leaving, stationPart } from "../../stations/station";
+import { type Leaving, stationOf } from "../../stations/station";
 import type { Shown } from "../../store";
 import { clockAt, shortName } from "../../words";
 import { area, big, does, goes, line, markOf, own, trackOf, until } from "../bits";
@@ -65,7 +65,7 @@ export function kindsOf(
     return l.trip || !l.first.tripId ? { href: l.href } : looksUp(l.first, stop.id);
   };
   const numbered = lines.map((l, i) => ({ ...l, href: String(i) }));
-  const part = stationPart({ ...stop, lines: numbered, now, perWay: ROWS, ways: ROWS });
+  const part = stationOf({ ...stop, lines: numbered, now, perWay: ROWS, ways: ROWS });
   const kinds = inOrder(part.kinds, stop.show?.first).map((k) => {
     const rail = k.label === "Train";
     const each = Math.max(1, Math.floor(ROWS / k.directions.length));

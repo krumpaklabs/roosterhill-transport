@@ -1,12 +1,33 @@
-// A station as its sign, a tab per kind of transport and a column per direction (kit/station): on the Transport page
-// under Your stops, and in the chat card for a stop's departures. Each side of the street, or each platform, is its
-// own stop in the feed (its quay), so departures are grouped by it: that is the direction the Person stands on.
+// What leaves a station: its kinds of transport, and each kind's directions. Each side of the street, or each platform,
+// is its own stop in the feed (its quay), so departures are grouped by it: that is the direction the Person stands on.
 
-import type { Part, StopDirection } from "@roosterhill/connector";
+import type { LineColour } from "@roosterhill/connector";
 import { minutesBetween } from "../journeys/legs";
 import type { Departure } from "../services/transitous";
 import { clockAt, shortName } from "../words";
 import { badge, KINDS, kindOf, lineColour, RAIL } from "./lines";
+
+/** One line's next vehicle, as a row says it. `href` is what it opens. */
+type Departing = {
+  mark: { label: string; line: LineColour };
+  to: string;
+  /** Minutes to go (`unit` "min") when live, the clock time from a timetable. */
+  when: string;
+  unit?: string;
+  /** The times after it: "11, 21", or clock times. */
+  after?: string;
+  late?: string;
+  cancelled?: boolean;
+  href?: string;
+};
+
+/**
+ * One way out of a station: "Track" with its number as `mark`, or "Next stop Uilenstede" where there are no platforms;
+ * `lead` puts the mark first ("C Next stop A.J. Ernststraat").
+ */
+type Direction = { title: string; mark?: string; lead?: boolean; departures: Departing[] };
+
+type Station = { icon: string; kinds: { label: string; live: boolean; directions: Direction[] }[] };
 
 /** One line to one place from one platform: its next departure and up to two after it. */
 export type Leaving = {
@@ -35,7 +56,7 @@ export function linesOf(departures: Departure[], now: Date): Leaving[] {
 }
 
 /** A direction's heading: "Track 1", "C Next stop A.J. Ernststraat", "Platform A", or where its first one goes. */
-function heading({ first }: Leaving): Pick<StopDirection, "title" | "mark" | "lead"> {
+function heading({ first }: Leaving): Pick<Direction, "title" | "mark" | "lead"> {
   if (RAIL.test(first.mode) && first.track) return { title: "Track", mark: first.track };
   const next = first.onward?.[0]?.name;
   if (next)
@@ -68,16 +89,14 @@ function times({ first, later }: Leaving, live: boolean, now: Date, tz: string |
 const ICONS: Record<string, string> = { Train: "train", Metro: "metro", Tram: "tram", Ferry: "ship" };
 
 /** A station: its kinds in a set order (trains first), and each kind's directions, `ways` and `perWay` at most. */
-export function stationPart(o: {
-  id: string;
+export function stationOf(o: {
   name: string;
   tz?: string | undefined;
   lines: Leaving[];
   now: Date;
   perWay: number;
   ways: number;
-  empty?: string;
-}): Extract<Part, { kind: "station" }> {
+}): Station {
   const kinds = KINDS.flatMap((label) => {
     const ways = new Map<string, { head: ReturnType<typeof heading>; lines: Leaving[] }>();
     const byQuay = new Map<string, Leaving[]>();
@@ -102,7 +121,7 @@ export function stationPart(o: {
     if (all.every((w) => w.head.mark))
       all.sort((a, b) => (a.head.mark ?? "").localeCompare(b.head.mark ?? "", "en", { numeric: true }));
     const directions = all.map(
-      ({ head, lines }): StopDirection => ({
+      ({ head, lines }): Direction => ({
         ...head,
         departures: lines.slice(0, o.perWay).map((l) => {
           const d = l.first;
@@ -119,14 +138,7 @@ export function stationPart(o: {
     );
     return [{ label, live, directions }];
   });
-  return {
-    kind: "station",
-    id: o.id,
-    name: o.name,
-    icon: ICONS[kinds[0]?.label ?? ""] ?? "bus",
-    kinds,
-    ...(o.empty ? { empty: o.empty } : {}),
-  };
+  return { icon: ICONS[kinds[0]?.label ?? ""] ?? "bus", kinds };
 }
 
 /** The same line to the same place from two sides joined into one, its times in order. */

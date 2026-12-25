@@ -1,7 +1,7 @@
 // What a Person deleted, kept for 7 days in the same store, so they can bring it back from Settings. The rows move as
 // they are, so what comes back is exactly what went.
 
-import type { Deleted } from "./index";
+import type { Deleted } from "../index";
 
 export const UNDO_MS = 7 * 86_400_000;
 

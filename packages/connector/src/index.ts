@@ -2,12 +2,10 @@
 // the Person Access signed in; a Connector never reads that from anything an Agent sends.
 
 import type { Preview } from "./ask";
-import type { FromFitness } from "./from-fitness";
-import type { Glance, NewCard, NewPage } from "./look";
+import type { DrawnCard, DrawnPage, Glance } from "./look";
 import type { Guarded, MayLines } from "./may";
-import type { Block, ConnectorPage, Part, Tag } from "./page";
-import type { MapSpot, MapStop } from "./transit";
-import type { PageWindow } from "./window";
+import type { MapSpot, MapStop } from "./places";
+import type { FromFitness } from "./shared/from-fitness";
 
 /** A JSON Schema object, as MCP carries a tool's input. */
 export type JsonSchema = { type: "object"; properties?: Record<string, unknown>; required?: string[] };
@@ -19,7 +17,7 @@ export type ConnectorTool<Line extends string = string> = Guarded<Line> & {
   description: string;
   inputSchema: JsonSchema;
   /**
-   * The tool may answer with a `widget`, which Claude shows in the chat (MCP Apps). Marked here because the Agent
+   * The tool may answer with a `card`, which the Agent's app shows in the chat (MCP Apps). Marked here because the Agent
    * learns which tools have one when it lists them, before any call.
    */
   widget?: boolean;
@@ -52,59 +50,22 @@ export type Caller = {
    * Fitness itself, so no Connector reaches another. Absent while the Person's Fitness is off.
    */
   fitness?: FromFitness;
-  /** The Person sees the new look: `page` may answer a NewPage and a tool a `card` (look.ts). Sent with both. */
-  look?: "new";
 };
 
 /**
- * A tool's answer, as text for the Agent. A tool marked `widget` may also give one: a card Claude shows in the chat,
- * drawn by the Hub from the same parts as the Connector's pages: a `card` for a caller whose `look` is "new", else a
- * `widget`. The Agent reads only `text`.
+ * A tool's answer, as text for the Agent. A tool marked `widget` may also give a `card`: shown in the chat, drawn by the
+ * Hub from the same pieces as the Connector's pages. The Agent reads only `text`.
  */
 export type ToolResult = {
   text: string;
   isError?: boolean;
-  widget?: Widget;
-  card?: NewCard;
+  card?: DrawnCard;
   /**
    * Where the Person goes on, for a tool they allowed on a card (ask.ts): a button on it. One of the Connector's own pages
    * (/c/<id>...), or a site over https (their bank's sign-in).
    */
   link?: { label: string; href: string };
 };
-
-/**
- * A card in the chat (the In chat boards): RoosterHill's mark, a title with a line under it and a tag beside it, the
- * parts, and at most two buttons. Nothing in it posts a form: a button opens one of the Connector's pages, or sends
- * Claude a message as if the Person had typed it (Save this plan). `fullscreen` asks Claude to show it full screen
- * (the passport's globe).
- */
-export type Widget = {
-  title: string;
-  meta?: string;
-  tag?: Tag;
-  /** A figure in bold at the head's end (a category's total). */
-  value?: string;
-  parts: Part[];
-  /**
-   * Views to switch between under the parts, picked with a switch in the head (the passport's Globe and Stamps): the
-   * card holds them all, so switching needs no new answer.
-   */
-  views?: { label: string; parts: Part[] }[];
-  /** With views: a note that puts their switch at the top of the body, after it (4 flights), not in the head. */
-  viewsNote?: string;
-  buttons?: WidgetButton[];
-  /** Full screen, with a close button in the head that puts it back in the chat. */
-  fullscreen?: boolean;
-  /**
-   * No head: the first part brings its own (a stop's sign, a journey's times), and the title only names the card for
-   * screen readers.
-   */
-  plain?: boolean;
-};
-
-/** A widget's button: `href` is one of the Connector's own pages (/c/<id>...), `ask` the words sent to Claude. */
-export type WidgetButton = { label: string; main?: boolean; href?: string; ask?: string };
 
 /** The methods a Connector Worker's entrypoint has, called over RPC. */
 export interface Connector {
@@ -141,37 +102,21 @@ export interface Connector {
 
 /**
  * Optional: a Connector may also have its own page on the Dashboard, for the Person it is for, at /c/<id>. It shows the
- * same data the Connector's tools read and write, so what an Agent does through /mcp appears on it. One that has pages in
- * the new look says so: `implements ConnectorWithActions<EitherPage>`.
+ * same data the Connector's tools read and write, so what an Agent does through /mcp appears on it.
  */
-export interface ConnectorWithPage<Page = ConnectorPage> extends Connector {
+export interface ConnectorWithPage extends Connector {
   /**
    * `sub` is the rest of the address, for a page under the main one (one segment of letters, digits and dashes). A
    * page the caller may not see, or that doesn't exist, is null: the Hub answers 404. `visit` is where the Person's
    * browser is, for a page that goes by it (linking a TV on the same network).
    */
-  page(caller: Caller, sub?: string, visit?: Visit): Page | null | Promise<Page | null>;
+  page(caller: Caller, sub?: string, visit?: Visit): DrawnPage | null | Promise<DrawnPage | null>;
 }
-
-/** What `page` answers once a Connector has pages in the new look: that one to who sees it, the older one to the rest. */
-export type EitherPage = ConnectorPage | NewPage;
 
 /** Optional: how the Connector stands, for All (docs/parts.md). Asked each time All opens, so it must be quick. */
 export interface ConnectorWithGlance extends Connector {
   glance(caller: Caller): Glance | Promise<Glance>;
 }
-
-/**
- * One line in Home's Today list (ModernHome board): something to do or know today, with one button. `title` and `line`
- * are drawn as text; `href` must be the Connector's own page (/c/<id>...), anything else is dropped.
- */
-export type TodayItem = {
-  title: string;
-  line?: string;
-  button: { label: string; href: string };
-  /** The day's main thing (a workout): its icon in amber and its button black. */
-  main?: boolean;
-};
 
 /** Something the Person deleted in the last 7 days: what Settings shows of it, and its id to bring it back with. */
 export type Deleted = {
@@ -185,7 +130,7 @@ export type Deleted = {
 };
 
 /**
- * Optional: a Connector that keeps what the Person deletes for 7 days (store.ts and bin.ts do it). The Hub lists it on
+ * Optional: a Connector that keeps what the Person deletes for 7 days (store/store.ts and store/bin.ts do it). The Hub lists it on
  * Settings, with Restore. Only the Person restores: an Agent has no tool for it.
  */
 export interface ConnectorWithUndo extends Connector {
@@ -193,23 +138,6 @@ export interface ConnectorWithUndo extends Connector {
   /** Puts it back as it was. Answers why it can't, in a sentence for the Person, or null. */
   bringBack(caller: Caller, id: string): string | null | Promise<string | null>;
 }
-
-/** Optional: a Connector with something for today on Home. Most have nothing most days: an empty list. */
-export interface ConnectorWithToday extends Connector {
-  today(caller: Caller): TodayItem[] | Promise<TodayItem[]>;
-}
-
-/**
- * Optional: a Connector with a section of its own on the Hub's Settings page (Flights: home airport, points, alerts).
- * The Hub asks for the signed-in Person's blocks and draws them under the Connector's name; their forms post to
- * /settings/<id>/act/<action>, which calls `act` with the sub page "settings", then goes back to Settings.
- */
-export interface ConnectorWithSettings extends ConnectorWithActions {
-  settings(caller: Caller): SettingsSection | Promise<SettingsSection>;
-}
-
-/** A Connector's section of Settings: its cards, and the windows they open (Change a points programme). */
-export type SettingsSection = { blocks: Block[]; windows?: PageWindow[] };
 
 /** What the Person's browser told the Hub when they used a page form: the Connector may pass it on (to a bank, say). */
 export type Visit = { ip?: string; userAgent?: string };
@@ -221,7 +149,7 @@ export type Visit = { ip?: string; userAgent?: string };
  * starts over.
  */
 export type ActionResult = {
-  /** `undo`: the id of what was just deleted (ConnectorWithUndo), for an Undo button in the new look. */
+  /** `undo`: the id of what was just deleted (ConnectorWithUndo), for an Undo button. */
   notice?: { kind: "ok" | "error"; text: string; undo?: string };
   redirect?: string;
   show?: string;
@@ -231,7 +159,7 @@ export type ActionResult = {
  * Optional: a Connector whose page has forms. The Hub calls `act` for a form post to /c/<id>/act/<action>, and as
  * `callback` (with the query's fields) when another site sends the Person back to /c/<id>/callback.
  */
-export interface ConnectorWithActions<Page = ConnectorPage> extends ConnectorWithPage<Page> {
+export interface ConnectorWithActions extends ConnectorWithPage {
   act(
     caller: Caller,
     action: string,
@@ -252,12 +180,8 @@ export const PHOTO_MAX_BYTES = 2_000_000;
 export type Upload = { field: string; type: (typeof PHOTO_TYPES)[number]; bytes: ArrayBuffer };
 
 /**
- * Optional: a Connector with files of the Person's own, such as a recipe's photos, which the Hub serves at
- * /c/<id>/file/<name> to that Person only. Null when there is no such file. Only PHOTO_TYPES are served.
- */
-/**
  * One suggestion as the Person types: what it is (a station), a line about it, and the value the form sends. In a list
- * of answers (WindowField `answers`) it has a tile with its `icon`, and opens `href`, a page or window of the Connector's.
+ * of answers it has a tile with its `icon`, and opens `href`, a page or window of the Connector's.
  */
 export type Suggestion = {
   value: string;
@@ -265,14 +189,10 @@ export type Suggestion = {
   detail?: string;
   icon?: string;
   href?: string;
-  /** Where it is, for a field that belongs to a map (PlanMapBlock). */
+  /** Where it is, for a field that belongs to a map. */
   at?: MapSpot;
 };
 
-/**
- * Optional: a Connector whose page's text fields suggest as you type (stations, by name). The Hub calls `suggest` for
- * GET /c/<id>/suggest/<list>?q=..., for the signed-in Person only, and draws the answers under the field.
- */
 /**
  * What a notification says (a price that dropped): `url` must be the Connector's own page (/c/<id>...), anything else
  * opens the Connector's main page. Drawn by the phone as text.
@@ -293,23 +213,39 @@ export interface ConnectorWithNotice extends Connector {
   notice(caller: Caller): Notice | null | Promise<Notice | null>;
 }
 
+/** What a Connector used of something that runs out, for everyone together: "Searches this month", 31 of 250. */
+export type CostLine = { title: string; icon: string; says: string; used: number; of: number };
+
+/** Optional: a Connector that costs something. The Hub shows it to Operators only, on the Admin page. */
+export interface ConnectorWithCosts extends Connector {
+  costs(): CostLine[] | Promise<CostLine[]>;
+}
+
+/**
+ * Optional: a Connector whose page's text fields suggest as you type (stations, by name). The Hub calls `suggest` for
+ * GET /c/<id>/suggest/<list>?q=..., for the signed-in Person only, and draws the answers under the field.
+ */
 export interface ConnectorWithSuggest extends Connector {
   suggest(caller: Caller, list: string, q: string): Suggestion[] | Promise<Suggestion[]>;
 }
 
 /**
- * Optional: a Connector whose page has a map (PlanMapBlock). The Hub calls `stationsIn` for GET /c/<id>/map-stops, for
+ * Optional: a Connector whose page has a map. The Hub calls `stationsIn` for GET /c/<id>/map-stops, for
  * the signed-in Person only, with two corners of the part looked at and its zoom (a whole number).
  */
 export interface ConnectorWithMap extends Connector {
   stationsIn(caller: Caller, min: MapSpot, max: MapSpot, zoom: number): MapStop[] | Promise<MapStop[]>;
 }
 
+/**
+ * Optional: a Connector with files of the Person's own, such as a recipe's photos, which the Hub serves at
+ * /c/<id>/file/<name> to that Person only. Null when there is no such file. Only PHOTO_TYPES are served.
+ */
 export interface ConnectorWithFiles extends Connector {
   file(caller: Caller, name: string): FileBody | null | Promise<FileBody | null>;
 }
 
-export type FileBody = { type: string; bytes: ArrayBuffer };
+type FileBody = { type: string; bytes: ArrayBuffer };
 
 /**
  * An email a Connector wants sent, such as a price alert. A Connector holds no mail key of its own: the Hub collects
@@ -325,27 +261,12 @@ export interface ConnectorWithMail extends Connector {
 }
 
 export * from "./ask";
-export * from "./colours";
-export * from "./day-prices";
-export * from "./days";
-export * from "./exercise";
-export * from "./figures";
-export * from "./from-fitness";
-export * from "./globe";
-export * from "./lifts";
-export * from "./lights";
+export * from "./home";
 export * from "./look";
-export * from "./macros";
 export * from "./may";
-export * from "./money";
-export * from "./muscles";
-export * from "./narrow";
-export * from "./numbers";
-export * from "./page";
-export * from "./photo-card";
-export * from "./photos";
-export * from "./scan";
-export * from "./things";
-export * from "./tiles";
-export * from "./titles";
-export * from "./transit";
+export * from "./places";
+export * from "./settings";
+export * from "./shared/from-fitness";
+export * from "./things/figure";
+export * from "./things/lights";
+export * from "./things/muscles";

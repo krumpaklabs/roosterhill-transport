@@ -4,14 +4,14 @@ import { nextOnes } from "../../src/follow/next-one";
 import { notices } from "../../src/follow/notices";
 import { followJourney, planJourney } from "../../src/journeys/journey-tools";
 import type { Leg } from "../../src/journeys/legs";
-import { newAct } from "../../src/look/actions";
+import { act } from "../../src/look/actions";
 import { stepCount, stepsFor } from "../../src/look/follow/steps";
 import type { Tools } from "../../src/look/plan/plans";
 import { transportStoreFor } from "../../src/store";
 import { at, madeUpPlanner, NOW, type Scene } from "../made-up";
 import { AIRPORT, page, person, tap } from "../people";
 
-// Following a journey on the new pages: its steps, what they say when a ride changes, and the six switches.
+// Following a journey on the pages: its steps, what they say when a ride changes, and the six switches.
 
 let n = 0;
 const me = () => person({}, NOW, transportStoreFor(env, `look-follow${++n}@example.com`));
@@ -98,8 +98,8 @@ describe("a ride that doesn't go", () => {
     const { key } = await followed(of);
     const send = gone?.instead?.send.fields as Record<string, string>;
     const later = { ...of, now: moment("08:01") };
-    expect((await newAct(later, "follow-take", { ...send, key: "other" }))?.notice?.kind).toBe("error");
-    expect((await newAct(later, "follow-take", { ...send, key, line: "Metro" }))?.notice?.kind).toBe("error");
+    expect((await act(later, "follow-take", { ...send, key: "other" }))?.notice?.kind).toBe("error");
+    expect((await act(later, "follow-take", { ...send, key, line: "Metro" }))?.notice?.kind).toBe("error");
     await tap(later, "follow-take", { ...send, key });
     const f = await followed(of);
     expect(f.key).toBe(key);
@@ -140,15 +140,15 @@ describe("the six switches", () => {
       ),
     };
     const kinds = async () =>
-      notices({ ...f, ran }, moment("08:08"), await of.store.quiet()).map((d) => d.kind);
+      notices({ ...f, ran }, moment("08:08"), await of.store.muted()).map((d) => d.kind);
     const all = await kinds();
     expect(all).toEqual(expect.arrayContaining(["track", "late", "soon"]));
     await tap(of, "tell", { kind: "track", on: "0" });
-    expect(await of.store.quiet()).toEqual(["track"]);
+    expect(await of.store.muted()).toEqual(["track"]);
     expect(await kinds()).toEqual(all.filter((k) => k !== "track"));
     await tap(of, "tell", { kind: "track", on: "1" });
     expect(await kinds()).toEqual(all);
-    expect((await newAct(of, "tell", { kind: "everything", on: "0" }))?.notice?.kind).toBe("error");
+    expect((await act(of, "tell", { kind: "everything", on: "0" }))?.notice?.kind).toBe("error");
   });
 
   it("say nothing where no journey is followed", async () => {

@@ -1,10 +1,10 @@
 // Planning: From, To, when and how as they are picked, and the ways that come of them.
 import { ArgError } from "@roosterhill/connector/args";
 import type { Draft, End, LastPlan, Travel, TravelKind } from "../../data";
-import { field } from "../../page/actions";
 import type { SavedRoute } from "../../store";
 import { isSpot, PAGE, spotIn, WAYS } from "../bits";
 import { type Doing, type Fields, stopIn } from "../doing";
+import { field } from "../fields";
 import { type Kept, readKept } from "../read";
 import { rideFrom } from "../saved/departure-window";
 import { bestOf, draftOf, keepDraft, makePlan, type Tools } from "./plans";
@@ -16,7 +16,7 @@ const KINDS: TravelKind[] = ["train", "metro", "bus", "ferry"];
 const kept = ({ store, now }: Tools) => readKept(store, now);
 
 /** The route by this name among those the page shows. */
-export async function routeNamed(tools: Tools, name: string | undefined): Promise<SavedRoute> {
+async function routeNamed(tools: Tools, name: string | undefined): Promise<SavedRoute> {
   const route = (await kept(tools)).routes.find((r) => r.name === name);
   if (!route) throw new ArgError("That route is gone.");
   return route;
