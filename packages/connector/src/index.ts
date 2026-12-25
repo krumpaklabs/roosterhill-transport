@@ -261,6 +261,9 @@ export interface ConnectorWithCosts extends Connector {
   costs(): CostLine[] | Promise<CostLine[]>;
 }
 
+/** What a list of suggestions may be called: letters, digits and dashes, with a shared trip's id (36) among them. The Hub refuses others. */
+export const SUGGEST_LIST = /^[A-Za-z0-9-]{1,64}$/;
+
 /**
  * Optional: a Connector whose page's text fields suggest as you type (stations, by name). The Hub calls `suggest` for
  * GET /c/<id>/suggest/<list>?q=..., for the signed-in Person only, and draws the answers under the field.
