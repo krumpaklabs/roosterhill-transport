@@ -114,6 +114,9 @@ export function outside(
         },
       }),
     );
-    return new Response(counted, response);
+    const answer = new Response(counted, response);
+    // Where it came from in the end, as fetch itself says it.
+    Object.defineProperty(answer, "url", { value: url.href });
+    return answer;
   };
 }
