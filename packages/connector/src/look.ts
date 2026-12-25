@@ -17,6 +17,10 @@ export type Send = {
   fields?: Record<string, string>;
   /** A slow one (a flight search): shapes stand on the page while it runs, under this title. */
   wait?: string;
+  /** One the AI does: the window with this id opens and says so (its `working`), with a Stop, until the answer is in. */
+  works?: string;
+  /** Another Connector that does it, by its id, and whose page shows then: the way to the airport in Transport. */
+  by?: string;
 };
 
 /**
@@ -284,18 +288,22 @@ export type Pieces = {
   } & Sends;
   /** Sent along unseen. */
   hidden: { name: string; value: string };
+  /** Photos of a few pages, taken or chosen one by one and made smaller first; the form's own button sends them. */
+  pages: { label: string; name: string };
   /**
-   * Photos (`photo`) or a bank's CSV files (`csv`, up to 10) to pick, or to drop on it. `drag`: a large one on the page
-   * itself, for a mouse; a phone leaves it out.
+   * Photos (`photo`), a bank's CSV files (`csv`, up to 10) or one document (`document`: PDF, Excel, Word or CSV) to
+   * pick, or to drop on it. `drag`: a large one on the page itself, for a mouse; a phone leaves it out. `row`: a line
+   * among other rows.
    */
   file: {
     label: string;
     name: string;
-    what: "photo" | "csv";
+    what: "photo" | "csv" | "document";
     many?: boolean;
     required?: boolean;
     note?: string;
     drag?: boolean;
+    row?: boolean;
   } & Sends;
 };
 
@@ -321,6 +329,11 @@ export type DrawnWindow = {
   back?: { href: string; label: string; icon?: string };
   /** The window is a form: a `submit` button in it, or in its foot, sends all its fields. */
   form?: Send;
+  /**
+   * What it says while the AI is busy for it, from its own form or a button that names it (`Send.works`). Without a note
+   * it is the name of the file that was sent, if one was.
+   */
+  working?: { title: string; note?: string };
   children: Inside;
   /** Its buttons. */
   foot?: Inside;

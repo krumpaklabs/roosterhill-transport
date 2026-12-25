@@ -173,7 +173,7 @@ export interface ConnectorWithActions extends ConnectorWithPage {
     visit: Visit,
     /** The sub page the form was on (/c/<id>/<sub>/act/<action>), as checked by the Hub; none for the main page. */
     sub?: string,
-    /** A picture from the form's photo field, checked by the Hub: JPEG, PNG or WebP, 2 MB at most. */
+    /** What came from the form's file field, checked by the Hub: photos, or a document (Upload). */
     upload?: Upload,
   ): ActionResult | Promise<ActionResult>;
 }
@@ -182,8 +182,26 @@ export interface ConnectorWithActions extends ConnectorWithPage {
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export const PHOTO_MAX_BYTES = 2_000_000;
 
-/** A picture the Person sent with a form. */
-export type Upload = { field: string; type: (typeof PHOTO_TYPES)[number]; bytes: ArrayBuffer };
+/** The most photos one form sends (pages of a book). */
+export const PHOTO_MOST = 6;
+/** The documents a file field takes besides, and their size limit. A CSV file comes as a field's text. */
+export const DOCUMENT_TYPES = {
+  pdf: "application/pdf",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+} as const;
+export const DOCUMENT_MAX_BYTES = 5_000_000;
+
+type SentFile<T extends string> = { type: T; bytes: ArrayBuffer };
+export type SentPhoto = SentFile<(typeof PHOTO_TYPES)[number]>;
+export type SentDocument = SentFile<(typeof DOCUMENT_TYPES)[keyof typeof DOCUMENT_TYPES]>;
+
+/** What the Person sent with a form: a photo, with `more` of them when the field takes several, or one document. */
+export type Upload = { field: string; name: string } & ((SentPhoto & { more?: SentPhoto[] }) | SentDocument);
+
+/** Whether a file is a photo, for a field that takes nothing else. */
+export const isPhoto = <T extends { type: string }>(file: T): file is T & SentPhoto =>
+  (PHOTO_TYPES as readonly string[]).includes(file.type);
 
 /**
  * One suggestion as the Person types: what it is (a station), a line about it, and the value the form sends. In a list

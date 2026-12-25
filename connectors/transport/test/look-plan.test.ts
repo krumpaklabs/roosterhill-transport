@@ -43,6 +43,23 @@ describe("planning on the pages", () => {
     expect((await page(of, "way-0")).title).toBe("To Utrecht Centraal");
   });
 
+  it("fills in where another Connector's page sends the Person, and plans nothing by itself", async () => {
+    const of = await me();
+    await tap(of, "place", FROM_HOME);
+    const flight = { place: "52.31,4.76", name: "Amsterdam Schiphol", day: "2027-03-14", time: "05:00" };
+    expect(await tap(of, "way-to", flight)).toEqual({ redirect: "/c/transport" });
+    expect(await memo(of, "draft")).toMatchObject({
+      from: { name: "Home" },
+      to: { name: "Amsterdam Schiphol", at: { lat: 52.31, lon: 4.76 } },
+      when: "arrive",
+      day: "2027-03-14",
+      time: "05:00",
+    });
+    expect(await memo(of, "plan")).toBeNull();
+    for (const wrong of [{ place: "91,4" }, { place: "Schiphol" }, { time: "25:00" }, { day: "" }])
+      expect((await refused(of, "way-to", { ...flight, ...wrong }))?.kind).toBe("error");
+  });
+
   it("asks for what is missing in words, and takes no place that isn't one", async () => {
     const of = await me();
     expect(await refused(of, "go")).toEqual({ kind: "error", text: "Choose where to start." });

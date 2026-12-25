@@ -13,6 +13,11 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const KINDS: TravelKind[] = ["train", "metro", "bus", "ferry"];
 
+/** A place given as "latitude,longitude", when it is one on earth. */
+const onEarth = (place: string) => {
+  const at = spotIn(place);
+  return at && Math.abs(at.lat) <= 90 && Math.abs(at.lon) <= 180 ? at : undefined;
+};
 const kept = ({ store, now }: Tools) => readKept(store, now);
 
 /** The route by this name among those the page shows. */
@@ -51,15 +56,30 @@ function clamp(value: string | undefined, least: number, most: number, otherwise
 export const planActions: Record<string, Doing> = {
   place: async (tools, fields) => {
     const { place = "", end } = fields;
-    const spot = spotIn(place);
-    if (isSpot(place) && (!spot || Math.abs(spot.lat) > 90 || Math.abs(spot.lon) > 180))
-      throw new ArgError("Pick a place from the list.");
+    const spot = onEarth(place);
+    if (isSpot(place) && !spot) throw new ArgError("Pick a place from the list.");
     if (!place) throw new ArgError("Pick a place from the list.");
     const { id, name, at } = stopIn({ ...fields, id: place });
     const detail = fields.detail?.trim().slice(0, 80);
     const picked: End = { name, place: id, at: at ?? spot, ...(detail ? { detail } : {}) };
     const k = await kept(tools);
     return changed(tools, k, { ...k.draft, [end === "from" ? "from" : "to"]: picked }, fields);
+  },
+
+  /** From another Connector's page (Travel, for a flight): a place to be at by a time, for the Person to look over. */
+  "way-to": async (tools, { place = "", name, day = "", time = "" }) => {
+    const at = onEarth(place);
+    if (!at || !name || !DAY.test(day) || !TIME.test(time))
+      throw new ArgError("Fill in where to go and when.");
+    const k = await kept(tools);
+    const { from } = k.draft;
+    const to: End = { name: name.slice(0, 80), place, at };
+    return changed(
+      tools,
+      k,
+      { ...(from && from.place !== place ? { from } : {}), to, when: "arrive", day, time },
+      {},
+    );
   },
 
   swap: async (tools, fields) => {
