@@ -8,7 +8,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
-  "observability": { "enabled": true },
+  "observability": { "enabled": true, "traces": { "enabled": false } },
   "workers_dev": false,
   "preview_urls": false,
   // One store per Person, named from the email the Hub passes (ADR 0004).

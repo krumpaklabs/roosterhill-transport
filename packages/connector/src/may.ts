@@ -91,6 +91,6 @@ export function mayFaults(
     if (kind === "look" && WRITES.test(name)) found.push(`${name} says it only looks`);
   }
   for (const [id, { says }] of Object.entries(lines))
-    if (!tools.some((t) => t.line === id)) found.push(`No tool is under "${says}"`);
+    if (!tools.some((t) => t.line === id || t.also === id)) found.push(`No tool is under "${says}"`);
   return found;
 }
