@@ -1,5 +1,5 @@
 // What a form of the pages says: a time to plan for, and words typed.
-import { ArgError } from "@roosterhill/connector/args";
+import { ArgError, isDate } from "@roosterhill/connector/args";
 import { clockToday } from "../services/clock";
 import type { Transitous } from "../services/transitous";
 import { say } from "../words/words";
@@ -24,7 +24,7 @@ export async function whenFrom(
   // A guess would plan for another hour without a word.
   if (!tz) throw new ArgError(say("The time there can't be looked up right now. Try again in a moment."));
   // Noon there is that day everywhere but on a few islands.
-  const picked = /^\d{4}-\d{2}-\d{2}$/.test(day) && clockToday(time, tz, new Date(`${day}T12:00:00Z`));
+  const picked = isDate(day) && clockToday(time, tz, new Date(`${day}T12:00:00Z`));
   if (picked && now.getTime() - picked.getTime() <= 3_600_000)
     return { when, time, at: picked, arriveBy, tz };
   const today = clockToday(time, tz, now);
@@ -33,9 +33,9 @@ export async function whenFrom(
   return { when, time, at, arriveBy, tz };
 }
 
-export function field(fields: Record<string, string>, name: string, label: string): string {
+export function field(fields: Record<string, string>, name: string, label: string, most = 100): string {
   const value = (fields[name] ?? "").trim();
   if (!value) throw new ArgError(say("{label} is empty.", { label }));
-  if (value.length > 100) throw new ArgError(say("{label} is too long.", { label }));
+  if (value.length > most) throw new ArgError(say("{label} is too long.", { label }));
   return value;
 }

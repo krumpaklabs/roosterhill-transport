@@ -3,7 +3,7 @@ import type { ActionResult } from "@roosterhill/connector";
 import { ArgError } from "@roosterhill/connector/args";
 import type { Found } from "../../data";
 import { resolvePlace } from "../../journeys/places";
-import { inCountry, MAX_STOPS } from "../../load";
+import { inCountry, MAX_STOPS, MOST_ROUTES } from "../../load";
 import { KINDS } from "../../stations/lines";
 import type { SavedStop, Shown } from "../../store";
 import { many, say } from "../../words/words";
@@ -33,19 +33,21 @@ async function theirs(
   return { stop, stops, i };
 }
 
+const full = () =>
+  many(
+    MAX_STOPS,
+    "Up to {n} stop shows here. Remove one to add another.",
+    "Up to {n} stops show here. Remove one to add another.",
+  );
+
 /** Keeps stops, up to as many as show. */
 async function add(tools: Tools, picked: Omit<SavedStop, "show">[]) {
   const { stops, country, recent } = await readKept(tools.store, tools.now);
   const fresh = picked.filter((s) => !stops.some((k) => k.id === s.id));
-  if (stops.length + fresh.length > MAX_STOPS)
-    throw new ArgError(
-      many(
-        MAX_STOPS,
-        "Up to {n} stop shows here. Remove one to add another.",
-        "Up to {n} stops show here. Remove one to add another.",
-      ),
-    );
-  for (const s of fresh) await tools.store.saveStop({ ...s, country: s.country ?? country ?? undefined });
+  if (stops.length + fresh.length > MAX_STOPS) throw new ArgError(full());
+  for (const s of fresh)
+    if ((await tools.store.saveStop({ ...s, country: s.country ?? country ?? undefined })) === "full")
+      throw new ArgError(full());
   const hidden = fresh.find((s) => !inCountry({ country: s.country, id: s.id }, country, recent));
   const names = fresh.map((s) => shortName(s.name));
   const text =
@@ -157,8 +159,10 @@ export const saveActions: Record<string, Doing> = {
       ...(country ? { country } : {}),
       ...time,
     };
-    if (!was) await store.saveRoute(route);
-    else if (!(await store.changeRoute(was, route)))
+    if (!was) {
+      if ((await store.saveRoute(route)) === "full")
+        throw new ArgError(say("That's {n} routes already. Remove one to add another.", { n: MOST_ROUTES }));
+    } else if (!(await store.changeRoute(was, route)))
       throw new ArgError(say("You have a route {name} already.", { name }));
     return ok(say("{name} kept.", { name }));
   },

@@ -7,6 +7,7 @@ import { guideAnswer } from "@roosterhill/connector/skill";
 import { COUNTRIES, countryCode } from "./countries";
 import { type Asking, followJourney, leavingSoon, ok, planJourney, soonest } from "./journeys/journey-tools";
 import { resolvePlace } from "./journeys/places";
+import { MAX_STOPS, MOST_ROUTES } from "./load";
 import { departuresCard, savedStopCard } from "./look/cards";
 import { type Departure, SOURCES_URL, type Stop, Transitous, TransitousError } from "./services/transitous";
 import { SKILL } from "./skill";
@@ -122,13 +123,21 @@ async function save({ store, planner, now }: Asking, args: Record<string, unknow
   if (args.stop !== undefined) {
     const stop = obj(args.stop, "stop");
     const [id, name, code] = [str(stop, "id"), str(stop, "name"), str(stop, "country", true)];
-    await store.saveStop({
+    const done = await store.saveStop({
       id,
       name,
       lat: num(stop, "lat"),
       lon: num(stop, "lon"),
       country: (code ? countryCode(code) : undefined) ?? kept,
     });
+    if (done === "full")
+      return problem(
+        `${MAX_STOPS} stops are kept there already, as many as the page shows. Remove one first.`,
+      );
+    if (done === "already") {
+      const called = (await store.stops()).find((s) => s.id === id)?.name ?? name;
+      return { text: `Kept already, as ${called}.` };
+    }
     const { tz, departures } = await planner
       .departures(id)
       .catch(() => ({ tz: undefined, departures: [] as Departure[] }));
@@ -139,8 +148,12 @@ async function save({ store, planner, now }: Asking, args: Record<string, unknow
     const [name, stops] = [str(route, "name"), await store.stops()];
     const from = await resolvePlace(planner, str(route, "from"), kept, stops);
     const to = await resolvePlace(planner, str(route, "to"), kept, stops);
-    await store.saveRoute({ name, from, to, country: kept });
-    return { text: `Saved ${name}: ${from.name} to ${to.name}.` };
+    const was = await store.saveRoute({ name, from, to, country: kept });
+    if (was === "full") return problem(`There are ${MOST_ROUTES} routes already. Remove one first.`);
+    const before = was
+      ? ` It was ${was.from.name} to ${was.to.name}.${was.leaves ? ` It still leaves usually at ${was.leaves}.` : ""}`
+      : "";
+    return { text: `Saved ${name}: ${from.name} to ${to.name}.${before}` };
   }
   const code = country({ country: str(args, "country") }, null) as string;
   await store.setCountry(code);

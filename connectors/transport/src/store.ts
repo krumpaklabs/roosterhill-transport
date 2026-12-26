@@ -1,18 +1,12 @@
-import type { Notice, Quiet } from "@roosterhill/connector";
 import { bin } from "@roosterhill/connector/bin";
-import { Phones, type PushSubscription, pushTables } from "@roosterhill/connector/push";
-import { PersonStore, personStore, speaksItself } from "@roosterhill/connector/store";
-import type { Following, Notifying, Travel } from "./data";
-import { liveJourney, over } from "./follow/follow";
-import { type NextOnes, nextOnes } from "./follow/next-one";
-import { type Due, KINDS, type Kind, lookAgain, notices, wantsNext } from "./follow/notices";
-import { rideStep, sameRides, stepNow } from "./follow/rides";
-import type { Journey } from "./journeys/legs";
-import { newPlanner } from "./journeys/planner";
+import { personStore, speaksItself } from "@roosterhill/connector/store";
+import type { End } from "./data";
+import { FollowStore, type Memo } from "./follow/follow-store";
+import { inCountry, MAX_STOPS, MOST_ROUTES } from "./load";
 import { say } from "./words/words";
+import { isSpot } from "./words/written";
 
-/** How long after a ride arrived it is still looked up. */
-const JUST_OVER_MS = 5 * 60_000;
+export type { Memo } from "./follow/follow-store";
 
 /** A stop the Person keeps on their page, under Your stops. */
 export type SavedStop = {
@@ -38,45 +32,29 @@ export type SavedRoute = {
   leaves?: string | undefined;
 };
 
-/**
- * What the store remembers of the page (`memo`): what was last asked for, and what the Person set: how they travel
- * (`travel`), the notifications they don't want (`quiet`), the places planned from and to lately (`used`), which countries have live times (`live`), and whether the country follows them (`auto`).
- */
-export type Memo =
-  | "found"
-  | "plan"
-  | "follow"
-  | "notice"
-  | "draft"
-  | "board"
-  | "checked"
-  | "run"
-  | "travel"
-  | "quiet"
-  | "used"
-  | "live"
-  | "auto";
+/** The journeys an assistant may plan for one Person in a day. */
+const PLANS_A_DAY = 100;
 
 /**
  * One Person's Transport data, in their own Durable Object (ADR 0004): the stops and routes they keep and the
- * country they last chose. Nothing about where they are is kept.
+ * country they last chose. Where they are is kept only in a plan from Where I am, and goes by itself (follow-store.ts).
  */
-export class TransportStore extends PersonStore<Env> {
-  protected tables(sql: SqlStorage) {
+export class TransportStore extends FollowStore {
+  protected override tables(sql: SqlStorage) {
+    super.tables(sql);
     sql.exec(
       "CREATE TABLE IF NOT EXISTS stop (id TEXT PRIMARY KEY, name TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, country TEXT, position INTEGER NOT NULL)",
     );
     sql.exec(
       "CREATE TABLE IF NOT EXISTS route (name TEXT PRIMARY KEY COLLATE NOCASE, body TEXT NOT NULL, position INTEGER NOT NULL)",
     );
-    sql.exec("CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
     if (!sql.exec("SELECT 1 FROM pragma_table_info('stop') WHERE name = 'show'").toArray().length)
       sql.exec("ALTER TABLE stop ADD COLUMN show TEXT");
-    pushTables(sql);
   }
 
   /** What a page is made of, in one question: the stops and routes, and what was last asked for and set. */
   kept() {
+    this.forgetWhere();
     const memos = this.ctx.storage.sql
       .exec("SELECT substr(key, 6) AS key, value FROM setting WHERE key LIKE 'memo:%'")
       .toArray()
@@ -111,161 +89,6 @@ export class TransportStore extends PersonStore<Env> {
     return row ? (JSON.parse(String(row.value)) as string[]) : [];
   }
 
-  /**
-   * What the page last showed, by name: the stops a search found, the journeys a plan found, the journey followed. Kept
-   * until the next one replaces it, so the page shows it after it reloads.
-   */
-  memo(key: Memo): string | null {
-    const row = this.ctx.storage.sql
-      .exec("SELECT value FROM setting WHERE key = ?", `memo:${key}`)
-      .toArray()[0];
-    return row ? String(row.value) : null;
-  }
-
-  /** `value` is JSON, as `memo` gives it back. */
-  setMemo(key: Memo, value: string) {
-    this.ctx.storage.sql.exec(
-      "INSERT INTO setting (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-      `memo:${key}`,
-      value,
-    );
-  }
-
-  /** Follows a journey, in the place of the one before. */
-  async follow(following: Following) {
-    this.setMemo("follow", JSON.stringify(following));
-    await this.lookSoon();
-  }
-
-  /**
-   * The step reached in the journey followed. Another journey by now, a step it doesn't have, or an older step than
-   * one from another device changes nothing. In one go, so two quick taps can't pass each other.
-   */
-  async followStep(key: string, step: number, at: number) {
-    const f = this.following();
-    if (f?.key !== key || at < f.at || !Number.isInteger(step) || step < 0 || step > f.last) return;
-    this.setMemo("follow", JSON.stringify({ ...f, step, at }));
-    await this.lookSoon();
-  }
-
-  /** The times its vehicles had last, so a ride that is over keeps the ones it ran at, and the ways on after the next one. */
-  followNow(key: string, ran: Journey, next: NextOnes[] = []) {
-    const f = this.following();
-    if (f?.key === key && sameRides(f.journey, ran))
-      this.setMemo("follow", JSON.stringify({ ...f, ran, next }));
-  }
-
-  async stopFollowing(key: string) {
-    if (this.following()?.key === key)
-      this.ctx.storage.sql.exec("DELETE FROM setting WHERE key = 'memo:follow'");
-    await this.lookSoon();
-  }
-
-  /** The kinds of notification the Person doesn't want, on any of their phones. */
-  muted(): Kind[] {
-    const off = JSON.parse(this.memo("quiet") ?? "[]") as string[];
-    return KINDS.filter((k) => off.includes(k));
-  }
-
-  /** Turns one kind on or off, also for the journey followed now. */
-  async tell(kind: Kind, on: boolean) {
-    const rest = this.muted().filter((k) => k !== kind);
-    this.setMemo("quiet", JSON.stringify(on ? rest : [...rest, kind]));
-    await this.lookSoon();
-  }
-
-  setQuiet(hours: Quiet | null) {
-    this.phones.setQuiet(hours);
-  }
-
-  private get phones() {
-    return new Phones(this.ctx.storage.sql);
-  }
-
-  /** Whether a followed journey notifies any of the Person's phones, and the key a browser subscribes with. */
-  async notifications(): Promise<Notifying> {
-    return { on: this.phones.all().length > 0, key: await this.phones.publicKey() };
-  }
-
-  /** Keeps a phone's subscription, which turns notifications on. The caller has checked it (readPushSubscription). */
-  async addPushSubscription(sub: PushSubscription) {
-    this.phones.add(sub);
-    await this.lookSoon();
-  }
-
-  /** Turns notifications off on the phone with this subscription, or on all of them. */
-  async stopNotifying(endpoint?: string) {
-    if (endpoint) this.phones.drop(endpoint);
-    else this.phones.forget();
-    await this.lookSoon();
-  }
-
-  /** What the last notification said, for the phone that was just woken by it. */
-  notice(): Notice | null {
-    const said = this.memo("notice");
-    return said === null ? null : (JSON.parse(said) as Notice);
-  }
-
-  /** When it looks at the journey again, if it does (ms). */
-  async nextLook(): Promise<number | null> {
-    return this.ctx.storage.getAlarm();
-  }
-
-  /** Looks at the journey at once while one is followed and a phone wants to hear of it; else not again. */
-  private async lookSoon() {
-    if (this.following() && this.phones.all().length > 0) await this.ctx.storage.setAlarm(Date.now() + 1000);
-    else await this.ctx.storage.deleteAlarm();
-  }
-
-  /**
-   * While a journey is followed: its times now, and a push to the Person's phones when there is something to say
-   * (notices.ts), one thing at a time. The push is empty: the phone asks what it says (`notice`).
-   */
-  override async alarm() {
-    const f = this.following();
-    const now = new Date();
-    if (!f || over(f, now) || this.phones.all().length === 0) return;
-    const planner = newPlanner();
-    const j = f.ran ?? f.journey;
-    // A ride just over is still looked up: it may have been held up in its last minutes.
-    const step = rideStep(f);
-    const at = (when: Date) => ({ ...f, lead: false, step: stepNow(j, step, when) });
-    const [ran, next] = await Promise.all([
-      liveJourney(planner, at(new Date(now.getTime() - JUST_OVER_MS))),
-      wantsNext(f, now) ? nextOnes(planner, at(now), now, this.travel()) : f.next,
-    ]);
-    // Stopped, moved on or drawn by a page meanwhile: what is kept now counts.
-    const kept = this.following();
-    if (kept?.key !== f.key || !sameRides(kept.journey, ran)) return;
-    const mine = { ...kept, ran, next };
-    this.setMemo("follow", JSON.stringify(mine));
-    const [due, more] = notices(mine, now, this.muted());
-    // The phone asks for this one before the next takes its place.
-    const again = more ? now.getTime() + 20_000 : lookAgain(mine, now);
-    if (again !== null) await this.ctx.storage.setAlarm(again);
-    if (due) await this.say(due, f.key);
-  }
-
-  /** Wakes the phones for one thing, remembered as said once a push service took it; else it is tried again soon. */
-  private async say(due: Due, key: string) {
-    this.setMemo("notice", JSON.stringify(due.notice));
-    const taken = await this.phones.wake({ ttl: 300 });
-    const f = this.following();
-    if (f?.key !== key || this.phones.all().length === 0) return;
-    if (taken === 0) await this.ctx.storage.setAlarm(Date.now() + 60_000);
-    else this.setMemo("follow", JSON.stringify({ ...f, told: { ...f.told, ...due.told } }));
-  }
-
-  private travel() {
-    const kept = this.memo("travel");
-    return kept === null ? undefined : (JSON.parse(kept) as Travel);
-  }
-
-  private following() {
-    const kept = this.memo("follow");
-    return kept === null ? null : (JSON.parse(kept) as Following);
-  }
-
   stops(): SavedStop[] {
     return this.ctx.storage.sql
       .exec("SELECT id, name, lat, lon, country, show FROM stop ORDER BY position")
@@ -280,18 +103,24 @@ export class TransportStore extends PersonStore<Env> {
       }));
   }
 
-  /** Adds a stop at the end, or renames one already kept. */
-  saveStop(stop: SavedStop) {
+  /** Adds a stop at the end. One kept already stays what the Person calls it; `full`: as many show in its country as fit. */
+  saveStop(stop: SavedStop): "kept" | "already" | "full" {
+    const all = this.stops();
+    const already = all.some((s) => s.id === stop.id);
+    const country = stop.country ?? this.country();
+    if (!already && all.filter((s) => inCountry(s, country, this.recentCountries())).length >= MAX_STOPS)
+      return "full";
     this.ctx.storage.sql.exec(
       `INSERT INTO stop (id, name, lat, lon, country, position)
        VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM stop))
-       ON CONFLICT (id) DO UPDATE SET name = excluded.name, country = COALESCE(excluded.country, country)`,
+       ON CONFLICT (id) DO UPDATE SET country = COALESCE(country, excluded.country)`,
       stop.id,
       stop.name,
       stop.lat,
       stop.lon,
       stop.country ?? null,
     );
+    return already ? "already" : "kept";
   }
 
   /** What the Person calls a stop, and what they want to see of it. */
@@ -335,8 +164,11 @@ export class TransportStore extends PersonStore<Env> {
       .filter((r) => r.route.name.toLowerCase() === name.toLowerCase());
   }
 
-  /** Adds a route at the end, or replaces the one with the same name in its country: Home to work may be in two. */
-  saveRoute(route: SavedRoute) {
+  /**
+   * Adds a route at the end, or replaces the one with the same name in its country: Home to work may be in two. That one
+   * is the answer, and its usual time stays when none is given. `full`: there are more than anyone takes often.
+   */
+  saveRoute(route: SavedRoute): SavedRoute | "full" | null {
     const { country, name } = route;
     const same = this.named(name);
     // One kept before routes had a country, unless its stop id names another one ("rs-Beograd_20199").
@@ -348,12 +180,15 @@ export class TransportStore extends PersonStore<Env> {
           r.route.from.place.startsWith(`${country.toLowerCase()}-`)),
     );
     const replaces = same.find((r) => r.route.country === country) ?? old;
+    if (!replaces && this.routes().length >= MOST_ROUTES) return "full";
+    const was = replaces?.route;
     this.ctx.storage.sql.exec(
       `INSERT INTO route (name, body, position) VALUES (?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM route))
        ON CONFLICT (name) DO UPDATE SET body = excluded.body`,
       replaces?.key ?? (country ? `${country}/${name}` : name),
-      JSON.stringify(route),
+      JSON.stringify({ ...(was?.leaves ? { leaves: was.leaves } : {}), ...route }),
     );
+    return was ?? null;
   }
 
   /** The route by this name in the country chosen, else one from before routes had a country. */
@@ -384,9 +219,27 @@ export class TransportStore extends PersonStore<Env> {
     const found = this.routeIn(name, country);
     if (!found) return false;
     const { name: title } = found.route;
-    return bin.put(this.ctx.storage.sql, { title, what: say("Route"), icon: "route" }, [
+    const gone = bin.put(this.ctx.storage.sql, { title, what: say("Route"), icon: "route" }, [
       ["route", "name = ?", found.key],
     ]);
+    this.forgetAddresses(found.route);
+    return gone;
+  }
+
+  /** The addresses of a route that went aren't offered as the last used ones any more, unless another route has them. */
+  private forgetAddresses({ from, to }: SavedRoute) {
+    const others = new Set(this.routes().flatMap((r) => [r.from.place, r.to.place]));
+    const gone = [from.place, to.place].filter((place) => isSpot(place) && !others.has(place));
+    const used = JSON.parse(this.memo("used") ?? "[]") as End[];
+    if (gone.length) this.put("used", JSON.stringify(used.filter((u) => !gone.includes(u.place))));
+  }
+
+  /**
+   * Counts the journeys an assistant plans; false when it has had its share of the day. Transitous, which everyone here asks
+   * under one name, wants to hear of it before there are more than 720 a day.
+   */
+  mayPlan(count: number, now: number): boolean {
+    return this.mayToday("plans", count, PLANS_A_DAY, now);
   }
 }
 

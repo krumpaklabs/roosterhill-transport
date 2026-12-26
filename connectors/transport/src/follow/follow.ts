@@ -8,7 +8,7 @@ import { shortName } from "../words/written";
 import { ridden, rideStep } from "./rides";
 
 /** How long after it arrives a journey nobody ended is still shown. */
-const FORGOTTEN_MS = 3 * 3_600_000;
+export const FORGOTTEN_MS = 3 * 3_600_000;
 /** How far apart two stops by the same name are one stop of a vehicle's run. */
 const SAME_METRES = 300;
 
@@ -25,13 +25,13 @@ export const called = (name: string) => shortName(name).replace(/ \S+-?zijde$/i,
 /** Where the journey ends, by its own name. */
 export const endOf = (j: Journey) => called(j.legs.at(-1)?.to.name ?? "");
 
+/** The most minutes to spare before a first ride that are kept as planned. */
+const SPARE = 5;
+
 /**
  * The journey with the times its vehicles have now: the run of each ride not over yet is looked up, walks follow the
  * ride before them. A ride that is over, or whose run can't be found, keeps the times it had last (`ran`), else its own.
  */
-/** The most minutes to spare before a first ride that are kept as planned. */
-const SPARE = 5;
-
 export async function liveJourney(
   planner: Pick<Transitous, "trip">,
   f: Pick<Following, "journey" | "step" | "lead" | "ran">,

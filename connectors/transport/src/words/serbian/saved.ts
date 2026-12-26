@@ -33,6 +33,7 @@ export const saved = {
   "Back to your routes": "Nazad na sačuvane rute",
   // look/saved/save-actions.ts
   "That stop is gone.": "Te stanice više nema.",
+  "That's {n} routes already. Remove one to add another.": "Već ima {n} ruta. Ukloni jednu da dodaš drugu.",
   "Up to {n} stops show here. Remove one to add another.": {
     one: "Ovde staje najviše {n} stanica. Ukloni neku da bi se dodala nova.",
     few: "Ovde staju najviše {n} stanice. Ukloni neku da bi se dodala nova.",

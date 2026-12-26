@@ -147,7 +147,7 @@ export const TOOLS: Tool[] = [
       return say("Leaving soon");
     },
     description:
-      "The next few departures from each stop the Person keeps, and the journey to take now on each of their routes with " +
+      "The next few departures from each stop the Person keeps in the country they are in, and the journey to take now on each of their routes there with " +
       "what goes wrong on it: for when their train is, or whether the trains run. The Person sees them as a card in the " +
       "chat.",
     widget: true,

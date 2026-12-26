@@ -1,5 +1,5 @@
 // Planning: From, To, when and how as they are picked, and the ways that come of them.
-import { ArgError } from "@roosterhill/connector/args";
+import { ArgError, isDate } from "@roosterhill/connector/args";
 import type { Draft, End, LastPlan, Travel, TravelKind } from "../../data";
 import { leavesAt } from "../../load";
 import type { SavedRoute } from "../../store";
@@ -11,7 +11,6 @@ import { type Kept, readKept } from "../read";
 import { rideFrom } from "../saved/departure-window";
 import { bestOf, draftOf, keepDraft, makePlan, type Tools } from "./plans";
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const KINDS: TravelKind[] = ["train", "metro", "bus", "ferry"];
 
@@ -84,7 +83,7 @@ export const planActions: Record<string, Doing> = {
   /** From another Connector's page (Travel, for a flight): a place to be at by a time, for the Person to look over. */
   "way-to": async (tools, { place = "", name, day = "", time = "" }) => {
     const at = onEarth(place);
-    if (!at || !name || !DAY.test(day) || !TIME.test(time))
+    if (!at || !name || !isDate(day) || !TIME.test(time))
       throw new ArgError(say("Fill in where to go and when."));
     const k = await kept(tools);
     const { from } = k.draft;
@@ -128,7 +127,7 @@ export const planActions: Record<string, Doing> = {
     const timed = when === "leave" || when === "arrive";
     if (timed && !TIME.test(time ?? "")) throw new ArgError(say("Choose a time."));
     const draft: Draft = timed
-      ? { ...ends, when, ...(time ? { time } : {}), ...(day && DAY.test(day) ? { day } : {}) }
+      ? { ...ends, when, ...(time ? { time } : {}), ...(day && isDate(day) ? { day } : {}) }
       : { ...ends, when: "0" };
     return changed(tools, k, draft, { again: "1" });
   },
@@ -171,7 +170,7 @@ export const planActions: Record<string, Doing> = {
     const { store, planner, prices } = tools;
     const { id, name } = stopIn({ ...fields, id: fields.stop ?? "" });
     const journey = rideFrom(
-      await planner.trip(field(fields, "trip", say("The ride"))),
+      await planner.trip(field(fields, "trip", say("The ride"), 300)),
       name,
       fields.time ?? "",
     );

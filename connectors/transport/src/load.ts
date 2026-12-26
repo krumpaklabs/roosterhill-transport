@@ -15,6 +15,8 @@ import { shortName, stopDetail } from "./words/written";
 type Store = DurableObjectStub<TransportStore>;
 
 /** Stops asked about per page, and routes at a time: enough for a day's travel, few enough to stay a light Transitous user. */
+/** More than anyone takes often; all of them come along with each page. */
+export const MOST_ROUTES = 50;
 export const MAX_STOPS = 4;
 export const MAX_ROUTES = 5;
 /**

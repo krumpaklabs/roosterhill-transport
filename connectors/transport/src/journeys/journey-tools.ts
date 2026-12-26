@@ -3,7 +3,7 @@ import type { ToolResult } from "@roosterhill/connector";
 import { ArgError, str } from "@roosterhill/connector/args";
 import type { Fetch } from "@roosterhill/connector/outside";
 import type { LastPlan, Travel } from "../data";
-import { inCountry, parse, routesAt, stopBoards } from "../load";
+import { inCountry, MAX_ROUTES, MAX_STOPS, parse, routesAt, stopBoards } from "../load";
 import { type Asked, followedCard, journeyCard, noWayCard, soonCard, waysCard } from "../look/cards";
 import { leads, stepCount } from "../look/follow/steps";
 import { cardMap } from "../look/map/streets";
@@ -13,7 +13,7 @@ import { type Departure, SOURCES_URL, type Transitous } from "../services/transi
 import { kindOf } from "../stations/lines";
 import type { transportStoreFor } from "../store";
 import { say } from "../words/words";
-import { clockAt } from "../words/written";
+import { clockAt, isSpot } from "../words/written";
 import type { Journey } from "./legs";
 import { journeyKey } from "./legs";
 import { resolvePlace } from "./places";
@@ -26,6 +26,14 @@ export type Asking = {
   streets?: Fetch | undefined;
 };
 type Args = Record<string, unknown>;
+
+/** Counts a journey an assistant is about to plan; past the Person's share of a day it says so. */
+async function share({ store, now }: Asking) {
+  if (!(await store.mayPlan(1, now.getTime())))
+    throw new ArgError(
+      "That's as many journeys as an assistant plans in a day. The Transport page still plans, and tomorrow this does too.",
+    );
+}
 
 export const ok = (value: unknown): ToolResult => ({ text: JSON.stringify(value) });
 
@@ -93,12 +101,18 @@ async function ends({ store, planner }: Asking, args: Args) {
     const { fromName, toName } = names(found[0]);
     return named(found, { name: fromName, place: from.place }, { name: toName, place: to.place });
   };
-  return { country, from, to, names, saved, label, travel: parse<Travel>(travel) ?? undefined };
+  /** A spot nobody gave a name is most likely where the Person is. */
+  const spots = [
+    { asked: a, place: from.place },
+    { asked: b, place: to.place },
+  ].flatMap(({ asked, place }) => (CODE.test(asked) && isSpot(place) && !own(place) ? [place] : []));
+  return { country, from, to, spots, names, saved, label, travel: parse<Travel>(travel) ?? undefined };
 }
 
 export async function planJourney(asking: Asking, args: Args): Promise<ToolResult> {
   const { from, to, names, saved, label, travel } = await ends(asking, args);
   const at = time(args);
+  await share(asking);
   const journeys = label(
     await asking.planner.plan(from.place, to.place, { at, arriveBy: args.arrive_by === true, travel }),
   );
@@ -118,8 +132,9 @@ export async function planJourney(asking: Asking, args: Args): Promise<ToolResul
 /** Follows the journey that starts at `start`, else the first one now. */
 export async function followJourney(asking: Asking, args: Args): Promise<ToolResult> {
   const { store, planner, now } = asking;
-  const { country, from, to, names, label, travel } = await ends(asking, args);
+  const { country, from, to, spots, names, label, travel } = await ends(asking, args);
   const start = time({ time: args.start }) ?? now;
+  await share(asking);
   const journeys = label(await planner.plan(from.place, to.place, { at: start, travel }));
   const same = journeys.findIndex((j) => Date.parse(j.start) === start.getTime());
   if (args.start !== undefined && same < 0)
@@ -145,8 +160,8 @@ export async function followJourney(asking: Asking, args: Args): Promise<ToolRes
     when: "0",
     ...(country ? { country } : {}),
   };
-  await store.setMemo("plan", JSON.stringify(plan));
-  await store.setMemo("draft", JSON.stringify(draft));
+  await store.setMemo("plan", JSON.stringify(plan), spots);
+  await store.setMemo("draft", JSON.stringify(draft), spots);
   const lead = leads(journey);
   await store.follow({
     key,
@@ -164,22 +179,24 @@ export async function followJourney(asking: Asking, args: Args): Promise<ToolRes
   };
 }
 
-/** What leaves from every kept stop, and how the kept routes run. */
-export async function leavingSoon({ store, planner, now }: Asking): Promise<ToolResult> {
-  const { country, recent, stops, routes, memos } = await store.kept();
-  const lost: string[] = [];
+/** What leaves from the kept stops of the country they are in, and how the routes there run. */
+export async function leavingSoon(asking: Asking): Promise<ToolResult> {
+  const { store, planner, now } = asking;
+  const { country, recent, stops: all, routes, memos } = await store.kept();
+  // Those of the country they are in, as on the page.
+  const stops = all.filter((s) => inCountry(s, country, recent)).slice(0, MAX_STOPS);
   const travel = parse<Travel>(memos.travel ?? null) ?? undefined;
-  const mine = routes.filter((r) => inCountry({ country: r.country, id: r.from.place }, country, recent));
-  const [each, ways] = await Promise.all([
-    Promise.all(
-      stops.map(async (s) => (await stopBoards(planner, [s], { first: true }, (x) => lost.push(x)))[0]),
-    ),
-    routesAt(planner, mine, { now, travel }, () => undefined),
+  const mine = routes
+    .filter((r) => inCountry({ country: r.country, id: r.from.place }, country, recent))
+    .slice(0, MAX_ROUTES);
+  const may = !mine.length || (await store.mayPlan(mine.length, now.getTime()));
+  const [boards, ways] = await Promise.all([
+    stopBoards(planner, stops, { first: true }, () => undefined),
+    routesAt(planner, may ? mine : [], { now, travel }, () => undefined),
   ]);
-  const boards = each.filter((b) => b !== undefined);
   const answer = ok({
-    stops: stops.map((s, i) => {
-      const board = each[i];
+    stops: stops.map((s) => {
+      const board = boards.find((b) => b.stop.id === s.id);
       return board
         ? { stop: s.name, departures: soonest(board.departures, 3) }
         : { stop: s.name, error: "No times right now." };
@@ -191,6 +208,9 @@ export async function leavingSoon({ store, planner, now }: Asking): Promise<Tool
       ...(r.journey ? { now: inWords(r.journey) } : { error: "No journey found now." }),
       ...(troubleOf(r) ? { trouble: troubleOf(r) } : {}),
     })),
+    ...(may
+      ? {}
+      : { note: "No more routes are looked up for an assistant today. The Transport page still does." }),
     source: SOURCES_URL,
   });
   return { ...answer, card: soonCard(boards, ways, stops.length, now) };

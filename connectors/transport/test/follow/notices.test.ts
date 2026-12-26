@@ -195,6 +195,10 @@ describe("what a followed journey says", () => {
     expect(notices({ ...FOLLOWING, step: 4 }, now)).toEqual([]);
     expect(lookAgain({ ...FOLLOWING, step: 4 }, now)).toBeNull();
     expect(lookAgain(FOLLOWING, new Date(at("14:50")))).toBeNull();
+    // Days ahead, first a day before.
+    expect(new Date(lookAgain(FOLLOWING, new Date("2026-12-10T12:00:00Z")) ?? 0).toISOString()).toMatch(
+      /^2026-12-21T/,
+    );
     const again = (time: string) => new Date(lookAgain(FOLLOWING, new Date(at(time))) ?? 0).toISOString();
     expect(again("13:00")).toBe("2026-12-22T13:15:00.000Z");
     expect(again("13:50")).toBe("2026-12-22T13:55:00.000Z");
@@ -204,7 +208,7 @@ describe("what a followed journey says", () => {
 
 const SUB = {
   endpoint: "https://fcm.googleapis.com/fcm/send/abc123",
-  p256dh: "BOr6ZBf0cX7l0vsAD3e4x4Pfx3xyD9t3cOw8Jxrq9ZbqWwXsyHZ0Bqv0VvE6t4UQpS2Jk1M0Y7Z2pM0q2l6y0A8",
+  p256dh: "BOr6ZBf0cX7l0vsAD3e4x4Pfx3xyD9t3cOw8Jxrq9ZbqWwXsyHZ0Bqv0VvE6t4UQpS2Jk1M0Y7Z2pM0q2l6y0A8", // gitleaks:allow (made up for the tests)
   auth: "k8JV6sjdbhAi1n3_LDBLvA", // gitleaks:allow (made up for the tests)
 };
 let n = 0;

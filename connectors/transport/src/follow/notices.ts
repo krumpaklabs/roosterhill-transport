@@ -236,6 +236,8 @@ export function lookAgain(f: Followed, now: Date): number | null {
   const next = Math.min(...moments.filter((m) => m > t));
   if (next === Number.POSITIVE_INFINITY) return null;
   const left = next - t;
+  // Days ahead nothing is known of it yet.
+  if (left > 24 * 60 * MINUTE) return next - 24 * 60 * MINUTE;
   if (left > NEAR_MS) return Math.min(next - NEAR_MS, t + 15 * MINUTE);
   // A moment's own second still counts as before it.
   return Math.min(next + 1000, t + (left < 10 * MINUTE ? 1 : 5) * MINUTE);

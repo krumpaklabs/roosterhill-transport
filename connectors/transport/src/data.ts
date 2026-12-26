@@ -130,8 +130,7 @@ export type Travel = {
 /** As a Person who changed nothing travels: as the planner does by itself, with no more changes than anyone wants. */
 export const TRAVEL: Travel = { off: [], walk: 15, changes: 5, extra: 0, stepFree: false };
 
-/** A place to plan from or to: a stop's id, or "lat,lon". */
-/** `detail`: what it is, as the search said when it was picked ("Utrecht, Train, bus"). */
+/** A place to plan from or to: a stop's id, or "lat,lon". `detail`: what it is, as the search said when it was picked ("Utrecht, Train, bus"). */
 export type End = { name: string; place: string; at?: Spot | undefined; detail?: string | undefined };
 
 /** From, To and when as the page has them, planned or not. */

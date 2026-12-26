@@ -1,8 +1,9 @@
 // The page's and the chat cards' words: times, lengths, prices and stops' names.
 
 import { inEuros } from "@roosterhill/connector/euros";
-import { numeral } from "@roosterhill/connector/words";
+import { LANGUAGES, numeral, speaking } from "@roosterhill/connector/words";
 import { KINDS, kindOf, kindSaid } from "../stations/lines";
+import { say } from "./words";
 
 /** A time as the stop's own clock shows it (08:12). */
 export function clockAt(iso: string, tz?: string) {
@@ -18,6 +19,13 @@ export function clockAt(iso: string, tz?: string) {
     return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
   }
 }
+
+/** Where the map says the Person is. */
+export const here = () => say("Where I am");
+/** Whether that is what a place is called: a journey keeps it in the language it was picked in. */
+export const isHere = (name: string) => LANGUAGES.some((one) => name === speaking(one, here));
+/** Whether a place is a spot on the map ("52.36,4.87"), not a stop. */
+export const isSpot = (place: string) => /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(place);
 
 /** What stops somewhere, in plain words and a set order: "Train, Metro, Tram, Bus". */
 export function modesText(modes: string[] | undefined): string | undefined {

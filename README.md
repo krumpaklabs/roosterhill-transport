@@ -21,9 +21,9 @@ is copied here when it is merged. Pull requests are not taken here.
   helpers this one uses, such as `push.ts`, which signs its notifications (each person's key is made in their own store).
 
 Train prices in the Netherlands come from NS's Reisinformatie API, with a key the deploy sets as the Worker's secret
-`NS_API_KEY`; no key is in this code. Without one, journeys simply show no prices. The connector keeps nothing about
-where a person is: only the stops, routes and country they choose, the journey they follow, and the push address of
-each phone they turned notifications on for.
+`NS_API_KEY`; no key is in this code. Without one, journeys simply show no prices. The connector keeps the
+stops, routes and country a person chooses, the journey they follow, and the push address of each phone they turned
+notifications on for. Where they are is kept only in a plan they make from there, and goes by itself within a day of it.
 
 ## Licence
 

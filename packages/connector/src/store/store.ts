@@ -76,6 +76,20 @@ export abstract class PersonStore<E = unknown> extends DurableObject<E> {
     return kept?.language ?? "en";
   }
 
+  /** Counts what is about to be done of `what`, up to `most` a day (in UTC); false, and nothing counted, when that is too much. */
+  protected mayToday(what: string, much: number, most: number, now: number): boolean {
+    const { sql } = this.ctx.storage;
+    const day = Math.floor(now / 86_400_000);
+    sql.exec(
+      "CREATE TABLE IF NOT EXISTS today (what TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL)",
+    );
+    const [row] = sql.exec("SELECT n FROM today WHERE what = ? AND day = ?", what, day).toArray();
+    const n = Number(row?.n ?? 0) + much;
+    if (n > most) return false;
+    sql.exec("INSERT OR REPLACE INTO today (what, day, n) VALUES (?, ?, ?)", what, day, n);
+    return true;
+  }
+
   /** What the Person deleted here in the last 7 days. */
   recentlyDeleted(): Deleted[] {
     return bin.list(this.ctx.storage.sql);

@@ -29,10 +29,10 @@ function sqlInMemory() {
 export function inMemory<S extends object>(Store: Made<S>, env: object = {}): { made: S; sql: SqlStorage } {
   const sql = sqlInMemory();
   const nothing = async () => null;
-  let wake: () => unknown = () => undefined;
+  const wakes: (() => unknown)[] = [];
   const ctx = {
     blockConcurrencyWhile: (work: () => unknown) => {
-      wake = work;
+      wakes.push(work);
     },
     storage: {
       sql,
@@ -45,6 +45,6 @@ export function inMemory<S extends object>(Store: Made<S>, env: object = {}): { 
   const made = new Store(ctx as unknown as DurableObjectState, env as never);
   // Outside the Workers runtime the base class keeps nothing, so it gets its storage here, then its tables.
   Object.assign(made, { ctx, env });
-  wake();
+  for (const wake of wakes) wake();
   return { made, sql };
 }

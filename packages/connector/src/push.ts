@@ -40,8 +40,8 @@ export function pushHost(endpoint: string): boolean {
 export const toPhones: Fetch = outside((url) => pushHost(url.href));
 
 /** The subscription's keys, as the browser gives them: base64url, of the sizes P-256 and Web Push use. */
-export const PUSH_KEY = /^[A-Za-z0-9_-]{80,100}$/;
-export const PUSH_AUTH = /^[A-Za-z0-9_-]{16,32}$/;
+const PUSH_KEY = /^[A-Za-z0-9_-]{80,100}$/;
+const PUSH_AUTH = /^[A-Za-z0-9_-]{16,32}$/;
 
 type PushOptions = { ttl?: number; urgency?: "high" | "normal" };
 
