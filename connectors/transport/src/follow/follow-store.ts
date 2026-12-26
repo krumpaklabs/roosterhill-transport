@@ -17,10 +17,13 @@ const JUST_OVER_MS = 5 * 60_000;
 /** How long a plan from or to where the Person was is kept at least. */
 const HERE_MS = 12 * 3_600_000;
 
-/** Whether a plan, or From and To as picked, has where the Person was in it: by that name, or as one of these spots. */
+/** Whether a plan, or From and To as picked, has where the Person was in it: said so (`here`), by that name, or as one of these spots. */
 function tellsWhere(kept: string | null, spots: string[]) {
   if (kept === null) return false;
-  const { from, to, fromPlace, toPlace } = JSON.parse(kept) as Partial<Record<string, string | Partial<End>>>;
+  const { here, from, to, fromPlace, toPlace } = JSON.parse(kept) as {
+    here?: true;
+  } & Partial<Record<"from" | "to" | "fromPlace" | "toPlace", string | Partial<End>>>;
+  if (here || (typeof from === "object" && from.here)) return true;
   return [from, to, fromPlace, toPlace].some((end) => {
     const { name, place } = typeof end === "object" ? end : { name: end, place: end };
     return (name !== undefined && isHere(name)) || (place !== undefined && spots.includes(place));
@@ -38,7 +41,7 @@ export type Memo =
   | "notice"
   | "draft"
   | "board"
-  | "checked"
+  | "disruptions"
   | "run"
   | "travel"
   | "quiet"
@@ -50,6 +53,8 @@ export abstract class FollowStore extends PersonStore<Env> {
   protected tables(sql: SqlStorage) {
     sql.exec("CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
     pushTables(sql);
+    // What Disruptions found for the routes there were. DELETE this line after 10 January 2027.
+    sql.exec("DELETE FROM setting WHERE key = 'memo:checked'");
     this.forgetJourney();
     // One from before these went by themselves (26 December 2026) goes at the next look.
     const old = ["plan", "draft"].some((key) => tellsWhere(this.memo(key as Memo), []));

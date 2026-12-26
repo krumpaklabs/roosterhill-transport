@@ -18,7 +18,7 @@ export const MAY = {
   },
   saved: {
     get says() {
-      return say("Save or remove stops and routes");
+      return say("Save or remove stops and destinations");
     },
     icon: "map-pin",
   },

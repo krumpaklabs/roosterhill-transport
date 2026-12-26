@@ -5,18 +5,10 @@ import { COUNTRIES, countrySaid } from "../../countries";
 import type { End, TravelKind } from "../../data";
 import type { Kind } from "../../follow/notices";
 import { many, say } from "../../words/words";
-import { shortName } from "../../words/written";
-import { does, done, here, line, list, own, routeIcon, saves, sheet, spotIn } from "../bits";
+import { endAt, shortName } from "../../words/written";
+import { does, done, here, line, list, own, placeIcon, saves, sheet, spotIn } from "../bits";
 import type { Kept } from "../read";
-
-/** The ends of the kept routes: To first, by the route's name. */
-function routeEnds(k: Kept): { title: string; icon: string; end: End }[] {
-  const ends = k.routes.flatMap((r) => [
-    { title: shortName(r.from.name), icon: routeIcon(r.from.name), end: r.from },
-    { title: r.name, icon: routeIcon(r.name), end: r.to },
-  ]);
-  return ends.filter((e, i) => ends.findIndex((o) => o.end.place === e.end.place) === i).slice(0, 4);
-}
+import { fromHere } from "../saved/destinations-area";
 
 function placeWindow(k: Kept, end: "from" | "to", again: boolean): DrawnWindow {
   const pick = (e: End) => {
@@ -30,15 +22,14 @@ function placeWindow(k: Kept, end: "from" | "to", again: boolean): DrawnWindow {
       ...(again ? { again: "1" } : {}),
     });
   };
-  const mine = routeEnds(k);
-  const used = k.used.filter((u) => !mine.some((m) => m.end.place === u.place));
+  const used = k.used.filter((u) => !k.destinations.some((d) => d.to.place === u.place));
   const rows: Inside = [
     own("here", { label: here() }),
-    ...mine.map((m) =>
-      line(m.title, {
-        icon: m.icon === "route" ? "map-pin" : m.icon,
-        ...(shortName(m.end.name) === m.title ? {} : { note: shortName(m.end.name) }),
-        send: pick(m.end),
+    ...k.destinations.map((d) =>
+      line(d.name, {
+        icon: placeIcon(d.name),
+        ...(shortName(d.to.name) === d.name ? {} : { note: shortName(d.to.name) }),
+        send: pick(endAt(d)),
       }),
     ),
     ...(used.length ? [{ part: "heading" as const, text: say("Last used") }] : []),
@@ -74,9 +65,9 @@ export const placeWindows = (k: Kept, again = false) => [
   placeWindow(k, "to", again),
 ];
 
-/** When to go: now, or a day and a time to leave at or be there by. */
-export function whenWindow(k: Kept, today: string): DrawnWindow {
-  const { when, day, time } = k.draft;
+/** When to go: now, or a day and a time to leave at or be there by. `main`: on the page itself, where From may still be where the Person is. */
+export function whenWindow(k: Kept, today: string, main = false): DrawnWindow {
+  const { when, day, time, to } = main ? k.open : k.draft;
   return sheet(
     "when",
     say("When"),
@@ -95,7 +86,10 @@ export function whenWindow(k: Kept, today: string): DrawnWindow {
       },
       own("moment", { day: day && day >= today ? day : today, today, ...(time ? { time } : {}) }),
     ],
-    { form: does("when"), foot: saves(say("Show the ways")) },
+    {
+      form: does("when", main ? { main: "1", ...(to ? fromHere(k) : {}) } : {}),
+      foot: saves(say("Show the ways")),
+    },
   );
 }
 

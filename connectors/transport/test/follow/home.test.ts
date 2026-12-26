@@ -5,7 +5,7 @@ import { transportHome } from "../../src/look/home";
 import type { Tools } from "../../src/look/plan/plans";
 import { transportStoreFor } from "../../src/store";
 import { NOW, type Scene } from "../made-up";
-import { person, tap } from "../people";
+import { AT_HOME, person, tap } from "../people";
 
 const ASK = { panels: ["journey" as const], week: "2026-12-21" };
 
@@ -16,8 +16,7 @@ const home = ({ store }: Tools, now: Date) => transportHome(store, ASK, now);
 
 async function planned() {
   const one = await me();
-  await tap(one, "route-open", { route: "Work" });
-  await tap(one, "go", { route: "Work" });
+  await tap(one, "go", { destination: "Work", ...AT_HOME });
   return one;
 }
 
@@ -50,7 +49,7 @@ describe("on Home", () => {
     });
   });
 
-  it("asks nothing about their kept routes, only what is planned", async () => {
+  it("asks nothing about their destinations, only what is planned", async () => {
     const one = await me({ changes: { "spr-08:12": { cancelled: true } } });
     expect(await home(one, NOW)).toEqual({ begin: { label: "Plan a journey", href: "/c/transport" } });
   });

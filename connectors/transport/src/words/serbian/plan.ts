@@ -8,7 +8,6 @@ export const plan = {
   "Leave {time}": "Polazak {time}",
   "Leave at": "Polazak u",
   "Arrive by": "Dolazak do",
-  Go: "Kreni",
   "The journey on the map": "Putovanje na mapi",
   // look/plan/journey-page.ts
   Cancelled: "Otkazano",
@@ -79,7 +78,6 @@ export const plan = {
   "Another track": "Drugi kolosek",
   "Only while you follow it": "Samo dok se prati",
   // look/plan/plan-actions.ts
-  "That route is gone.": "Te rute više nema.",
   "Pick a place from the list.": "Izaberi mesto sa spiska.",
   "Fill in where to go and when.": "Upiši kuda i kada.",
   "The ride": "Vožnja",

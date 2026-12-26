@@ -7,11 +7,13 @@ import { guideAnswer } from "@roosterhill/connector/skill";
 import { COUNTRIES, countryCode } from "./countries";
 import { type Asking, followJourney, leavingSoon, ok, planJourney, soonest } from "./journeys/journey-tools";
 import { resolvePlace } from "./journeys/places";
-import { MAX_STOPS, MOST_ROUTES } from "./load";
+import { MAX_STOPS, MOST_DESTINATIONS } from "./load";
 import { departuresCard, savedStopCard } from "./look/cards";
+import { withoutRoute } from "./old-names";
 import { type Departure, SOURCES_URL, type Stop, Transitous, TransitousError } from "./services/transitous";
 import { SKILL } from "./skill";
 import { transportStoreFor } from "./store";
+import { isSpot } from "./words/written";
 
 function country(args: Record<string, unknown>, fallback: string | null): string | undefined {
   const given = str(args, "country", true);
@@ -39,12 +41,13 @@ export async function call(
   env: Env,
   caller: Caller,
   tool: string,
-  args: Record<string, unknown>,
+  sent: Record<string, unknown>,
   planner = new Transitous(),
   streets?: Fetch,
 ): Promise<ToolResult> {
   const store = transportStoreFor(env, caller.email);
   const now = new Date();
+  const args = withoutRoute(tool, sent);
   const asked: Asking = { store, planner, now, streets };
   try {
     switch (tool) {
@@ -81,27 +84,32 @@ export async function call(
       case "follow_journey":
         return await followJourney(asked, args);
       case "leaving_soon":
-        return await leavingSoon(asked);
+        return await leavingSoon(asked, args);
       case "saved": {
         const code = await store.country();
         return ok({
           country: code && COUNTRIES[code],
           stops: await store.stops(),
-          routes: await store.routes(),
+          destinations: (await store.destinations()).map(({ name, to, country: of }) => ({
+            name,
+            place: to.name,
+            id: to.place,
+            country: of,
+          })),
         });
       }
       case "save":
         return await save(asked, args);
       case "remove": {
-        const [id, route] = [str(args, "stop_id", true), str(args, "route", true)];
-        if ((id === undefined) === (route === undefined))
-          throw new ArgError("Give stop_id or route: the one to remove.");
+        const [id, name] = [str(args, "stop_id", true), str(args, "destination", true)];
+        if ((id === undefined) === (name === undefined))
+          throw new ArgError("Give stop_id or destination: the one to remove.");
         const gone =
           id === undefined
-            ? await store.removeRoute(str(args, "route"), await store.country())
+            ? await store.removeDestination(str(args, "destination"), await store.country())
             : await store.removeStop(id);
         if (gone) return { text: `Removed. ${CAN_COME_BACK}` };
-        return problem(id === undefined ? "No route has that name." : "No kept stop has that id.");
+        return problem(id === undefined ? "No destination has that name." : "No kept stop has that id.");
       }
       default:
         return { text: `Transport has no tool called ${tool}.`, isError: true };
@@ -115,10 +123,10 @@ export async function call(
   }
 }
 
-/** Keeps a stop, a route or the country, one at a time. */
+/** Keeps a stop, a destination or the country, one at a time. */
 async function save({ store, planner, now }: Asking, args: Record<string, unknown>): Promise<ToolResult> {
-  const given = ["stop", "route", "country"].filter((what) => args[what] !== undefined);
-  if (given.length !== 1) throw new ArgError("Give one of stop, route or country: what to keep.");
+  const given = ["stop", "destination", "country"].filter((what) => args[what] !== undefined);
+  if (given.length !== 1) throw new ArgError("Give one of stop, destination or country: what to keep.");
   const kept = (await store.country()) ?? undefined;
   if (args.stop !== undefined) {
     const stop = obj(args.stop, "stop");
@@ -143,17 +151,17 @@ async function save({ store, planner, now }: Asking, args: Record<string, unknow
       .catch(() => ({ tz: undefined, departures: [] as Departure[] }));
     return { text: `Kept ${name}.`, card: savedStopCard({ id, name, tz, departures }, now) };
   }
-  if (args.route !== undefined) {
-    const route = obj(args.route, "route");
-    const [name, stops] = [str(route, "name"), await store.stops()];
-    const from = await resolvePlace(planner, str(route, "from"), kept, stops);
-    const to = await resolvePlace(planner, str(route, "to"), kept, stops);
-    const was = await store.saveRoute({ name, from, to, country: kept });
-    if (was === "full") return problem(`There are ${MOST_ROUTES} routes already. Remove one first.`);
-    const before = was
-      ? ` It was ${was.from.name} to ${was.to.name}.${was.leaves ? ` It still leaves usually at ${was.leaves}.` : ""}`
-      : "";
-    return { text: `Saved ${name}: ${from.name} to ${to.name}.${before}` };
+  if (args.destination !== undefined) {
+    const destination = obj(args.destination, "destination");
+    const [name, asked] = [str(destination, "name"), str(destination, "place")];
+    const found = await resolvePlace(planner, asked, kept, await store.stops());
+    // A bare spot has no better name than the Person's own.
+    const to = { ...found, name: isSpot(found.place) ? name : found.name };
+    const was = await store.saveDestination({ name, to, country: kept });
+    if (was === "full")
+      return problem(`There are ${MOST_DESTINATIONS} destinations already. Remove one first.`);
+    const before = was && was.to.place !== to.place ? ` It was ${was.to.name}.` : "";
+    return { text: `Saved ${name}${to.name === name ? "" : `: ${to.name}`}.${before}` };
   }
   const code = country({ country: str(args, "country") }, null) as string;
   await store.setCountry(code);

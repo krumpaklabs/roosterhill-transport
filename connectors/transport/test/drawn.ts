@@ -8,7 +8,7 @@ import { MAY } from "../src/may";
 import type { SavedStop } from "../src/store";
 import { at, commuter, HOME, madeUpPlanner, NOW, type Scene, STOPS } from "./made-up";
 import { storeInMemory } from "./memory";
-import { following, page, person, tap } from "./people";
+import { AT_HOME, following, page, person, tap } from "./people";
 
 const UTRECHT = "Utrecht Centraal";
 
@@ -20,6 +20,7 @@ await tap(main, "place", { end: "to", place: "nl-OpenOV_stoparea:utrecht", name:
 const draft = JSON.parse((await main.store.memo("draft")) ?? "{}");
 await main.store.setMemo("draft", JSON.stringify({ ...draft, day: "2026-12-25", time: "08:00" }));
 const transport = await page(main);
+const opened = await page(await person());
 const tapped = await person();
 await tap(tapped, "run", {
   trip: "spr-08:12",
@@ -30,11 +31,10 @@ await tap(tapped, "run", {
   headsign: UTRECHT,
 });
 const vehicle = await page(tapped);
-// The same journey, before it is a route that is kept; the last way of all is cancelled.
+// The same journey, before where it goes is kept; the last way of all is cancelled.
 const planning = await person({ changes: { "ic-08:53": { cancelled: true } } });
-await tap(planning, "route-open", { route: "Work" });
-await tap(planning, "go", { route: "Work" });
-await planning.store.removeRoute("Work", "NL");
+await tap(planning, "go", { destination: "Work", ...AT_HOME });
+await planning.store.removeDestination("Work", "NL");
 const ways = await page(planning, "ways");
 const journey = await page(planning, "way-0");
 
@@ -75,19 +75,19 @@ const gone = await following({
 });
 const tight = await following({
   step: 2,
-  route: "Airport",
+  to: "Airport",
   full: true,
   now: new Date(at("08:39")),
   scene: { changes: { "spr-schiphol": { late: 3 } } },
 });
-const change = await following({ step: 2, route: "Airport", full: true, now: new Date(at("08:36")) });
+const change = await following({ step: 2, to: "Airport", full: true, now: new Date(at("08:36")) });
 const there = await following({ step: 3, full: true, now: train });
 
 const nobody = { ...(await person()), store: storeInMemory() };
 const checking = await person({
   changes: { "spr-08:12": { cancelled: true, notice: { headerText: "No Sprinters until 09:00" } } },
 });
-await tap(checking, "disruptions");
+await tap(checking, "disruptions", AT_HOME);
 const checked = await page(checking);
 const night = await page(await person({ night: "05:42" }));
 const timetable = await page(await person({ timetable: true }));
@@ -96,7 +96,7 @@ const full = await person();
 for (const name of ["Dam", "Strandvliet"]) await full.store.saveStop(STOPS[name] as SavedStop);
 const four = await page(full);
 const nowhere = await person({ noWay: true });
-await tap(nowhere, "go", { route: "Work" });
+await tap(nowhere, "go", { destination: "Work", ...AT_HOME });
 const none = await page(nowhere, "ways");
 
 /** What the assistant's question gives: the card of the answer. */
@@ -107,7 +107,7 @@ async function chat(
   empty = false,
 ) {
   const store = empty ? storeInMemory() : await commuter(storeInMemory());
-  if (asks === planJourney) await store.removeRoute("Work", "NL");
+  if (asks === planJourney) await store.removeDestination("Work", "NL");
   const answer: ToolResult = await asks(
     {
       store,
@@ -145,7 +145,8 @@ const card = (name: string, drawing: string, shows: DrawnCard): Drawn => ({
 const [one, way, all] = [of(transport, "Transport"), of(journey, "Journey"), of(ways, "Transport", "ways")];
 
 export const drawn: Drawn[] = [
-  one("Transport"),
+  of(opened, "Transport")("Transport"),
+  one("Transport, From and To picked"),
   one("Transport, more", "more", "more"),
   one("Country", "country", "country"),
   one("From", "from", "from_"),
@@ -157,8 +158,9 @@ export const drawn: Drawn[] = [
   one("A stop, more", "stop-0", "stopm"),
   one("A stop, what to show", "show-0", "stopset"),
   of(adding, "Transport")("Add a stop", "add-stop", "addstop"),
-  one("A saved route", "route-0", "route"),
-  one("Your routes", "routes", "routesw"),
+  one("A destination", "destination-1", "route"),
+  one("Your destinations", "destinations", "routesw"),
+  one("Add a destination", "destination-new"),
   of(checked, "Transport")("Disruptions", "disruptions", "g_tr"),
   of(checked, "Transport")("What is going on", "notice-0", "dis"),
   one("Close to you", "near", "g_near"),

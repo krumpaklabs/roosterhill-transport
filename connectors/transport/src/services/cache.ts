@@ -10,7 +10,7 @@ export function freshFor({ pathname, searchParams }: URL): number {
   // Asked only for the clock of a place (Transitous.timeZone).
   if (searchParams.get("n") === "1" && (searchParams.has("center") || !searchParams.has("radius")))
     return 86_400;
-  // From a moment a minute gone or more: a kept stop's or route's, asked for while a journey is followed (load.ts).
+  // From a moment a minute gone or more: a kept stop's, asked for while a journey is followed (load.ts).
   if (Date.parse(searchParams.get("time") ?? "") <= Date.now() - 60_000) return 300;
   if (pathname.endsWith("/stoptimes")) return 30;
   return 60;

@@ -5,14 +5,14 @@ import { ArgError } from "@roosterhill/connector/args";
 import { countryCode } from "../countries";
 import type { Board, Run } from "../data";
 import { KINDS } from "../follow/notices";
-import { routesAt } from "../load";
+import { elsewhere, waysThere } from "../load";
 import { TransitousError } from "../services/transitous";
 import { say } from "../words/words";
-import { PAGE } from "./bits";
+import { PAGE, whereOf } from "./bits";
 import { type Doing, type Fields, stopIn } from "./doing";
 import { whenFrom } from "./fields";
 import { followActions } from "./follow/follow-actions";
-import { planActions } from "./plan/plan-actions";
+import { planActions, startOf } from "./plan/plan-actions";
 import type { Tools } from "./plan/plans";
 import { readKept } from "./read";
 import { saveActions } from "./saved/save-actions";
@@ -56,18 +56,24 @@ const looking: Record<string, Doing> = {
     return { redirect: `${PAGE}#run` };
   },
 
-  /** What goes on along the kept routes: looked up at this tap, and kept for its window. */
-  disruptions: async ({ store, planner, now }) => {
-    const { routes, country, travel, travels } = await readKept(store, now);
-    if (!routes.length) throw new ArgError(say("Add a route first."));
+  /** What goes on along the way to the destinations from where the Person is: looked up at this tap, and kept for its window. */
+  disruptions: async ({ store, planner, now }, fields) => {
+    const k = await readKept(store, now);
+    if (!k.destinations.length) throw new ArgError(say("Add a destination first."));
+    const from = startOf(k, fields);
+    if (!from) throw new ArgError(say("Choose where to start."));
     const lost: string[] = [];
-    const found = await routesAt(planner, routes, { now, travel: travels ? travel : undefined }, (name) =>
-      lost.push(name),
+    const found = await waysThere(
+      planner,
+      from.place,
+      elsewhere(k.destinations, whereOf(from)).filter((d) => d.to.place !== from.place),
+      { now, travel: k.travels ? k.travel : undefined },
+      (name) => lost.push(name),
     );
     // Without an answer for each, "All clear" would be a guess.
     if (lost.length) throw new ArgError(say("The journey planner can't be reached right now."));
-    const checked = { ...checkedOf(found, now), ...(country ? { country } : {}) };
-    await store.setMemo("checked", JSON.stringify(checked));
+    const checked = { ...checkedOf(found, now), ...(k.country ? { country: k.country } : {}) };
+    await store.setMemo("disruptions", JSON.stringify(checked));
     return { redirect: `${PAGE}#disruptions` };
   },
 };

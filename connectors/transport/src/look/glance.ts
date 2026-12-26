@@ -6,7 +6,7 @@ import { clockOf, PAGE } from "./bits";
 import { readKept, type Store } from "./read";
 
 export async function glanceOf(store: Store, now = new Date()): Promise<Glance> {
-  const { follow, stops, routes } = await readKept(store, now);
+  const { follow, stops, destinations } = await readKept(store, now);
   const add = { label: say("Add a stop"), icon: "plus", href: `${PAGE}#add-stop` };
   if (follow && !over(follow, now)) {
     const j = follow.ran ?? follow.journey;
@@ -15,10 +15,9 @@ export async function glanceOf(store: Store, now = new Date()): Promise<Glance> 
       does: [{ label: say("Continue the journey"), icon: "play", href: PAGE }],
     };
   }
-  const _count = (n: number, what: string) => (n === 1 ? `1 ${what}` : `${n} ${what}s`);
   const kept = [
     stops.length && many(stops.length, "{n} stop", "{n} stops"),
-    routes.length && many(routes.length, "{n} route", "{n} routes"),
+    destinations.length && many(destinations.length, "{n} destination", "{n} destinations"),
   ];
   return {
     says: kept.filter(Boolean).join(", ") || say("No stops yet"),

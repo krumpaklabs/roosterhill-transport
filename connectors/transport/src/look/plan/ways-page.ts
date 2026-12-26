@@ -3,12 +3,11 @@ import type { DrawnPage, Piece } from "@roosterhill/connector";
 import { datesIn } from "@roosterhill/connector/words";
 import type { LastPlan } from "../../data";
 import { say } from "../../words/words";
-import { clockAt, shortName } from "../../words/written";
+import { clockAt, isHere, shortName } from "../../words/written";
 import { area, dayIn, does, fare, goes, own, PAGE, sends, zone } from "../bits";
 import { mapPart } from "../map/map-part";
 import type { Kept } from "../read";
-import { routeWindow } from "../saved/routes-area";
-import { asRoute } from "./journey-page";
+import { destinationWindow } from "../saved/destinations-area";
 import { howWindow, placeWindows, whenWindow } from "./places-windows";
 import { bestOf } from "./plans";
 import { fastestOf, wayRow } from "./ways-list";
@@ -69,7 +68,7 @@ export function waysPage(k: Kept, now: Date, tz: string | undefined): DrawnPage 
   const best = journeys[bestOf(journeys, now)];
   const price = best && fare(best);
   const { from, to } = k.draft;
-  const kept = k.routes.some((r) => r.from.place === from?.place && r.to.place === to?.place);
+  const kept = k.destinations.some((d) => d.to.place === to?.place);
   const found: Piece = journeys.length
     ? own("ways", {
         rows: journeys.map((j, i) => wayRow(j, { href: `${PAGE}/way-${i}`, fastest: i === fastest })),
@@ -85,14 +84,14 @@ export function waysPage(k: Kept, now: Date, tz: string | undefined): DrawnPage 
   return {
     title: say("To {stop}", { stop: shortName(plan.to) }),
     back: { href: PAGE, label: say("Transport") },
-    ...(kept
+    ...(kept || isHere(plan.to)
       ? {}
       : {
           actions: {
             part: "button",
-            label: say("Save this route"),
+            label: say("Save as a destination"),
             icon: "heart",
-            href: "#route-new",
+            href: "#destination-new",
           } as Piece,
         }),
     children: {
@@ -129,7 +128,7 @@ export function waysPage(k: Kept, now: Date, tz: string | undefined): DrawnPage 
       ...placeWindows(k, true),
       whenWindow(k, today),
       howWindow(k, true),
-      routeWindow("route-new", asRoute(k)),
+      destinationWindow("destination-new", { to: k.draft.to }),
     ],
   };
 }

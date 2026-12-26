@@ -41,12 +41,12 @@ export const QUESTIONS: Question[] = [
     was: "save_stop",
   },
   {
-    asks: "Save my way to work",
+    asks: "Save where I work",
     tool: "save",
-    args: { route: { name: "Home to work", from: "Overtoom", to: "Zuid" } },
+    args: { destination: { name: "Work", place: "Zuid" } },
     was: "save_route",
   },
   { asks: "I'm in Serbia this week", tool: "save", args: { country: "Serbia" }, was: "set_country" },
   { asks: "I don't use that stop any more", tool: "remove", args: { stop_id: "a" }, was: "remove_stop" },
-  { asks: "Remove Home to work", tool: "remove", args: { route: "Home to work" }, was: "remove_route" },
+  { asks: "Forget where I worked", tool: "remove", args: { destination: "Work" }, was: "remove_route" },
 ];

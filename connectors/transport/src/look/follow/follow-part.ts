@@ -43,7 +43,7 @@ export function followedNow(
     stopping: `#${STOPPING}`,
     // A walk alone has nothing to tell of.
     ...(phone && ridesOf(f.journey).length ? { notify: phone } : {}),
-    ...(kept ? {} : { keep: "#route-new" }),
+    ...(kept ? {} : { keep: "#destination-new" }),
     steps,
   };
 }

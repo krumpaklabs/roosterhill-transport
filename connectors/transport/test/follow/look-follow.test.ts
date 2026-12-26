@@ -9,7 +9,7 @@ import { stepCount, stepsFor } from "../../src/look/follow/steps";
 import type { Tools } from "../../src/look/plan/plans";
 import { transportStoreFor } from "../../src/store";
 import { at, madeUpPlanner, NOW, type Scene } from "../made-up";
-import { AIRPORT, page, person, tap } from "../people";
+import { followTo, page, person, tap } from "../people";
 
 // Following a journey on the pages: its steps, what they say when a ride changes, and the six switches.
 
@@ -18,11 +18,10 @@ const me = () => person({}, NOW, transportStoreFor(env, `look-follow${++n}@examp
 const followed = async (of: Tools) => JSON.parse((await of.store.memo("follow")) ?? "null");
 const moment = (clock: string) => new Date(at(clock));
 
-/** The steps as the page has them at a moment, of a route followed. */
-async function steps(scene: Scene, clock: string, route = "Work", of?: Tools) {
+/** The steps as the page has them at a moment, of a journey followed. */
+async function steps(scene: Scene, clock: string, to = "Work", of?: Tools) {
   const who = of ?? (await me());
-  if (route === AIRPORT.name) await who.store.saveRoute(AIRPORT);
-  if (!of) await tap(who, "route-follow", { route });
+  if (!of) await followTo(who, to);
   await page({ ...who, planner: madeUpPlanner(scene), now: moment(clock) });
   const f = await followed(who);
   return stepsFor({ ...f, planned: f.journey, journey: f.ran }, moment(clock));
@@ -31,7 +30,7 @@ async function steps(scene: Scene, clock: string, route = "Work", of?: Tools) {
 describe("the steps", () => {
   it("start with leaving home, and count what the page shows", async () => {
     const of = await me();
-    await tap(of, "route-follow", { route: "Work" });
+    await followTo(of);
     const f = await followed(of);
     expect(f).toMatchObject({ lead: true, start: "Home", step: 0 });
     const made = await steps({}, "07:50", "Work", of);
@@ -57,7 +56,7 @@ describe("the steps", () => {
 
   it("name a quicker one than the late ride", async () => {
     const of = await me();
-    await tap(of, "route-follow", { route: "Work" });
+    await followTo(of);
     const f = await followed(of);
     const sooner = f.journey.legs[1] as Leg;
     const ride = {
@@ -94,7 +93,7 @@ describe("a ride that doesn't go", () => {
     const [, gone] = await steps({ changes: { "spr-08:12": { cancelled: true } } }, "08:01").then(
       async (s) => s,
     );
-    await tap(of, "route-follow", { route: "Work" });
+    await followTo(of);
     const { key } = await followed(of);
     const send = gone?.instead?.send.fields as Record<string, string>;
     const later = { ...of, now: moment("08:01") };
@@ -114,7 +113,7 @@ describe("a ride that doesn't go", () => {
 
   it("is looked for as the Person travels: step-free stays step-free", async () => {
     const of = await me();
-    await tap(of, "route-follow", { route: "Work" });
+    await followTo(of);
     const asked: unknown[] = [];
     const travel = { off: [], walk: 15, changes: 5, extra: 0, stepFree: true };
     const planner = {
@@ -131,7 +130,7 @@ describe("a ride that doesn't go", () => {
 describe("the six switches", () => {
   it("leave out only the kind that is off, for every journey", async () => {
     const of = await me();
-    await tap(of, "route-follow", { route: "Work" });
+    await followTo(of);
     const f = await followed(of);
     const ran = {
       ...f.journey,

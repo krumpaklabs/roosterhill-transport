@@ -98,7 +98,7 @@ export type Followed = {
   stopping: string;
   /** The notifications switch (the part "switch"), when there is something to tell of. */
   notify?: Inside;
-  /** Keeps the journey as a route, once arrived. */
+  /** Keeps where it went as a destination, once arrived. */
   keep?: string;
   steps: FollowedStep[];
 };
@@ -124,15 +124,24 @@ export type TransportOwn = {
     from: PlanEnd;
     to: PlanEnd;
     station?: string;
-    panel?: { quick: { label: string; icon: string; send: Send }[]; children: Inside; swap: Send };
+    /** `here`: From is where the Person is. `quick`: the destinations, each left out where they are at it (`at`). */
+    panel?: {
+      here: boolean;
+      quick: { label: string; icon: string; at?: MapSpot; send: Send }[];
+      swap: Send;
+      /** When to go, as a choice; on a phone `when` says it, on a button that opens its window. */
+      children: Inside;
+      when: string;
+      go: Send;
+    };
     follow?: Followed;
     /** The places a journey opens on, in place of all of it. */
     open?: MapSpot[];
   };
   /** From and To as two buttons, each opening its window. */
   ends: { from?: string; to?: string; swap: Send };
-  /** From and To as two fields of a form, each suggesting stops. */
-  "end-fields": { from: PlanEnd; to: PlanEnd; list: string };
+  /** A place as a field of a form, that suggests stops and addresses. */
+  "place-field": PlanEnd & { list: string };
   /** A station's sign: its name, whether its times are live, and a tab per kind of transport. */
   station: {
     id: string;
@@ -146,13 +155,13 @@ export type TransportOwn = {
   };
   departures: { rows: DepartureRow[] };
   ways: { rows: WayRow[] };
-  /** A kept route: a tap opens its window, Follow plans it and starts the journey. */
-  route: {
+  /** A destination: a tap opens its window, Follow plans it and starts the journey. Left out where the Person is at it (`at`). */
+  destination: {
     name: string;
     note?: string;
     open: string;
+    at?: MapSpot;
     follow: Send;
-    main?: boolean;
   };
   /** A journey under each other: when, what, and what more there is to know. */
   legs: {

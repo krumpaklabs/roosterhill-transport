@@ -1,11 +1,11 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import type { LastPlan } from "../src/data";
-import { act } from "../src/look/actions";
-import { Transitous } from "../src/services/transitous";
-import { transportStoreFor } from "../src/store";
-import { call } from "../src/tools";
-import { fakeTransitous, GEOCODE, PLAN, STOPTIMES } from "./fake";
+import type { LastPlan } from "../../src/data";
+import { act } from "../../src/look/actions";
+import { Transitous } from "../../src/services/transitous";
+import { transportStoreFor } from "../../src/store";
+import { call } from "../../src/tools";
+import { fakeTransitous, GEOCODE, PLAN, STOPTIMES } from "../fake";
 
 let n = 0;
 /** A fresh Person, their store, and the tools with a stand-in Transitous. */
@@ -39,18 +39,12 @@ const HERE_PLAN = (end: number, from = "Where I am") =>
   } as unknown as LastPlan);
 
 describe("what an assistant keeps", () => {
-  it("leaves the usual time on a route saved again, and says what the route was", async () => {
+  it("puts a destination saved again in its place, and says where it was", async () => {
     const { store, run } = person();
-    await store.saveRoute({
-      name: "Work",
-      from: { name: "A", place: "a" },
-      to: { name: "B", place: "b" },
-      leaves: "08:10",
-    });
-    const { text } = await run("save", { route: { name: "Work", ...SPOTS } });
-    expect(text).toContain("It was A to B.");
-    expect(text).toContain("08:10");
-    expect((await store.routes()).map((r) => [r.from.place, r.leaves])).toEqual([[SPOTS.from, "08:10"]]);
+    await store.saveDestination({ name: "Work", to: { name: "B", place: "b" } });
+    const { text } = await run("save", { destination: { name: "Work", place: SPOTS.to } });
+    expect(text).toBe("Saved Work. It was B.");
+    expect((await store.destinations()).map((d) => d.to.place)).toEqual([SPOTS.to]);
   });
 
   it("leaves the Person's own name on a stop kept already", async () => {
@@ -60,7 +54,7 @@ describe("what an assistant keeps", () => {
     expect((await store.stops()).map((s) => s.name)).toEqual(["Home"]);
   });
 
-  it("is refused a fifth stop in a country, as the page is, and a 51st route", async () => {
+  it("is refused a fifth stop in a country, as the page is, and a 51st destination", async () => {
     const { store, run } = person();
     for (const id of ["a", "b", "c", "d"]) await run("save", { stop: stop(id) });
     const fifth = await run("save", { stop: stop("e") });
@@ -72,9 +66,9 @@ describe("what an assistant keeps", () => {
     // Another country has its own four.
     expect((await run("save", { stop: stop("f", "RS") })).isError).toBeFalsy();
     const end = { name: "A", place: "a" };
-    for (let i = 0; i < 50; i++) await store.saveRoute({ name: `R${i}`, from: end, to: end });
-    expect((await run("save", { route: { name: "One more", ...SPOTS } })).isError).toBe(true);
-    expect(await store.routes()).toHaveLength(50);
+    for (let i = 0; i < 50; i++) await store.saveDestination({ name: `D${i}`, to: end });
+    expect((await run("save", { destination: { name: "One more", place: SPOTS.to } })).isError).toBe(true);
+    expect(await store.destinations()).toHaveLength(50);
   });
 });
 
@@ -88,9 +82,13 @@ describe("what an assistant asks Transitous", () => {
     expect(asked).toHaveLength(before);
     // What leaves from the stops is no plan.
     await store.saveStop(stop("nl-a"));
-    await store.saveRoute({ name: "Work", from: { name: "A", place: "a" }, to: { name: "B", place: "b" } });
-    const soon = JSON.parse((await run("leaving_soon")).text);
-    expect([soon.stops.length, soon.routes, soon.note]).toEqual([1, [], expect.stringContaining("today")]);
+    await store.saveDestination({ name: "Work", to: { name: "B", place: "b" } });
+    const soon = JSON.parse((await run("leaving_soon", { from: SPOTS.from })).text);
+    expect([soon.stops.length, soon.destinations, soon.note]).toEqual([
+      1,
+      [],
+      expect.stringContaining("today"),
+    ]);
     expect(await store.mayPlan(1, Date.now() + 86_400_000)).toBe(true);
   });
 
@@ -158,16 +156,16 @@ describe("where a Person was", () => {
     expect(await store.memo("follow")).toBeNull();
   });
 
-  it("goes from the last used places with the route it was an end of", async () => {
+  it("goes from the last used places with the destination it was", async () => {
     const { store } = person();
     const [home, work] = [
       { name: "Home", place: "52.3,4.8" },
       { name: "Work", place: "52.4,4.9" },
     ];
-    await store.saveRoute({ name: "To work", from: home, to: work });
-    await store.saveRoute({ name: "To the gym", from: work, to: { name: "Gym", place: "stop" } });
+    await store.saveDestination({ name: "Home", to: home });
+    await store.saveDestination({ name: "Work", to: work });
     await store.setMemo("used", JSON.stringify([home, work]));
-    await store.removeRoute("To work", "NL");
+    await store.removeDestination("Home", "NL");
     expect(JSON.parse((await store.memo("used")) ?? "[]")).toEqual([work]);
   });
 });

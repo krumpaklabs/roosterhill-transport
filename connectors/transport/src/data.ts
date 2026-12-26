@@ -5,7 +5,7 @@ import type { Told } from "./follow/notices";
 import type { Journey, Note, Spot } from "./journeys/legs";
 import type { Departure, Leaves, Stop } from "./services/transitous";
 import type { Leaving } from "./stations/station";
-import type { SavedRoute, SavedStop } from "./store";
+import type { SavedDestination, SavedStop } from "./store";
 
 /** One line leaving a kept stop, the stop it was kept as, and the next vehicle's whole run when it leaves soon. */
 export type Soon = Leaving & { stop: SavedStop; tz?: string | undefined; trip?: Journey | undefined };
@@ -13,16 +13,16 @@ export type Soon = Leaving & { stop: SavedStop; tz?: string | undefined; trip?: 
 /** A kept stop and what leaves from it. */
 export type StopBoard = Omit<Leaves, "stop"> & { stop: SavedStop; next?: Departure | undefined };
 
-/** One kept route and the journey to take now (none when the planner found none or failed). */
-export type RouteNow = {
-  route: SavedRoute;
+/** A destination and the journey there now (none when the planner found none or failed). */
+export type WayThere = {
+  to: SavedDestination;
   journey?: Journey | undefined;
   /** All the planner found, that one too. */
   all?: Journey[];
 };
 
-/** An operator's notice, and the kept routes it is about. */
-export type RouteNotice = Note & { routes: string[]; tz?: string | undefined };
+/** An operator's notice, and the destinations it is on the way to. */
+export type WayNotice = Note & { names: string[]; tz?: string | undefined };
 
 /** The last plan made on the page, shown in the Journeys window. */
 export type LastPlan = {
@@ -35,6 +35,8 @@ export type LastPlan = {
   first?: string | undefined;
   from: string;
   to: string;
+  /** From is where the Person was, whatever it is called: it goes by itself. */
+  here?: true;
   /** The country it was made in. */
   country?: string;
   /** The stops' ids, so planning again from the bar asks for the same stops. */
@@ -49,13 +51,13 @@ export type LastPlan = {
   journeys: Journey[];
 };
 
-/** The kept routes as they were when the Person asked what goes on (Disruptions). */
+/** What went on along the way to the destinations when the Person asked (Disruptions), each by its name. */
 export type Checked = {
   asked: number;
-  notices: RouteNotice[];
-  /** A ride that is cancelled or very late, by route. */
-  trouble: { route: string; title: string }[];
-  /** Minutes late, by route. */
+  notices: WayNotice[];
+  /** A ride that is cancelled or very late. */
+  trouble: { name: string; title: string }[];
+  /** Minutes late. */
   late: Record<string, number>;
 };
 
@@ -130,11 +132,17 @@ export type Travel = {
 /** As a Person who changed nothing travels: as the planner does by itself, with no more changes than anyone wants. */
 export const TRAVEL: Travel = { off: [], walk: 15, changes: 5, extra: 0, stepFree: false };
 
-/** A place to plan from or to: a stop's id, or "lat,lon". `detail`: what it is, as the search said when it was picked ("Utrecht, Train, bus"). */
-export type End = { name: string; place: string; at?: Spot | undefined; detail?: string | undefined };
+/** A place to plan from or to: a stop's id, or "lat,lon". `detail`: what it is, as the search said when it was picked ("Utrecht, Train, bus"). `here`: where the Person was at that tap. */
+export type End = {
+  name: string;
+  place: string;
+  at?: Spot | undefined;
+  detail?: string | undefined;
+  here?: true;
+};
 
-/** From, To and when as the page has them, planned or not. */
-export type Draft = { from?: End; to?: End; when: string; day?: string; time?: string };
+/** From, To and when as the page has them, planned or not; `asked`: when they were chosen (ms). */
+export type Draft = { from?: End; to?: End; when: string; day?: string; time?: string; asked?: number };
 
 /** A station looked at: one tapped on the map or close by, or a kept one at another time (All departures). */
 export type Board = {

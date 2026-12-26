@@ -1,7 +1,7 @@
 // What was deleted is kept 7 days and comes back as it was (packages/connector/src/store/bin.ts), tried on Transport's store.
 import { env, runInDurableObject } from "cloudflare:test";
 import { expect, it } from "vitest";
-import { transportStoreFor } from "../src/store";
+import { transportStoreFor } from "../../src/store";
 
 const DAY = 86_400_000;
 const place = (name: string) => ({ name, place: `nl-${name}` });
@@ -10,30 +10,30 @@ const age = (store: ReturnType<typeof transportStoreFor>, days: number) =>
     state.storage.sql.exec("UPDATE deleted SET at = ?", Date.now() - days * DAY);
   });
 
-it("brings a stop and a route back as they were, once", async () => {
+it("brings a stop and a destination back as they were, once", async () => {
   const store = transportStoreFor(env, "undo-a@example.com");
   await store.saveStop({ id: "s1", name: "Centraal", lat: 52.37, lon: 4.9, country: "NL" });
-  await store.saveRoute({ name: "Work", from: place("A"), to: place("B"), country: "NL" });
-  const [stops, routes] = [await store.stops(), await store.routes()];
+  await store.saveDestination({ name: "Work", to: place("B"), country: "NL" });
+  const [stops, destinations] = [await store.stops(), await store.destinations()];
   await store.removeStop("s1");
-  await store.removeRoute("work", "NL");
-  expect([await store.stops(), await store.routes()]).toEqual([[], []]);
+  await store.removeDestination("work", "NL");
+  expect([await store.stops(), await store.destinations()]).toEqual([[], []]);
   const deleted = await store.recentlyDeleted();
-  expect(deleted.map((d) => `${d.what}: ${d.title}`)).toEqual(["Route: Work", "Stop: Centraal"]);
+  expect(deleted.map((d) => `${d.what}: ${d.title}`)).toEqual(["Destination: Work", "Stop: Centraal"]);
   for (const { id } of deleted) expect(await store.bringBack(id)).toBeNull();
-  expect([await store.stops(), await store.routes()]).toEqual([stops, routes]);
+  expect([await store.stops(), await store.destinations()]).toEqual([stops, destinations]);
   expect(await store.recentlyDeleted()).toEqual([]);
   expect(await store.bringBack(deleted[0]?.id ?? "")).toMatch(/can't be restored/);
 });
 
 it("never replaces what took its name since, and says so", async () => {
   const store = transportStoreFor(env, "undo-b@example.com");
-  await store.saveRoute({ name: "Work", from: place("A"), to: place("B"), country: "NL" });
-  await store.removeRoute("Work", "NL");
-  await store.saveRoute({ name: "Work", from: place("A"), to: place("C"), country: "NL" });
+  await store.saveDestination({ name: "Work", to: place("B"), country: "NL" });
+  await store.removeDestination("Work", "NL");
+  await store.saveDestination({ name: "Work", to: place("C"), country: "NL" });
   const [old] = await store.recentlyDeleted();
   expect(await store.bringBack(old?.id ?? "")).toMatch(/with that name/);
-  expect((await store.routes()).map((r) => r.to.name)).toEqual(["C"]);
+  expect((await store.destinations()).map((d) => d.to.name)).toEqual(["C"]);
   expect(await store.recentlyDeleted()).toHaveLength(1);
 });
 

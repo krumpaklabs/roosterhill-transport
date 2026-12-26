@@ -4,7 +4,7 @@ import { exports } from "cloudflare:workers";
 import type { Connector } from "@roosterhill/connector";
 import { lettersIn, listFaults } from "@roosterhill/connector/tool-list";
 import { expect, it } from "vitest";
-import { OLD_NAMES } from "../src/old-names";
+import { OLD_NAMES, withoutRoute } from "../src/old-names";
 import { TOOLS } from "../src/tools";
 import { QUESTIONS } from "./questions";
 
@@ -19,10 +19,10 @@ it("answers each question, and says in few words what each tool and argument is 
 it("keeps or removes one thing at a time, and never guesses which", async () => {
   for (const [tool, args] of [
     ["save", {}],
-    ["save", { country: "RS", route: { name: "Work", from: "a", to: "b" } }],
+    ["save", { country: "RS", destination: { name: "Work", place: "a" } }],
     ["save", { stop: { id: "a", name: "Overtoom" } }],
     ["remove", {}],
-    ["remove", { stop_id: "a", route: "Work" }],
+    ["remove", { stop_id: "a", destination: "Work" }],
   ] as const)
     expect((await transport.call(me, tool, args)).isError, JSON.stringify(args)).toBe(true);
 });
@@ -34,8 +34,16 @@ it("still does what the old names say, as the Hub calls them", async () => {
   });
   expect(await transport.renamed("remove_route", { name: "Work" })).toEqual({
     tool: "remove",
-    args: { route: "Work" },
+    args: { destination: "Work" },
   });
   const now = await transport.renamed("set_country", { country: "RS" });
   expect((await transport.call(me, now?.tool ?? "", now?.args ?? {})).text).toContain("Serbia");
+});
+
+it("still takes a route in save and remove, as the destination it goes to", async () => {
+  expect(withoutRoute("save", { route: { name: "Home to work", from: "A", to: "B" } })).toEqual({
+    destination: { name: "Work", place: "B" },
+  });
+  expect(withoutRoute("remove", { route: "Home to work" })).toEqual({ destination: "Work" });
+  expect(withoutRoute("remove", { stop_id: "x" })).toEqual({ stop_id: "x" });
 });

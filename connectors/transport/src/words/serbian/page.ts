@@ -6,7 +6,7 @@ export const page = {
   "Your stop": "Tvoja stanica",
   // look/actions.ts
   "Look at the departures again.": "Pogledaj polaske ponovo.",
-  "Add a route first.": "Prvo dodaj rutu.",
+  "Add a destination first.": "Prvo dodaj odredište.",
   "The journey planner can't be reached right now.": "Planer putovanja trenutno nije dostupan.",
   "Choose a country from the list.": "Izaberi zemlju sa spiska.",
   "That isn't something to be told of.": "Za to nema obaveštenja.",
@@ -31,7 +31,7 @@ export const page = {
   // look/glance.ts
   "To {end}, there at {clock}": "Do: {end}, dolazak u {clock}",
   "Continue the journey": "Nastavi putovanje",
-  "{n} routes": { one: "{n} ruta", few: "{n} rute", other: "{n} ruta" },
+  "{n} destinations": { one: "{n} odredište", few: "{n} odredišta", other: "{n} odredišta" },
   // look/home.ts
   "There at {clock}": "Dolazak u {clock}",
   "on foot": "peške",
@@ -51,11 +51,10 @@ export const page = {
   "No times right now. Try again in a moment.":
     "Trenutno nema vremena polaska. Pokušaj ponovo za koji trenutak.",
   Disruptions: "Smetnje",
-  "Look up your routes now": "Proveri rute sada",
+  "On the way to your destinations": "Na putu do sačuvanih odredišta",
   "Close to you": "U blizini",
   "Stops you can walk to": "Stanice do kojih se stiže peške",
   "Set up": "Podešavanje",
-  "Your routes": "Sačuvane rute",
   Country: "Zemlja",
   "Not chosen": "Nije izabrano",
   "How you travel": "Način putovanja",

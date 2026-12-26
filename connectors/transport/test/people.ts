@@ -3,7 +3,7 @@ import type { DrawnPage } from "@roosterhill/connector";
 import { act } from "../src/look/actions";
 import { transportPage } from "../src/look/page";
 import type { Tools } from "../src/look/plan/plans";
-import { commuter, madeUpPlanner, madeUpPrices, NOW, type Scene, STOPS } from "./made-up";
+import { commuter, HOME, madeUpPlanner, madeUpPrices, NOW, type Scene, STOPS } from "./made-up";
 import { storeInMemory } from "./memory";
 
 export async function person(scene: Scene = {}, now = NOW, store = storeInMemory()): Promise<Tools> {
@@ -25,24 +25,34 @@ export async function page(of: Tools, sub?: string): Promise<DrawnPage> {
 }
 
 const stop = (name: string) => ({ name, place: STOPS[name]?.id ?? "" });
-/** A journey with a change in Utrecht. */
+/** Where the Person is, as their browser says it. */
+export const AT_HOME = { here: HOME.place };
+export const FROM_DUIVENDRECHT = { end: "from", at: "", ...stop("Duivendrecht") };
+/** There from Duivendrecht with a change in Utrecht. */
 export const AIRPORT = {
   name: "Airport",
-  from: stop("Duivendrecht"),
   to: stop("Schiphol Airport"),
   country: "NL",
 };
 
-type At = { step: number; route?: string; now?: Date; full?: boolean; scene?: Scene };
+/** A destination followed; to the airport they set out from Duivendrecht. */
+export async function followTo(of: Tools, destination = "Work") {
+  if (destination === AIRPORT.name) {
+    await of.store.saveDestination(AIRPORT);
+    await tap(of, "place", FROM_DUIVENDRECHT);
+  }
+  await tap(of, "destination-follow", { destination, ...AT_HOME });
+}
+
+type At = { step: number; to?: string; now?: Date; full?: boolean; scene?: Scene };
 
 /**
  * A journey followed, at a step. The minutes on it count by the clock of the browser that draws it, so its moments are
  * moved to today's; `full` is one that was started just now, which opens full screen.
  */
-export async function following({ step, route = "Work", now = NOW, full = false, scene = {} }: At) {
+export async function following({ step, to = "Work", now = NOW, full = false, scene = {} }: At) {
   const of = await person({});
-  if (route === AIRPORT.name) await of.store.saveRoute(AIRPORT);
-  await tap(of, "route-follow", { route });
+  await followTo(of, to);
   await of.store.addPushSubscription({ endpoint: "https://push.example/1", p256dh: "", auth: "" });
   const later = { ...of, planner: madeUpPlanner(scene), now };
   const goTo = async (at: number) => {

@@ -6,10 +6,10 @@ import type { End } from "../data";
 import { type Journey, type Leg, minutesBetween } from "../journeys/legs";
 import { badge, lineColour, RAIL, rideTitle } from "../stations/lines";
 import { many, say } from "../words/words";
-import { clockAt, euros, isSpot, shortName } from "../words/written";
+import { clockAt, euros, shortName, spotIn } from "../words/written";
 
 export { area, does, done, goes, line, list, saves, sends, sheet } from "@roosterhill/connector/pieces";
-export { here, isHere, isSpot } from "../words/written";
+export { here, isHere, isSpot, spotIn } from "../words/written";
 
 export const PAGE = "/c/transport";
 export const WAYS = `${PAGE}/ways`;
@@ -74,17 +74,12 @@ const KIND_ICONS: [RegExp, string][] = [
 ];
 export const iconOf = (mode: string) => KIND_ICONS.find(([is]) => is.test(mode))?.[1] ?? "bus";
 
-/** An icon for a kept route, by the usual names for one. */
-export function routeIcon(name: string) {
+/** An icon for a destination, by the usual names for one. */
+export function placeIcon(name: string) {
   const n = name.toLowerCase();
   if (/gym|sport|fitness/.test(n)) return "activity";
   if (/home|parents|family/.test(n)) return "house";
-  return /work|office|school|uni/.test(n) ? "shopping-bag" : "route";
+  return /work|office|school|uni/.test(n) ? "shopping-bag" : "map-pin";
 }
 
-/** The page's other places: how the planner is asked for one is its stop id, or where it is. */
-export const spotIn = (place: string) => {
-  const [lat, lon] = place.split(",").map(Number);
-  return isSpot(place) && lat !== undefined && lon !== undefined ? { lat, lon } : undefined;
-};
 export const whereOf = (e: End | undefined) => e?.at ?? (e ? spotIn(e.place) : undefined);

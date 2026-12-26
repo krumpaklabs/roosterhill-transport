@@ -8,7 +8,7 @@ import { type Journey, journeyKey, type Leg, minutesBetween, spotOf } from "../.
 import { say } from "../../words/words";
 import { isSpot, isWalk, PAGE, ridesOf, WAYS } from "../bits";
 import type { Doing } from "../doing";
-import { routePlan } from "../plan/plan-actions";
+import { setOut } from "../plan/plan-actions";
 import { bestOf, makePlan, named, type Tools } from "../plan/plans";
 import { readKept } from "../read";
 import { leads, stepCount } from "./steps";
@@ -84,14 +84,15 @@ export const followActions: Record<string, Doing> = {
     return start(tools, journey, way ?? "", name, plan.country ?? country);
   },
 
-  /** A kept route at a tap: planned now, for its usual time when that is still to come, and the way to take followed. */
-  "route-follow": async (tools, { route: name, start: leaves }) => {
-    const { route, journeys, country, i: shown } = await routePlan(tools, name, leaves, true);
-    const gone = journeys[shown]?.legs.some((l) => l.cancelled);
-    const i = gone ? bestOf(journeys, tools.now) : shown;
+  /** A destination at a tap: planned from where the Person is, and the way to take followed. */
+  "destination-follow": async (tools, fields) => {
+    const out = await setOut(tools, fields);
+    if ("redirect" in out) return out;
+    const { journeys, country } = await makePlan(tools, out.draft);
+    const i = bestOf(journeys, tools.now);
     const journey = journeys[i];
     if (!journey) return { redirect: WAYS };
-    return start(tools, journey, journeyKey(journey, i), route.from.name, country ?? null);
+    return start(tools, journey, journeyKey(journey, i), out.draft.from?.name, country ?? null);
   },
 
   /** In the place of a ride that doesn't go: the way on that leaves at `time`, after the rides that are over. */

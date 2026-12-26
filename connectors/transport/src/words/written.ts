@@ -27,6 +27,16 @@ export const isHere = (name: string) => LANGUAGES.some((one) => name === speakin
 /** Whether a place is a spot on the map ("52.36,4.87"), not a stop. */
 export const isSpot = (place: string) => /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(place);
 
+/** Where such a spot is. */
+export const spotIn = (place: string) => {
+  const [lat, lon] = place.split(",").map(Number);
+  return isSpot(place) && lat !== undefined && lon !== undefined ? { lat, lon } : undefined;
+};
+
+/** A destination as From or To: a stop has its own name, an address is called what the Person calls it. */
+export const endAt = <P extends { name: string; place: string }>({ name, to }: { name: string; to: P }): P =>
+  isSpot(to.place) ? { ...to, name } : to;
+
 /** What stops somewhere, in plain words and a set order: "Train, Metro, Tram, Bus". */
 export function modesText(modes: string[] | undefined): string | undefined {
   const words = new Set((modes ?? []).map(kindOf));

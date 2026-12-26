@@ -9,7 +9,7 @@ import { Transitous, TransitousError } from "../src/services/transitous";
 import { transportStoreFor } from "../src/store";
 import { fakeTransitous, PLAN } from "./fake";
 import { HOME, NOW, type Scene, STOPS } from "./made-up";
-import { page, person, tap } from "./people";
+import { AT_HOME, page, person, tap } from "./people";
 
 // What the pages do for a Person when they press something, with their real store.
 
@@ -22,6 +22,7 @@ const memo = async (of: Tools, key: "draft" | "plan" | "travel" | "follow") =>
 const id = (name: string) => STOPS[name]?.id ?? "";
 const UTRECHT = { end: "to", place: "nl-OpenOV_stoparea:utrecht", name: "Utrecht Centraal", at: "" };
 const FROM_HOME = { end: "from", place: HOME.place, name: HOME.name, at: HOME.place };
+const WORK = { destination: "Work", ...AT_HOME };
 const windows = (p: DrawnPage) => (p.windows ?? []).map((w) => w.id);
 
 describe("planning on the pages", () => {
@@ -62,9 +63,9 @@ describe("planning on the pages", () => {
 
   it("asks for what is missing in words, and takes no place that isn't one", async () => {
     const of = await me();
-    expect(await refused(of, "go")).toEqual({ kind: "error", text: "Choose where to start." });
+    expect(await tap(of, "go")).toEqual({ redirect: "/c/transport#to" });
     await tap(of, "place", FROM_HOME);
-    expect((await refused(of, "go"))?.text).toBe("Choose where to go.");
+    expect(await tap(of, "go")).toEqual({ redirect: "/c/transport#to" });
     await tap(of, "place", { ...FROM_HOME, end: "to" });
     expect((await refused(of, "go"))?.text).toBe("From and To are the same place.");
     for (const place of ["", "91,4", "52,181", "a b", "x".repeat(300)])
@@ -76,13 +77,13 @@ describe("planning on the pages", () => {
 
   it("says when the first one goes when there is no way at that time", async () => {
     const of = await me({ noWay: true });
-    await tap(of, "go", { route: "Work" });
+    await tap(of, "go", WORK);
     expect(JSON.stringify(await page(of, "ways"))).toContain("The first one is tomorrow at 05:42.");
   });
 
   it("answers in words when the planner is away", async () => {
     const of = await me({ down: true });
-    expect((await refused(of, "go", { route: "Work" }))?.kind).toBe("error");
+    expect((await refused(of, "go", WORK))?.kind).toBe("error");
     expect(JSON.stringify(await page(of))).toContain("The journey planner doesn't answer");
   });
 
@@ -92,7 +93,7 @@ describe("planning on the pages", () => {
     const asking = { ...of, planner: new Transitous(fake.fetcher) };
     const asked = () =>
       new URL(fake.asked.filter((r) => r.url.includes("/plan")).at(-1)?.url ?? "").searchParams;
-    await act(asking, "go", { route: "Work" });
+    await act(asking, "go", WORK);
     expect(asked().get("pedestrianProfile")).toBeNull();
     await tap(of, "travel", {
       "take-train": "on",
@@ -108,7 +109,7 @@ describe("planning on the pages", () => {
       extra: 0,
       stepFree: true,
     });
-    await act(asking, "go", { route: "Work" });
+    await act(asking, "go", WORK);
     expect(asked().get("maxTransfers")).toBe("1");
     expect(asked().get("pedestrianProfile")).toBe("WHEELCHAIR");
     expect(asked().get("transitModes")).not.toContain("BUS");
@@ -170,62 +171,14 @@ describe("what the Person keeps", () => {
     expect((await refused(of, "stop-name", { id: "nl-other", name: "x" }))?.text).toBe("That stop is gone.");
   });
 
-  it("changes a route in its place, and never over another one", async () => {
-    const of = await me();
-    const work = (await of.store.routes())[0];
-    const fields = {
-      was: "Work",
-      from: work?.from.name as string,
-      fromId: work?.from.place as string,
-      to: work?.to.name as string,
-      toId: work?.to.place as string,
-    };
-    await tap(of, "route-save", { ...fields, name: "Office", leaves: "08:02" });
-    expect((await of.store.routes()).map((r) => r.name)).toEqual(["Office", "Gym", "Parents"]);
-    expect((await of.store.routes())[0]).toMatchObject({ leaves: "08:02", from: { name: "Home" } });
-    expect((await refused(of, "route-save", { ...fields, was: "Office", name: "Gym" }))?.text).toBe(
-      "You have a route Gym already.",
-    );
-    const gone = await tap(of, "route-remove", { name: "Gym" });
-    expect((await of.store.routes()).map((r) => r.name)).toEqual(["Office", "Parents"]);
-    expect(gone.notice?.undo).toBeTruthy();
-  });
-
-  it("changes the route of the country it is in, not its namesake in another", async () => {
-    const of = await me();
-    const [work] = await of.store.routes();
-    if (!work) throw new Error("no route");
-    await of.store.setCountry("RS");
-    const slavija = { name: "Trg Slavija", place: "rs-GSP_1" };
-    await of.store.saveRoute({
-      name: "Work",
-      from: slavija,
-      to: { name: "Sajam", place: "rs-GSP_2" },
-      country: "RS",
-    });
-    await tap(of, "route-save", {
-      was: "Work",
-      name: "Work",
-      from: "Trg Slavija",
-      fromId: "rs-GSP_1",
-      to: "Zemun",
-      toId: "rs-GSP_3",
-    });
-    const kept = (await of.store.routes()).filter((r) => r.name === "Work");
-    expect(kept.map((r) => [r.country, r.to.name])).toEqual([
-      ["NL", work.to.name],
-      ["RS", "Zemun"],
-    ]);
-  });
-
   it("keeps one Person's things from another", async () => {
     const [mine, other] = [
       await me(),
       { ...(await me()), store: transportStoreFor(env, "empty@example.com") },
     ];
-    await tap(mine, "go", { route: "Work" });
+    await tap(mine, "go", WORK);
     expect(await memo(other, "plan")).toBeNull();
-    expect((await refused(other, "go", { route: "Work" }))?.text).toBe("That route is gone.");
+    expect((await refused(other, "go", WORK))?.text).toBe("That destination is gone.");
     expect(JSON.stringify(await page(other))).not.toContain("Duivendrecht");
   });
 });
@@ -254,21 +207,6 @@ describe("when a journey is planned for", () => {
     expect(await new Transitous(fake.fetcher).timeZone("44.8,20.47")).toBe("Europe/Belgrade");
     const asked = new URL(fake.asked[0]?.url ?? "").searchParams;
     expect([asked.get("center"), asked.has("stopId")]).toEqual(["44.8,20.47", false]);
-  });
-
-  it("follows a route at its usual time when that is still to come, and opens the journey now", async () => {
-    const of = await me();
-    const work = (await of.store.routes())[0];
-    if (!work) throw new Error("no route");
-    await of.store.changeRoute("Work", { ...work, leaves: "08:40" });
-    await tap(of, "route-follow", { route: "Work" });
-    const usual = (await memo(of, "follow")).journey.start;
-    expect(Date.parse(usual)).toBeGreaterThanOrEqual(Date.parse("2026-12-24T07:39:00Z"));
-    const { redirect } = await tap(of, "route-open", { route: "Work", start: usual });
-    const plan = await memo(of, "plan");
-    expect(plan.journeys[Number(redirect?.split("-")[1])].start).toBe(usual);
-    await tap(of, "route-open", { route: "Work" });
-    expect(Date.parse((await memo(of, "plan")).journeys[0].start)).toBeLessThan(Date.parse(usual));
   });
 });
 
@@ -317,7 +255,7 @@ describe("the new page", () => {
     for (const sub of ["way--1", "way-x", "other"]) expect(await transportPage(of, sub), sub).toBeNull();
   });
 
-  it("looks up no kept route by itself, and says what goes on along them when asked", async () => {
+  it("looks up no destination by itself, and says what goes on along the way when asked", async () => {
     const of = await me({
       changes: { "spr-08:12": { cancelled: true, notice: { headerText: "No Sprinters until 09:00" } } },
     });
@@ -332,7 +270,7 @@ describe("the new page", () => {
     expect(plans).toBe(0);
     expect(JSON.stringify(before)).not.toContain("No Sprinters");
     expect(windows(before)).not.toContain("disruptions");
-    expect((await tap(of, "disruptions")).redirect).toBe("/c/transport#disruptions");
+    expect((await tap(of, "disruptions", AT_HOME)).redirect).toBe("/c/transport#disruptions");
     expect(plans).toBe(3);
     const after = await page(of);
     expect(plans).toBe(3);
@@ -343,12 +281,14 @@ describe("the new page", () => {
     planner.plan = async () => {
       throw new TransitousError("away");
     };
-    expect((await refused(of, "disruptions"))?.text).toBe("The journey planner can't be reached right now.");
+    expect((await refused(of, "disruptions", AT_HOME))?.text).toBe(
+      "The journey planner can't be reached right now.",
+    );
   });
 
   it("says a ride that is cancelled without a notice too, never All clear", async () => {
     const of = await me({ changes: { "spr-08:12": { cancelled: true } } });
-    await tap(of, "disruptions");
+    await tap(of, "disruptions", AT_HOME);
     const shown = JSON.stringify((await page(of)).windows?.find((w) => w.id === "disruptions"));
     expect(shown).toContain("is cancelled");
     expect(shown).not.toContain("All clear");
@@ -356,7 +296,7 @@ describe("the new page", () => {
 
   it("lists as looks only what keeps nothing but what the page shows", async () => {
     const of = await me();
-    const before = [await of.store.stops(), await of.store.routes(), await of.store.muted()];
+    const before = [await of.store.stops(), await of.store.destinations(), await of.store.muted()];
     for (const look of LOOKS)
       await act(of, look, {
         ...UTRECHT,
@@ -365,7 +305,7 @@ describe("the new page", () => {
         trip: "spr-08:12",
         time: NOW.toISOString(),
       });
-    expect([await of.store.stops(), await of.store.routes(), await of.store.muted()]).toEqual(before);
+    expect([await of.store.stops(), await of.store.destinations(), await of.store.muted()]).toEqual(before);
     expect(await memo(of, "follow")).toBeNull();
   });
 });

@@ -4,7 +4,7 @@
 import type { DrawnCard, Piece } from "@roosterhill/connector";
 import type { TransportOwn } from "@roosterhill/connector/own/transport";
 import { listed } from "@roosterhill/connector/words";
-import type { RouteNow, StopBoard } from "../data";
+import type { StopBoard, WayThere } from "../data";
 import { endOf } from "../follow/follow";
 import type { Journey, Leg } from "../journeys/legs";
 import type { Departure } from "../services/transitous";
@@ -57,7 +57,7 @@ const laterAsk = (last: Journey, to: string | undefined) => {
     : say("Show later ones, after {clock}.", { clock });
 };
 const saveAsk = (to: string | undefined) =>
-  to ? say("Save this route to {to}.", { to }) : say("Save this route.");
+  to ? say("Save {to} as a destination.", { to }) : say("Save this destination.");
 
 /** What was asked: the places in the words used, and as they are called. */
 export type Asked = { from: string; to: string; fromName: string; toName: string };
@@ -95,7 +95,7 @@ export function journeyCard(
     ],
     foot: [
       laterOnes(a, j),
-      ...(saved ? [] : [ask(say("Save this route"), saveAsk(said(a.to)), { icon: "heart" })]),
+      ...(saved ? [] : [ask(say("Save as a destination"), saveAsk(said(a.to)), { icon: "heart" })]),
       followFirst(a, j, say("Follow"), "play"),
     ],
   };
@@ -243,8 +243,8 @@ const EMPTY: DrawnCard = {
 const inLine = (l: Leg) =>
   nameOf(l).replace(/^\p{Lu}\p{Ll}+ (?=\S*\d)/u, (kind: string) => kind.toLowerCase());
 
-/** A kept route in trouble: what else goes there. */
-function troubleCard({ route, journey, all }: RouteNow, title: string): DrawnCard {
+/** Trouble on the way to a destination: what else goes there. */
+function troubleCard({ to, journey, all }: WayThere, title: string): DrawnCard {
   const j = journey as Journey;
   const others = (all ?? [])
     .filter((o) => o !== j && !o.legs.some((l) => l.cancelled) && ridesOf(o).length)
@@ -254,7 +254,7 @@ function troubleCard({ route, journey, all }: RouteNow, title: string): DrawnCar
   const [first] = others;
   return {
     title,
-    note: say("Your route {name}", { name: route.name }),
+    note: say("On the way to {name}", { name: to.name }),
     children: others.length
       ? own("departures", {
           rows: others.map((o, i) => {
@@ -278,17 +278,12 @@ function troubleCard({ route, journey, all }: RouteNow, title: string): DrawnCar
         })
       : { part: "note", children: say("Nothing else goes there now.") },
     foot: [
-      ask(say("All ways"), say("Show all ways for my route {name}.", { name: route.name })),
+      ask(say("All ways"), say("Show all ways to {name}.", { name: to.name })),
       ...(first
         ? [
-            ask(
-              say("Follow {ride}", { ride: inLine(ridesOf(first)[0] as Leg) }),
-              say("Follow the {clock} journey of my route {name}.", {
-                clock: clockOf(first)(first.start),
-                name: route.name,
-              }),
-              { main: true },
-            ),
+            ask(say("Follow {ride}", { ride: inLine(ridesOf(first)[0] as Leg) }), followAsk(first, to.name), {
+              main: true,
+            }),
           ]
         : [OPEN]),
     ],
@@ -312,20 +307,20 @@ function asDeparture(j: Journey): Departure {
   };
 }
 
-/** What the Person keeps, now: a route in trouble first, else what leaves from their stops. */
-export function soonCard(boards: StopBoard[], routes: RouteNow[], stops: number, now: Date): DrawnCard {
-  for (const r of routes) {
+/** What the Person keeps, now: a way in trouble first, else what leaves from their stops. */
+export function soonCard(boards: StopBoard[], ways: WayThere[], stops: number, now: Date): DrawnCard {
+  for (const r of ways) {
     const trouble = troubleOf(r);
     if (trouble) return troubleCard(r, trouble);
   }
   if (!stops) return EMPTY;
-  const [route] = routes.filter((r) => r.journey);
-  const j = route?.journey;
+  const way = ways.find((w) => w.journey);
+  const j = way?.journey;
   return {
     title: say("Your stops"),
     note: j
       ? say("{name}: leave {clock}, {rides}", {
-          name: route.route.name,
+          name: way.to.name,
           clock: clockOf(j)(j.start),
           rides: ridesIn(j),
         })

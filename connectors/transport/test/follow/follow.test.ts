@@ -197,9 +197,9 @@ async function following() {
 }
 
 describe("following a journey", () => {
-  it("goes on without keeping a route, until it is stopped", async () => {
+  it("goes on without keeping where it goes, until it is stopped", async () => {
     const { me, key } = await following();
-    expect(await me.routes()).toEqual([]);
+    expect(await me.destinations()).toEqual([]);
     expect(await follow(me)).toMatchObject({ key, step: 0 });
     await press(me, "follow-stop", { key: "another" });
     expect(await follow(me)).not.toBeNull();
@@ -236,14 +236,10 @@ describe("following a journey", () => {
     expect(await follow(me)).not.toBeNull();
   });
 
-  it("asks for the kept stops once in five minutes meanwhile, and for no kept route or other vehicle", async () => {
+  it("asks for the kept stops once in five minutes meanwhile, and for no destination or other vehicle", async () => {
     const { me } = await following();
     await me.saveStop({ id: "s:1", name: "Overtoom", lat: 52.36, lon: 4.87 });
-    await me.saveRoute({
-      name: "Work",
-      from: { name: "A", place: "a:1" },
-      to: { name: "B", place: "b:2" },
-    });
+    await me.saveDestination({ name: "Work", to: { name: "B", place: "b:2" } });
     const fake = fakeTransitous({ "/api/v6/stoptimes": STOPTIMES, "/api/v6/plan": PLAN });
     for (const time of ["16:00", "20:55"])
       await loadPage(me, new Transitous(fake.fetcher), new Date(`2026-12-21T07:${time}Z`));

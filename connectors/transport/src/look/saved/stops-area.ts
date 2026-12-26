@@ -164,7 +164,7 @@ export function stopsArea(
           part: "blank",
           icon: "wifi-off",
           title: say("The journey planner doesn't answer"),
-          note: say("Your stops and routes are safe."),
+          note: say("Your stops and destinations are safe."),
           children: goes(say("Try again"), "/c/transport", { icon: "refresh-cw" }),
         }
       : [

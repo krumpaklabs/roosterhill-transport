@@ -185,31 +185,27 @@ describe("a station's departures", () => {
 });
 
 describe("what the page is drawn from", () => {
-  it("follows the country: its stops, its routes and its last plan", async () => {
+  it("follows the country: its stops, its destinations and its last plan", async () => {
     const me = store();
     const p = planner(ALL);
-    const route = {
-      name: "Home to work",
-      from: { name: "Overtoom", place: "a:1" },
-      to: { name: "Dam", place: "b:2" },
-    };
+    const work = { name: "Work", to: { name: "Dam", place: "b:2" } };
     await me.setCountry("NL");
     for (const id of ["a", "b", "c", "d"])
       await me.saveStop({ id, name: `Stop ${id}`, lat: 1, lon: 2, country: "NL" });
-    await me.saveRoute({ ...route, country: "NL" });
+    await me.saveDestination({ ...work, country: "NL" });
     await me.setMemo(
       "plan",
       JSON.stringify({ from: "Overtoom", to: "Dam", country: "NL", when: "0", journeys: [] }),
     );
     await me.setCountry("RS");
     const serbia = await loadPage(me, p, NOW);
-    expect([serbia.stops, (await readKept(me, NOW)).routes, serbia.plan]).toEqual([[], [], null]);
-    // The same name in another country is another route.
-    await me.saveRoute({ ...route, country: "RS" });
-    expect((await readKept(me, NOW)).routes).toHaveLength(1);
+    expect([serbia.stops, (await readKept(me, NOW)).destinations, serbia.plan]).toEqual([[], [], null]);
+    // The same name in another country is another destination.
+    await me.saveDestination({ ...work, country: "RS" });
+    expect((await readKept(me, NOW)).destinations).toHaveLength(1);
     await me.setCountry("NL");
     const back = await loadPage(me, p, NOW);
-    expect([back.stops.length, (await readKept(me, NOW)).routes.length, back.plan?.from]).toEqual([
+    expect([back.stops.length, (await readKept(me, NOW)).destinations.length, back.plan?.from]).toEqual([
       4,
       1,
       "Overtoom",
@@ -226,14 +222,10 @@ describe("what the page is drawn from", () => {
     expect(inCountry({ id: "rs-Beograd_1" }, null, [])).toBe(true);
   });
 
-  it("asks nothing about a kept route", async () => {
+  it("asks nothing about a destination", async () => {
     const me = store();
     const { planner: p, asked } = watched(ALL);
-    await me.saveRoute({
-      name: "Home to work",
-      from: { name: "Overtoom", place: "a:1" },
-      to: { name: "Utrecht Centraal", place: "b:2" },
-    });
+    await me.saveDestination({ name: "Work", to: { name: "Utrecht Centraal", place: "b:2" } });
     await loadPage(me, p, NOW);
     expect(asked).toEqual([]);
   });

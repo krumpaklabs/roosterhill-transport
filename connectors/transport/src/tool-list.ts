@@ -8,7 +8,7 @@ import { say } from "./words/words";
 const place = {
   type: "string",
   description:
-    "A stop id from find_stop, a 'lat,lon' pair, or a stop's name (the best match in the Person's country is used).",
+    "A stop id from find_stop, a 'lat,lon' pair, a stop's name (the best match there is used) or a saved destination's.",
 };
 
 /** Named to the Agent before each answer that carries it (the tool's `outside`). */
@@ -140,6 +140,8 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "leaving_soon",
+    // Where they are is theirs.
+    kept: [],
     line: "see",
     kind: "look",
     outside: FROM_OPERATORS,
@@ -147,20 +149,25 @@ export const TOOLS: Tool[] = [
       return say("Leaving soon");
     },
     description:
-      "The next few departures from each stop the Person keeps in the country they are in, and the journey to take now on each of their routes there with " +
-      "what goes wrong on it: for when their train is, or whether the trains run. The Person sees them as a card in the " +
+      "The next few departures from each stop the Person keeps in the country they are in, and with `from` the journey " +
+      "to take now to each of their destinations there, with what goes wrong on it: for when their train is, or whether the trains run. The Person sees them as a card in the " +
       "chat.",
     widget: true,
-    inputSchema: { type: "object" },
+    inputSchema: {
+      type: "object",
+      properties: {
+        from: { ...place, description: "Where the Person is, if they said so: as for plan_journey." },
+      },
+    },
   },
   {
     name: "saved",
     line: "see",
     kind: "look",
     get title() {
-      return say("Saved stops and routes");
+      return say("Saved stops and destinations");
     },
-    description: "The Person's country, the stops they keep and their routes, such as Home to work.",
+    description: "The Person's country, the stops they keep and their destinations, such as Home and Work.",
     inputSchema: { type: "object" },
   },
   {
@@ -169,10 +176,10 @@ export const TOOLS: Tool[] = [
     line: "saved",
     kind: "change",
     get title() {
-      return say("Keep a stop, a route or the country");
+      return say("Keep a stop, a destination or the country");
     },
     description:
-      "Keeps a stop on the Person's page, a route they take often (in place of one with the same name), or the country they " +
+      "Keeps a stop on the Person's page, a destination they go to often (in place of one with the same name), or the country they " +
       "are getting around in, where stop searches look first. Find a stop with find_stop first. The Person sees a kept stop as a " +
       "card in the chat, with what leaves next.",
     widget: true,
@@ -191,15 +198,14 @@ export const TOOLS: Tool[] = [
           },
           required: ["id", "name", "lat", "lon"],
         },
-        route: {
+        destination: {
           type: "object",
-          description: "A route to keep.",
+          description: "A destination to keep.",
           properties: {
-            name: { type: "string", description: "Such as 'Home to work'." },
-            from: place,
-            to: place,
+            name: { type: "string", description: "Such as 'Work'." },
+            place,
           },
-          required: ["name", "from", "to"],
+          required: ["name", "place"],
         },
         country: { type: "string", description: "A country name or ISO code, to get around in from now on." },
       },
@@ -211,14 +217,14 @@ export const TOOLS: Tool[] = [
     line: "saved",
     kind: "delete",
     get title() {
-      return say("Remove a stop or a route");
+      return say("Remove a stop or a destination");
     },
-    description: `Takes a kept stop or route off the Person's page; saved has them. ${CAN_COME_BACK}`,
+    description: `Takes a kept stop or destination off the Person's page; saved has them. ${CAN_COME_BACK}`,
     inputSchema: {
       type: "object",
       properties: {
         stop_id: { type: "string", description: "The stop's id, from saved." },
-        route: { type: "string", description: "The route's name, such as 'Home to work'." },
+        destination: { type: "string", description: "Its name, from saved." },
       },
     },
   },

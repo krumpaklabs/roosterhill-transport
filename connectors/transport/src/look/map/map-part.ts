@@ -1,41 +1,55 @@
 // The map of the pages: to plan on, with the ways there, with one journey, and with the one being followed.
 import type { MapSpot, Piece, Send } from "@roosterhill/connector";
 import type { Followed } from "@roosterhill/connector/own/transport";
+import type { Draft } from "../../data";
 import { type Journey, type Leg, spotOf } from "../../journeys/legs";
 import { lineColour } from "../../stations/lines";
 import { metres } from "../../stations/same-station";
 import { say } from "../../words/words";
-import { does, isWalk, own, routeIcon, sends, whereOf, zone } from "../bits";
-import type { Kept } from "../read";
+import { does, isWalk, own, placeIcon, whereOf, zone } from "../bits";
+import { freshOf, type Kept } from "../read";
+import { fromHere, setsOut } from "../saved/destinations-area";
 import { callsOf, viewOf, waysOf } from "./on-map";
 
-/** From, To, the kept routes, when, and Go, over the map. */
+/** "Now", or the time picked: "Leave 08:40". */
+const whenSays = ({ when, time }: Draft) => {
+  if (when === "0" || !time) return say("Now");
+  return when === "leave" ? say("Leave {time}", { time }) : say("Arrive {clock}", { clock: time });
+};
+
+/** From, To, the destinations, when, and Go, over the map. */
 function panel(k: Kept) {
-  const { when, time } = k.draft;
-  const at = when !== "0" && time ? time : "";
+  const { open } = k;
+  const { when, time, from, to } = open;
   const choice: Piece = {
     part: "choice",
     label: say("When"),
     name: "when",
     options: [
       { value: "0", label: say("Now") },
-      { value: "leave", label: when === "leave" && at ? say("Leave {time}", { time: at }) : say("Leave at") },
-      {
-        value: "arrive",
-        label: when === "arrive" && at ? say("Arrive {clock}", { clock: at }) : say("Arrive by"),
-      },
+      { value: "leave", label: when === "leave" && time ? whenSays(open) : say("Leave at") },
+      { value: "arrive", label: when === "arrive" && time ? whenSays(open) : say("Arrive by") },
     ],
     on: when,
     send: does("pick-when"),
   };
   return {
+    here: !from,
     swap: does("swap") as Send,
-    quick: k.routes.map((r) => ({
-      label: r.name,
-      icon: routeIcon(r.name),
-      send: does("go", { route: r.name }),
-    })),
-    children: [choice, sends(say("Go"), does("go"), { kind: "main", icon: "search", wide: true })],
+    quick: k.destinations
+      .filter((d) => d.to.place !== from?.place)
+      .map((d) => {
+        const at = whereOf(d.to);
+        return {
+          label: d.name,
+          icon: placeIcon(d.name),
+          ...(at ? { at } : {}),
+          send: setsOut(k, "go", d.name),
+        };
+      }),
+    children: choice,
+    when: whenSays(open),
+    go: does("go", to ? fromHere(k) : {}),
   };
 }
 
@@ -46,10 +60,12 @@ export function mapPart(
     journey,
     follow,
     at,
-  }: { journey?: Journey | undefined; follow?: Followed; at?: MapSpot | undefined } = {},
+    now,
+  }: { journey?: Journey | undefined; follow?: Followed; at?: MapSpot | undefined; now?: Date } = {},
 ): Piece {
   const legs = journey?.legs ?? [];
-  const { from, to } = k.draft;
+  // On the page itself what was chosen goes after an hour.
+  const { from, to } = now ? freshOf(k.draft, now) : k.draft;
   const [start, end] = [spotOf(legs[0]?.from), spotOf(legs.at(-1)?.to)];
   const asEnd = (e: typeof from, spot: MapSpot | undefined) => ({
     ...(e ? { value: e.name, id: e.place } : {}),

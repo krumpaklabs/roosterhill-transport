@@ -157,20 +157,14 @@ describe("the Transport Connector", () => {
     expect(missing).toMatchObject({ isError: true, text: 'No stop called "Nowhere Square" found.' });
   });
 
-  it("saves, replaces and removes routes", async () => {
+  it("saves, replaces and removes destinations", async () => {
     const me = person();
     const { run } = withPlanner({});
-    await run(me, "save", { route: { name: "Home to work", from: "52.36,4.87", to: "52.09,5.11" } });
-    await run(me, "save", { route: { name: "home to work", from: "52.36,4.87", to: "52.37,4.90" } });
-    const { routes } = json(await run(me, "saved"));
-    expect(routes).toEqual([
-      {
-        name: "home to work",
-        from: { name: "52.36,4.87", place: "52.36,4.87" },
-        to: { name: "52.37,4.90", place: "52.37,4.90" },
-      },
-    ]);
-    expect((await run(me, "remove", { route: "HOME TO WORK" })).text).toContain("Removed.");
+    await run(me, "save", { destination: { name: "Work", place: "52.09,5.11" } });
+    await run(me, "save", { destination: { name: "work", place: "52.37,4.90" } });
+    const { destinations } = json(await run(me, "saved"));
+    expect(destinations).toEqual([{ name: "work", place: "work", id: "52.37,4.90" }]);
+    expect((await run(me, "remove", { destination: "WORK" })).text).toContain("Removed.");
   });
 
   it("forgets everything for the Person, and still works after", async () => {
@@ -180,6 +174,6 @@ describe("the Transport Connector", () => {
     await run(me, "save", { stop: { id: "b", name: "Dorćol", lat: 44.82, lon: 20.46 } });
     await connector.forget(me);
     await connector.forget(me);
-    expect(json(await run(me, "saved"))).toEqual({ country: null, stops: [], routes: [] });
+    expect(json(await run(me, "saved"))).toEqual({ country: null, stops: [], destinations: [] });
   });
 });

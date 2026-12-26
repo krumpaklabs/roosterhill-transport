@@ -3,7 +3,7 @@ import type { ToolResult } from "@roosterhill/connector";
 import { ArgError, str } from "@roosterhill/connector/args";
 import type { Fetch } from "@roosterhill/connector/outside";
 import type { LastPlan, Travel } from "../data";
-import { inCountry, MAX_ROUTES, MAX_STOPS, parse, routesAt, stopBoards } from "../load";
+import { elsewhere, inCountry, MAX_STOPS, MAX_WAYS, parse, stopBoards, waysThere } from "../load";
 import { type Asked, followedCard, journeyCard, noWayCard, soonCard, waysCard } from "../look/cards";
 import { leads, stepCount } from "../look/follow/steps";
 import { cardMap } from "../look/map/streets";
@@ -13,7 +13,7 @@ import { type Departure, SOURCES_URL, type Transitous } from "../services/transi
 import { kindOf } from "../stations/lines";
 import type { transportStoreFor } from "../store";
 import { say } from "../words/words";
-import { clockAt, isSpot } from "../words/written";
+import { clockAt, endAt, isSpot, spotIn } from "../words/written";
 import type { Journey } from "./legs";
 import { journeyKey } from "./legs";
 import { resolvePlace } from "./places";
@@ -71,20 +71,24 @@ const CODE = /^\S*[_:]\S*$|^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$/;
 
 /** From and To as asked, with how the Person travels: what a plan and following one both start with. */
 async function ends({ store, planner }: Asking, args: Args) {
-  const [country, stops, routes, travel] = await Promise.all([
+  const [country, stops, destinations, travel] = await Promise.all([
     store.country(),
     store.stops(),
-    store.routes(),
+    store.destinations(),
     store.memo("travel"),
   ]);
   const [a, b] = [str(args, "from"), str(args, "to")];
-  const known = routes.flatMap((r) => [r.from, r.to]);
-  /** "Home" is the end of a route by that name, whatever stop is called so too. */
+  /** Their destinations of the country they are in first; an address goes by their own name for it. */
+  const known = [
+    ...destinations.filter((d) => d.country === country),
+    ...destinations.filter((d) => d.country !== country),
+  ].map((d) => ({ called: d.name, ...endAt(d) }));
+  /** "Home" is the destination by that name, whatever stop is called so too. */
   const placeOf = async (asked: string) =>
-    known.find((e) => e.name.toLowerCase() === asked.toLowerCase()) ??
+    known.find((e) => e.called.toLowerCase() === asked.toLowerCase()) ??
     (await resolvePlace(planner, asked, country ?? undefined, stops));
   const [from, to] = [await placeOf(a), await placeOf(b)];
-  /** The Person's own name for a place: a route's end. */
+  /** The Person's own name for a place: a destination. */
   const own = (place: string) => known.find((e) => e.place === place)?.name;
   const called = (asked: string, end: typeof from, leg: string | undefined) =>
     own(end.place) ??
@@ -95,7 +99,7 @@ async function ends({ store, planner }: Asking, args: Args) {
     fromName: called(a, from, j?.legs[0]?.from.name),
     toName: called(b, to, j?.legs.at(-1)?.to.name),
   });
-  const saved = routes.some((r) => r.from.place === from.place && r.to.place === to.place);
+  const saved = known.some((d) => d.place === to.place);
   /** An address is called what the Person calls it. */
   const label = (found: Journey[]) => {
     const { fromName, toName } = names(found[0]);
@@ -144,7 +148,7 @@ export async function followJourney(asking: Asking, args: Args): Promise<ToolRes
   if (!journey) throw new ArgError("No journey found to follow.");
   const key = journeyKey(journey, i);
   const { fromName, toName } = names(journey);
-  // The page shows the same journey, and can save it as a route.
+  // The page shows the same journey, and can save where it goes.
   const plan: LastPlan = {
     from: fromName,
     to: toName,
@@ -179,21 +183,37 @@ export async function followJourney(asking: Asking, args: Args): Promise<ToolRes
   };
 }
 
-/** What leaves from the kept stops of the country they are in, and how the routes there run. */
-export async function leavingSoon(asking: Asking): Promise<ToolResult> {
+/** What leaves from the kept stops of the country they are in, and from where they are the way to each destination there. */
+export async function leavingSoon(asking: Asking, args: Args): Promise<ToolResult> {
   const { store, planner, now } = asking;
-  const { country, recent, stops: all, routes, memos } = await store.kept();
+  const { country, recent, stops: all, destinations, memos } = await store.kept();
   // Those of the country they are in, as on the page.
   const stops = all.filter((s) => inCountry(s, country, recent)).slice(0, MAX_STOPS);
+  const there = destinations.filter((d) =>
+    inCountry({ country: d.country, id: d.to.place }, country, recent),
+  );
   const travel = parse<Travel>(memos.travel ?? null) ?? undefined;
-  const mine = routes
-    .filter((r) => inCountry({ country: r.country, id: r.from.place }, country, recent))
-    .slice(0, MAX_ROUTES);
+  const asked = str(args, "from", true);
+  const from =
+    asked === undefined
+      ? undefined
+      : (there.find((d) => d.name.toLowerCase() === asked.toLowerCase())?.to ??
+        (await resolvePlace(planner, asked, country ?? undefined, stops)));
+  const mine = from
+    ? elsewhere(there, spotIn(from.place) ?? from.at)
+        .filter((d) => d.to.place !== from.place)
+        .slice(0, MAX_WAYS)
+    : [];
   const may = !mine.length || (await store.mayPlan(mine.length, now.getTime()));
   const [boards, ways] = await Promise.all([
     stopBoards(planner, stops, { first: true }, () => undefined),
-    routesAt(planner, may ? mine : [], { now, travel }, () => undefined),
+    from && may ? waysThere(planner, from.place, mine, { now, travel }, () => undefined) : [],
   ]);
+  const note = !may
+    ? "No more journeys are looked up for an assistant today. The Transport page still does."
+    : !from && there.length
+      ? "Give from, where the Person is, for the way to each of their destinations."
+      : undefined;
   const answer = ok({
     stops: stops.map((s) => {
       const board = boards.find((b) => b.stop.id === s.id);
@@ -201,16 +221,13 @@ export async function leavingSoon(asking: Asking): Promise<ToolResult> {
         ? { stop: s.name, departures: soonest(board.departures, 3) }
         : { stop: s.name, error: "No times right now." };
     }),
-    routes: ways.map((r) => ({
-      route: r.route.name,
-      from: r.route.from.name,
-      to: r.route.to.name,
-      ...(r.journey ? { now: inWords(r.journey) } : { error: "No journey found now." }),
-      ...(troubleOf(r) ? { trouble: troubleOf(r) } : {}),
+    destinations: ways.map((w) => ({
+      destination: w.to.name,
+      place: w.to.to.name,
+      ...(w.journey ? { now: inWords(w.journey) } : { error: "No journey found now." }),
+      ...(troubleOf(w) ? { trouble: troubleOf(w) } : {}),
     })),
-    ...(may
-      ? {}
-      : { note: "No more routes are looked up for an assistant today. The Transport page still does." }),
+    ...(note ? { note } : {}),
     source: SOURCES_URL,
   });
   return { ...answer, card: soonCard(boards, ways, stops.length, now) };

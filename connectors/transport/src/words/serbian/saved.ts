@@ -1,39 +1,38 @@
 import type { Words } from "@roosterhill/connector/words";
 
-/** Stops and routes */
+/** Stops and destinations */
 export const saved = {
   // look/saved/departure-window.ts
   "Starts at {stop} at {clock}": "Polazi u {clock}, {stop}",
   "Now between {stop} and {next}": "Sada između: {stop} i {next}",
   "After this one": "Posle ovog",
   "2nd class to {stop}": "2. razred do: {stop}",
-  // look/saved/routes-area.ts
-  "leave at {clock}": "polazak u {clock}",
-  "No routes yet": "Još nema ruta",
-  "Keep a trip you make often, such as home to work.":
-    "Sačuvaj put koji se često ponavlja, na primer od kuće do posla.",
-  "Add a route": "Dodaj rutu",
+  // look/saved/destinations-area.ts
+  "Your destinations": "Sačuvana odredišta",
+  "No destinations yet": "Još nema odredišta",
+  "Add where you go often, such as home and work.": "Dodaj česta odredišta, na primer kuću i posao.",
+  "Add a destination": "Dodaj odredište",
+  "Back to your destinations": "Nazad na sačuvana odredišta",
+  Name: "Naziv",
+  Work: "Posao",
+  Remove: "Ukloni",
+  Save: "Sačuvaj",
+  // look/saved/disruptions.ts
+  "On the way to {name}": "Na putu do: {name}",
   Today: "Danas",
   "all day": "ceo dan",
   "From {day}|time": "Od {day}",
   "Until {day}": "Do {day}",
   "Takes {n} min longer": "Traje {n} min duže",
   "All clear": "Bez smetnji",
+  "The first {n}": "Prvih {n}",
   "Checked at {clock}": "Provereno u {clock}",
   See: "Pogledaj",
   "Back to Disruptions": "Nazad na Smetnje",
-  "A route": "Ruta",
-  Name: "Naziv",
-  Work: "Posao",
-  "Leave usually": "Uobičajen polazak",
-  "Any time": "Bilo kada",
-  "The journey now": "Putovanje sada",
-  Remove: "Ukloni",
-  Save: "Sačuvaj",
-  "Back to your routes": "Nazad na sačuvane rute",
   // look/saved/save-actions.ts
   "That stop is gone.": "Te stanice više nema.",
-  "That's {n} routes already. Remove one to add another.": "Već ima {n} ruta. Ukloni jednu da dodaš drugu.",
+  "That's {n} destinations already. Remove one to add another.":
+    "Već ima {n} odredišta. Ukloni jedno da dodaš drugo.",
   "Up to {n} stops show here. Remove one to add another.": {
     one: "Ovde staje najviše {n} stanica. Ukloni neku da bi se dodala nova.",
     few: "Ovde staju najviše {n} stanice. Ukloni neku da bi se dodala nova.",
@@ -51,8 +50,10 @@ export const saved = {
   "Stop removed.": "Stanica je uklonjena.",
   "{name} kept.": "Sačuvano: {name}.",
   "Tick at least one place it goes to.": "Označi bar jedno mesto do kog ide.",
-  "You have a route {name} already.": "Ruta {name} već postoji.",
-  "Route removed.": "Ruta je uklonjena.",
+  Place: "Mesto",
+  "That destination is gone.": "Tog odredišta više nema.",
+  "You have a destination {name} already.": "Odredište {name} već postoji.",
+  "Destination removed.": "Odredište je uklonjeno.",
   // look/saved/stop-windows.ts
   "Nothing leaves here in that hour.": "U tom satu ništa ne polazi odavde.",
   "Another time": "Drugo vreme",
@@ -92,7 +93,7 @@ export const saved = {
   "The next {kind} is at {clock}": "Sledeći polazak, {kind}: u {clock}",
   "Add the ones you use most.": "Dodaj najčešće korišćene.",
   "The journey planner doesn't answer": "Planer putovanja ne odgovara",
-  "Your stops and routes are safe.": "Stanice i rute su sačuvane.",
+  "Your stops and destinations are safe.": "Stanice i odredišta su sačuvana.",
   "Try again": "Pokušaj ponovo",
   // look/saved/trouble.ts
   "1 change, {where}": "1 presedanje, {where}",

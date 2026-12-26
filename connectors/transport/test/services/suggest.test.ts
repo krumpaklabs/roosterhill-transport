@@ -74,17 +74,15 @@ describe("stops suggested as the Person types", () => {
     expect(new URL(asked[0]?.url ?? "").searchParams.get("language")).toBe("sr-Latn");
   });
 
-  it("keeps a route between the stops picked in the list, and looks a typed name up", async () => {
+  it("keeps the place picked in the list, with where it is when that is found, and looks a typed name up", async () => {
     const me = store();
-    const { planner, asked } = watched({ "/api/v1/geocode": GEOCODE });
+    const { planner } = watched({ "/api/v1/geocode": GEOCODE });
     const save = (fields: Record<string, string>) =>
-      act({ store: me, planner, now: new Date() }, "route-save", fields);
-    await save({ name: "Work", from: "Overtoom", fromId: "nl-picked:9", to: "Dam", toId: "nl-picked:10" });
-    expect(asked).toHaveLength(0);
-    await save({ name: "Back", from: "Overtoom", fromId: "nl-picked:10", to: "Overtoom" });
-    expect((await me.routes()).map((r) => [r.from.place, r.to.place])).toEqual([
-      ["nl-picked:9", "nl-picked:10"],
-      ["nl-picked:10", "nl-OpenOV_stoparea:1"],
-    ]);
+      act({ store: me, planner, now: new Date() }, "destination-save", fields);
+    await save({ name: "Work", place: "Overtoom", placeId: "nl-picked:9" });
+    await save({ name: "Gym", place: "Overtoom" });
+    const [work, gym] = await me.destinations();
+    expect([work?.to.place, work?.to.at]).toEqual(["nl-picked:9", undefined]);
+    expect(gym?.to).toMatchObject({ place: "nl-OpenOV_stoparea:1", at: { lat: expect.any(Number) } });
   });
 });

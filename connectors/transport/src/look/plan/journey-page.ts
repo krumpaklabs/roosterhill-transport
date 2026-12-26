@@ -5,7 +5,7 @@ import { endOf, liveJourney } from "../../follow/follow";
 import type { Journey, Leg } from "../../journeys/legs";
 import { journeyKey } from "../../journeys/legs";
 import { say } from "../../words/words";
-import { shortName } from "../../words/written";
+import { isHere, shortName } from "../../words/written";
 import {
   area,
   big,
@@ -36,7 +36,7 @@ import {
 import { stopsWindow } from "../follow/follow-part";
 import { mapPart } from "../map/map-part";
 import type { Kept } from "../read";
-import { routeWindow } from "../saved/routes-area";
+import { destinationWindow } from "../saved/destinations-area";
 import { whenWindow } from "./places-windows";
 import type { Tools } from "./plans";
 import { wayRow } from "./ways-list";
@@ -234,7 +234,7 @@ export async function journeyPage(k: Kept, n: number, { planner, now }: Tools): 
     `${value}${unit ? ` ${unit}` : ""}`,
     price && say("{price} in 2nd class", { price }),
   ];
-  const kept = k.routes.some((r) => r.from.place === plan.fromPlace && r.to.place === plan.toPlace);
+  const kept = k.destinations.some((d) => d.to.place === plan.toPlace);
   const rides = ridesOf(j).length > 0;
   const left: Piece[] = [
     {
@@ -263,14 +263,14 @@ export async function journeyPage(k: Kept, n: number, { planner, now }: Tools): 
     short: say("this journey"),
     note: facts.filter(Boolean).join(", "),
     back: { href: PAGE, label: say("Transport") },
-    ...(kept
+    ...(kept || isHere(plan.to)
       ? {}
       : {
           actions: {
             part: "icon-button",
             icon: "heart",
-            label: say("Save this route"),
-            href: "#route-new",
+            label: say("Save as a destination"),
+            href: "#destination-new",
           } as Piece,
         }),
     more: [
@@ -294,16 +294,7 @@ export async function journeyPage(k: Kept, n: number, { planner, now }: Tools): 
       whenWindow(k, dayIn(now, zone(j))),
       sendWindow(j),
       ...(rides ? [stopsWindow("stops", j, now)] : []),
-      routeWindow("route-new", asRoute(k)),
+      destinationWindow("destination-new", { to: k.draft.to }),
     ],
   };
 }
-
-/** From and To of the last plan, as a route to keep. */
-export const asRoute = (k: Kept) => {
-  const { from, to } = k.draft;
-  return {
-    ...(from ? { from: { name: from.name, place: from.place } } : {}),
-    ...(to ? { to: { name: to.name, place: to.place } } : {}),
-  };
-};

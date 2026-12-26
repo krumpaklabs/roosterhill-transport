@@ -520,7 +520,7 @@ export const madeUpPrices = {
   },
 } as unknown as NsPrices;
 
-/** A Person in the Netherlands with two stops and three routes. */
+/** A Person in the Netherlands with two stops and four destinations. */
 export async function commuter(store: Store) {
   await store.setCountry("BE");
   await store.setCountry("RS");
@@ -529,18 +529,17 @@ export async function commuter(store: Store) {
     const stop = STOPS[name];
     if (stop) await store.saveStop(stop);
   }
-  for (const [name, to, leaves] of [
+  await store.saveDestination({
+    name: HOME.name,
+    to: { name: "Kerkstraat 12", place: HOME.place },
+    country: "NL",
+  });
+  for (const [name, to] of [
     ["Work", "Utrecht Centraal"],
     ["Gym", "Station Zuid"],
-    ["Parents", "Arnhem Centraal", "09:00"],
+    ["Parents", "Arnhem Centraal"],
   ] as const)
-    await store.saveRoute({
-      name,
-      from: HOME,
-      to: { name: to, place: id(to) },
-      country: "NL",
-      ...(leaves ? { leaves } : {}),
-    });
+    await store.saveDestination({ name, to: { name: to, place: id(to), at: spot(to) }, country: "NL" });
   await store.changeStop(id("Duivendrecht"), { show: { first: "Train" } });
   await store.setMemo(
     "travel",

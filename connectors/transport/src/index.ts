@@ -120,6 +120,9 @@ export default class TransportConnector
     const store = transportStoreFor(this.env, caller.email);
     if (list === "stops") return suggestStops(store, newPlanner(), q);
     if (list === "places") return suggestPlaces(store, newPlanner(), q);
+    // For a field, which takes the place itself: none of them opens anything.
+    if (list === "addresses")
+      return (await suggestPlaces(store, newPlanner(), q)).map(({ href: _, ...place }) => place);
     return list === "near" ? suggestNear(newPlanner(), q) : [];
   }
 

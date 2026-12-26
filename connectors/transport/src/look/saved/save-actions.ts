@@ -1,18 +1,18 @@
-// What the Person keeps: their stops and what shows of each, and their routes.
+// What the Person keeps: their stops and what shows of each, and their destinations.
 import type { ActionResult } from "@roosterhill/connector";
 import { ArgError } from "@roosterhill/connector/args";
-import type { Found } from "../../data";
+import type { End, Found } from "../../data";
 import { resolvePlace } from "../../journeys/places";
-import { inCountry, MAX_STOPS, MOST_ROUTES } from "../../load";
+import { inCountry, MAX_STOPS, MOST_DESTINATIONS } from "../../load";
 import { KINDS } from "../../stations/lines";
 import type { SavedStop, Shown } from "../../store";
 import { many, say } from "../../words/words";
 import { shortName } from "../../words/written";
-import { PAGE } from "../bits";
+import { PAGE, spotIn } from "../bits";
 import { type Doing, stopIn } from "../doing";
 import { field } from "../fields";
 import type { Tools } from "../plan/plans";
-import { readKept } from "../read";
+import { type Kept, readKept } from "../read";
 
 const lines = (value: string | undefined) => (value ?? "").split("\n").filter(Boolean).slice(0, 60);
 const ok = (text: string, redirect = PAGE, undo?: string): ActionResult => ({
@@ -57,6 +57,17 @@ async function add(tools: Tools, picked: Omit<SavedStop, "show">[]) {
         ? many(names.length, "{n} stop added.", "{n} stops added.")
         : say("Added already.");
   return ok(hidden ? `${text} ${say("It shows in its own country.")}` : text);
+}
+
+/** Where a place is, when that is known already or found by its name; else the first journey there says it. */
+async function whereIs({ planner }: Tools, k: Kept, { name, place }: End) {
+  const stop = k.stops.find((s) => s.id === place);
+  if (stop) return { lat: stop.lat, lon: stop.lon };
+  const known = spotIn(place) ?? k.used.find((u) => u.place === place)?.at;
+  if (known) return known;
+  const found = await planner.stops(name, { country: k.country ?? undefined }).catch(() => []);
+  const same = found.find((s) => s.id === place);
+  return same && { lat: same.lat, lon: same.lon };
 }
 
 export const saveActions: Record<string, Doing> = {
@@ -137,39 +148,36 @@ export const saveActions: Record<string, Doing> = {
     return { redirect: PAGE };
   },
 
-  "route-save": async (tools, fields) => {
+  "destination-save": async (tools, fields) => {
     const { store, planner } = tools;
-    const { was, leaves } = fields;
+    const { was } = fields;
     const name = field(fields, "name", say("Name"));
-    const time = leaves && /^([01]\d|2[0-3]):[0-5]\d$/.test(leaves) ? { leaves } : {};
-    // Home to work may be in two countries: the one the page shows.
-    const old = was ? (await readKept(store, tools.now)).routes.find((r) => r.name === was) : undefined;
-    if (was && !old) throw new ArgError(say("That route is gone."));
-    const end = async (which: "from" | "to") => {
-      const text = field(fields, which, which === "from" ? say("From") : say("To"));
-      const id = fields[`${which}Id`]?.trim();
-      if (id) return { name: text, place: stopIn({ id, name: text }).id };
-      return resolvePlace(planner, text, (await store.country()) ?? undefined, await store.stops());
-    };
-    const country = old?.country ?? (await store.country()) ?? undefined;
-    const route = {
-      name,
-      from: await end("from"),
-      to: await end("to"),
-      ...(country ? { country } : {}),
-      ...time,
-    };
+    // Home may be in two countries: the one the page shows.
+    const k = await readKept(store, tools.now);
+    const old = was ? k.destinations.find((d) => d.name === was) : undefined;
+    if (was && !old) throw new ArgError(say("That destination is gone."));
+    const country = old?.country ?? k.country ?? undefined;
+    const text = field(fields, "place", say("Place"));
+    const id = fields.placeId?.trim();
+    const { name: called, place } = id
+      ? { name: text, place: stopIn({ id, name: text }).id }
+      : await resolvePlace(planner, text, country, k.stops);
+    const at = old?.to.place === place ? old.to.at : await whereIs(tools, k, { name: called, place });
+    const to = { name: called, place, ...(at ? { at } : {}) };
+    const kept = { name, to, ...(country ? { country } : {}) };
     if (!was) {
-      if ((await store.saveRoute(route)) === "full")
-        throw new ArgError(say("That's {n} routes already. Remove one to add another.", { n: MOST_ROUTES }));
-    } else if (!(await store.changeRoute(was, route)))
-      throw new ArgError(say("You have a route {name} already.", { name }));
+      if ((await store.saveDestination(kept)) === "full")
+        throw new ArgError(
+          say("That's {n} destinations already. Remove one to add another.", { n: MOST_DESTINATIONS }),
+        );
+    } else if (!(await store.changeDestination(was, kept)))
+      throw new ArgError(say("You have a destination {name} already.", { name }));
     return ok(say("{name} kept.", { name }));
   },
 
-  "route-remove": async (tools, { name = "" }) => {
-    const gone = await tools.store.removeRoute(name, await tools.store.country());
-    if (!gone) throw new ArgError(say("That route is gone."));
-    return ok(say("Route removed."), PAGE, await lastGone(tools));
+  "destination-remove": async (tools, { name = "" }) => {
+    const gone = await tools.store.removeDestination(name, await tools.store.country());
+    if (!gone) throw new ArgError(say("That destination is gone."));
+    return ok(say("Destination removed."), PAGE, await lastGone(tools));
   },
 };
