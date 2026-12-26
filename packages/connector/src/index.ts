@@ -60,6 +60,8 @@ export type Caller = {
   bank?: FromBank;
   /** The Person's own trips, for Bank only, on `page` and `act`: never on an Agent's call. Absent while Travel is off. */
   travel?: FromTravel;
+  /** Whether the Person has a PIN on this Connector's pages, on `page` only (ConnectorWithPin). */
+  pin?: boolean;
 };
 
 /**
@@ -160,6 +162,15 @@ export interface ConnectorWithUndo extends Connector {
   recentlyDeleted(caller: Caller): Deleted[] | Promise<Deleted[]>;
   /** Puts it back as it was. Answers why it can't, in a sentence for the Person, or null. */
   bringBack(caller: Caller, id: string): string | null | Promise<string | null>;
+}
+
+/**
+ * Optional: a Connector the Person can put a PIN on (docs/adr/0026). The Hub locks its pages and what others show of it; with
+ * `pinned` on, what it writes by itself (notifications, emails, what stands behind the bell) says no amounts, and nothing it was told
+ * before does either. Its page has a row that opens the Hub's window #pin.
+ */
+export interface ConnectorWithPin extends ConnectorWithPage {
+  pinned(caller: Caller, on: boolean): void | Promise<void>;
 }
 
 /** Optional: a Connector that keeps something for the Person, who can delete all of it on Settings. */

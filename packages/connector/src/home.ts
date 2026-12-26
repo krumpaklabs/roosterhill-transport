@@ -49,6 +49,8 @@ export type HomeAsk = {
   panels: HomePanel[];
   /** The Monday of the week to look back on. */
   week: string;
+  /** The PIN locks it on this device: only what needs the Person whatever their money does (ConnectorWithPin). */
+  closed?: boolean;
 };
 
 export type HomeAnswer = {
