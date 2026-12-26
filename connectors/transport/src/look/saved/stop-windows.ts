@@ -6,7 +6,7 @@ import type { Departure, Leaves } from "../../services/transitous";
 import { KINDS, kindOf, kindSaid } from "../../stations/lines";
 import { many, say } from "../../words/words";
 import { clockAt, shortName } from "../../words/written";
-import { dayIn, does, goes, iconOf, line, list, own, saves, sends, sheet } from "../bits";
+import { dayIn, does, done, goes, iconOf, line, list, own, saves, sends, sheet } from "../bits";
 import type { Kept } from "../read";
 import { departureRow, ROWS } from "./stops-area";
 
@@ -176,7 +176,7 @@ function showWindow(k: Kept, i: number, b: StopBoard | undefined): DrawnWindow {
     [...new Set(all.filter((d) => kindOf(d.mode) === kind && /^\d/.test(d.line)).map((d) => d.line))]
       .sort((a, c) => a.localeCompare(c, "en", { numeric: true }))
       .join(", ");
-  const ways = [...new Set([...to, ...all.map((d) => d.headsign).filter(Boolean)])];
+  const ways = [...new Set([...all.map((d) => d.headsign).filter(Boolean), ...to])];
   return sheet(
     `show-${i}`,
     say("What to show"),
@@ -231,7 +231,8 @@ function showWindow(k: Kept, i: number, b: StopBoard | undefined): DrawnWindow {
       note: shortName(stop.name),
       back: { href: `#stop-${i}`, label: say("Back") },
       form: does("stop-show", { id: stop.id }),
-      foot: saves(say("Save")),
+      live: true,
+      foot: done(),
     },
   );
 }

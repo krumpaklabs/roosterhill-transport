@@ -2,7 +2,6 @@
 import type { MapSpot, Piece, Send } from "@roosterhill/connector";
 import type { Followed } from "@roosterhill/connector/own/transport";
 import { type Journey, type Leg, spotOf } from "../../journeys/legs";
-import { MAX_ROUTES } from "../../load";
 import { lineColour } from "../../stations/lines";
 import { metres } from "../../stations/same-station";
 import { say } from "../../words/words";
@@ -31,7 +30,7 @@ function panel(k: Kept) {
   };
   return {
     swap: does("swap") as Send,
-    quick: k.routes.slice(0, MAX_ROUTES).map((r) => ({
+    quick: k.routes.map((r) => ({
       label: r.name,
       icon: routeIcon(r.name),
       send: does("go", { route: r.name }),

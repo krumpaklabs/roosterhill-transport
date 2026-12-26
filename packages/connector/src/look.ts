@@ -202,7 +202,8 @@ export type Pieces = {
    * Connector's VAPID public key) and posts `endpoint`, `p256dh` and `auth` to the action `subscribe`. It hides where
    * the browser can't. A field `endpoint` in `send` makes it this browser's own. `app`: it is told by the App's
    * own worker, which knows only Fitness's rests. With `name` in place of `send` it is a
-   * field of the form it stands in: "on" goes along when it is on, nothing when it is off.
+   * field of the form it stands in: "on" goes along when it is on, nothing when it is off. A switch works at once, so it
+   * is drawn as one only in a window that is `live`; in any other form it is a tick.
    */
   switch: { on: boolean; label: string } & (
     | { send: Send; push?: { key: string; subscribe: string; app?: true } }
@@ -333,10 +334,12 @@ export type DrawnWindow = {
   id: string;
   title: string;
   note?: string;
-  /** Back to the window before it; with an `icon` something else in that place, such as its More ("ellipsis"). */
+  /** Back to the window before it; with an `icon` something else, which stands beside the cross, such as its More ("ellipsis"). */
   back?: { href: string; label: string; icon?: string };
   /** The window is a form: a `submit` button in it, or in its foot, sends all its fields. */
   form?: Send;
+  /** Its form is settings: they are all sent as soon as one changes, and the window stays open until its Done. */
+  live?: true;
   /**
    * What it says while the AI is busy for it, from its own form or a button that names it (`Send.works`). Without a note
    * it is the name of the file that was sent, if one was.

@@ -66,7 +66,6 @@ export const plan = {
   Changes: "Presedanja",
   "Time to change": "Vreme za presedanje",
   "Only step-free": "Samo bez stepenica",
-  Done: "Gotovo",
   "Search countries": "Traži zemlju",
   Recent: "Skorašnje",
   Timetable: "Red vožnje",

@@ -134,7 +134,7 @@ export const saveActions: Record<string, Doing> = {
       ...(to.length < ways.length ? { to: ways.filter((w) => to.includes(w)) } : {}),
     };
     await tools.store.changeStop(stop.id, { show });
-    return ok(say("{name} kept.", { name: shortName(stop.name) }));
+    return { redirect: PAGE };
   },
 
   "route-save": async (tools, fields) => {

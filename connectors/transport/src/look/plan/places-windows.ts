@@ -178,7 +178,10 @@ export function howWindow(k: Kept, again = false): DrawnWindow {
         }),
       ]),
     ],
-    { form: does("travel", again ? { again: "1" } : {}), foot: saves(say("Done")) },
+    // Beside a journey its button plans it again, once.
+    again
+      ? { form: does("travel", { again: "1" }), foot: saves(say("Show the ways")) }
+      : { form: does("travel"), live: true, foot: done() },
   );
 }
 
