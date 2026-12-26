@@ -282,6 +282,26 @@ export interface ConnectorWithCosts extends Connector {
   costs(): CostLine[] | Promise<CostLine[]>;
 }
 
+/** Something of a Connector that each Person has so many of: "Flight searches a month". */
+export type LimitLine = {
+  /** Its name in what `allow` gets: letters. */
+  id: string;
+  title: string;
+  /** What to know before setting it. */
+  note?: string;
+  icon: string;
+  /** What a new package begins with, and the most that can be. */
+  start: number;
+  most: number;
+};
+
+/** Optional: a Connector with limits for each Person, which Operators set with a package (docs/admin.md). */
+export interface ConnectorWithLimits extends Connector {
+  limits(): LimitLine[] | Promise<LimitLine[]>;
+  /** What this Person has from now on, by the limits' ids; null for the usual ones. What they used stays counted. */
+  allow(caller: Caller, limits: Record<string, number> | null): void | Promise<void>;
+}
+
 /** What a list of suggestions may be called: letters, digits and dashes, with a shared trip's id (36) among them. The Hub refuses others. */
 export const SUGGEST_LIST = /^[A-Za-z0-9-]{1,64}$/;
 
