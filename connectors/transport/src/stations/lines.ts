@@ -1,5 +1,6 @@
 // A transit line as the page and the chat cards show it: its colours, its badge and its ride's title.
 import type { LineColour } from "@roosterhill/connector";
+import { say } from "../words/words";
 
 export const RAIL = /RAIL|LONG_DISTANCE|SUBURBAN|TRAIN/;
 
@@ -44,9 +45,22 @@ const MODE_WORD: Record<string, string> = {
   COACH: "Coach",
 };
 
-/** The kinds of transport a station's tabs and a stop's line name, in the order they show. */
+/** The kinds of transport a station's tabs and a stop's line name, in the order they show; `kindSaid` says one. */
 export const KINDS = ["Train", "Metro", "Tram", "Trolleybus", "Bus", "Coach", "Ferry", "Other"];
 export const kindOf = (mode: string) => (RAIL.test(mode) ? "Train" : (MODE_WORD[mode] ?? "Other"));
+
+const SAID: Record<string, () => string> = {
+  Train: () => say("Train"),
+  Metro: () => say("Metro"),
+  Tram: () => say("Tram"),
+  Trolleybus: () => say("Trolleybus"),
+  Bus: () => say("Bus"),
+  Coach: () => say("Coach"),
+  Ferry: () => say("Ferry"),
+  Other: () => say("Other"),
+};
+/** A kind of transport as the Person reads it. */
+export const kindSaid = (kind: string) => SAID[kind]?.() ?? kind;
 
 /** NS's own words for its trains: the feed writes a series ("IC31", "S44"), which no sign at a station shows. */
 export function trainLine(agency: string | undefined, line: string | undefined) {
@@ -59,8 +73,10 @@ export function trainLine(agency: string | undefined, line: string | undefined) 
 /** "Tram 2 to Centraal", or "Intercity to Utrecht Centraal" for a train whose line is its kind. */
 export function rideTitle(mode: string, line: string | undefined, headsign: string | undefined) {
   const word = MODE_WORD[mode];
-  const name = word ? `${word} ${line ?? ""}`.trim() : (line ?? (RAIL.test(mode) ? "Train" : "Ride"));
-  return headsign ? `${name} to ${headsign}` : name;
+  const name = word
+    ? `${kindSaid(word)} ${line ?? ""}`.trim()
+    : (line ?? (RAIL.test(mode) ? say("Train") : say("Ride")));
+  return headsign ? say("{name} to {headsign}", { name, headsign }) : name;
 }
 
 /** The line's short name for its badge: "2", "IC", "52". */

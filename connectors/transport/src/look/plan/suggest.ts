@@ -3,7 +3,7 @@ import type { Suggestion } from "@roosterhill/connector";
 import { suggestStops } from "../../load";
 import type { Transitous } from "../../services/transitous";
 import { metres } from "../../stations/same-station";
-import { modesText, shortName } from "../../words";
+import { modesText, shortName } from "../../words/written";
 import { PAGE, spotIn } from "../bits";
 import type { Store } from "../read";
 

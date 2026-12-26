@@ -6,7 +6,8 @@ import { resolvePlace } from "../../journeys/places";
 import { inCountry, MAX_STOPS } from "../../load";
 import { KINDS } from "../../stations/lines";
 import type { SavedStop, Shown } from "../../store";
-import { shortName } from "../../words";
+import { many, say } from "../../words/words";
+import { shortName } from "../../words/written";
 import { PAGE } from "../bits";
 import { type Doing, stopIn } from "../doing";
 import { field } from "../fields";
@@ -28,7 +29,7 @@ async function theirs(
   const { stops } = await readKept(tools.store, tools.now);
   const i = stops.findIndex((s) => s.id === id);
   const stop = stops[i];
-  if (!stop) throw new ArgError("That stop is gone.");
+  if (!stop) throw new ArgError(say("That stop is gone."));
   return { stop, stops, i };
 }
 
@@ -37,17 +38,23 @@ async function add(tools: Tools, picked: Omit<SavedStop, "show">[]) {
   const { stops, country, recent } = await readKept(tools.store, tools.now);
   const fresh = picked.filter((s) => !stops.some((k) => k.id === s.id));
   if (stops.length + fresh.length > MAX_STOPS)
-    throw new ArgError(`Up to ${MAX_STOPS} stops show here. Remove one to add another.`);
+    throw new ArgError(
+      many(
+        MAX_STOPS,
+        "Up to {n} stop shows here. Remove one to add another.",
+        "Up to {n} stops show here. Remove one to add another.",
+      ),
+    );
   for (const s of fresh) await tools.store.saveStop({ ...s, country: s.country ?? country ?? undefined });
   const hidden = fresh.find((s) => !inCountry({ country: s.country, id: s.id }, country, recent));
   const names = fresh.map((s) => shortName(s.name));
   const text =
     names.length === 1
-      ? `${names[0]} added.`
+      ? say("{name} added.", { name: names[0] ?? "" })
       : names.length
-        ? `${names.length} stops added.`
-        : "Added already.";
-  return ok(hidden ? `${text} It shows in its own country.` : text);
+        ? many(names.length, "{n} stop added.", "{n} stops added.")
+        : say("Added already.");
+  return ok(hidden ? `${text} ${say("It shows in its own country.")}` : text);
 }
 
 export const saveActions: Record<string, Doing> = {
@@ -66,9 +73,9 @@ export const saveActions: Record<string, Doing> = {
   "stops-add": async (tools, fields) => {
     const { found } = await readKept(tools.store, tools.now);
     const ids = lines(fields.ids);
-    if (!ids.length) throw new ArgError("Tick a stop to add.");
+    if (!ids.length) throw new ArgError(say("Tick a stop to add."));
     const picked = (found?.stops ?? []).filter((s) => ids.includes(s.id));
-    if (!picked.length) throw new ArgError("Search for the stop again.");
+    if (!picked.length) throw new ArgError(say("Search for the stop again."));
     return add(
       tools,
       picked.map(({ id, name, lat, lon, country }) => ({ id, name, lat, lon, country })),
@@ -78,7 +85,7 @@ export const saveActions: Record<string, Doing> = {
   /** One found on the map or close by. */
   "stop-add": async (tools, fields) => {
     const { id, name, at } = stopIn(fields);
-    if (!at) throw new ArgError("Search for the stop again.");
+    if (!at) throw new ArgError(say("Search for the stop again."));
     const done = await add(tools, [{ id, name, ...at }]);
     return fields.stay ? { ...done, redirect: `${PAGE}#add-stop` } : done;
   },
@@ -86,14 +93,18 @@ export const saveActions: Record<string, Doing> = {
   "stop-remove": async (tools, fields) => {
     const { stop } = await theirs(tools, fields.id);
     await tools.store.removeStop(stop.id);
-    return ok("Stop removed.", fields.back === "add-stop" ? `${PAGE}#add-stop` : PAGE, await lastGone(tools));
+    return ok(
+      say("Stop removed."),
+      fields.back === "add-stop" ? `${PAGE}#add-stop` : PAGE,
+      await lastGone(tools),
+    );
   },
 
   "stop-name": async (tools, fields) => {
     const { stop } = await theirs(tools, fields.id);
-    const name = field(fields, "name", "Name");
+    const name = field(fields, "name", say("Name"));
     await tools.store.changeStop(stop.id, { name });
-    return ok(`${name} kept.`);
+    return ok(say("{name} kept.", { name }));
   },
 
   "stop-up": async (tools, fields) => {
@@ -111,8 +122,8 @@ export const saveActions: Record<string, Doing> = {
       kinds.includes(k) ? !fields[`kind-${k}`] : (stop.show?.off ?? []).includes(k),
     );
     if (kinds.length && kinds.every((k) => off.includes(k)))
-      throw new ArgError("Leave at least one kind on.");
-    if (ways.length && !to.length) throw new ArgError("Tick at least one place it goes to.");
+      throw new ArgError(say("Leave at least one kind on."));
+    if (ways.length && !to.length) throw new ArgError(say("Tick at least one place it goes to."));
     const first = KINDS.find((k) => k === fields.first);
     const show: Shown = {
       ...(off.length ? { off } : {}),
@@ -121,19 +132,19 @@ export const saveActions: Record<string, Doing> = {
       ...(to.length < ways.length ? { to: ways.filter((w) => to.includes(w)) } : {}),
     };
     await tools.store.changeStop(stop.id, { show });
-    return ok(`${shortName(stop.name)} kept.`);
+    return ok(say("{name} kept.", { name: shortName(stop.name) }));
   },
 
   "route-save": async (tools, fields) => {
     const { store, planner } = tools;
     const { was, leaves } = fields;
-    const name = field(fields, "name", "Name");
+    const name = field(fields, "name", say("Name"));
     const time = leaves && /^([01]\d|2[0-3]):[0-5]\d$/.test(leaves) ? { leaves } : {};
     // Home to work may be in two countries: the one the page shows.
     const old = was ? (await readKept(store, tools.now)).routes.find((r) => r.name === was) : undefined;
-    if (was && !old) throw new ArgError("That route is gone.");
+    if (was && !old) throw new ArgError(say("That route is gone."));
     const end = async (which: "from" | "to") => {
-      const text = field(fields, which, which === "from" ? "From" : "To");
+      const text = field(fields, which, which === "from" ? say("From") : say("To"));
       const id = fields[`${which}Id`]?.trim();
       if (id) return { name: text, place: stopIn({ id, name: text }).id };
       return resolvePlace(planner, text, (await store.country()) ?? undefined, await store.stops());
@@ -147,13 +158,14 @@ export const saveActions: Record<string, Doing> = {
       ...time,
     };
     if (!was) await store.saveRoute(route);
-    else if (!(await store.changeRoute(was, route))) throw new ArgError(`You have a route ${name} already.`);
-    return ok(`${name} kept.`);
+    else if (!(await store.changeRoute(was, route)))
+      throw new ArgError(say("You have a route {name} already.", { name }));
+    return ok(say("{name} kept.", { name }));
   },
 
   "route-remove": async (tools, { name = "" }) => {
     const gone = await tools.store.removeRoute(name, await tools.store.country());
-    if (!gone) throw new ArgError("That route is gone.");
-    return ok("Route removed.", PAGE, await lastGone(tools));
+    if (!gone) throw new ArgError(say("That route is gone."));
+    return ok(say("Route removed."), PAGE, await lastGone(tools));
   },
 };

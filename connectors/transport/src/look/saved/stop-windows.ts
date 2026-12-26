@@ -1,32 +1,19 @@
 // The windows of a kept stop: all that leaves from it, another time, its name, what to show, and adding one.
 import type { DrawnWindow, Piece } from "@roosterhill/connector";
-import type { PageData, StopBoard } from "../../data";
+import type { StopBoard } from "../../data";
 import { MAX_STOPS } from "../../load";
 import type { Departure, Leaves } from "../../services/transitous";
-import { KINDS, kindOf } from "../../stations/lines";
-import { clockAt, shortName, stopDetail } from "../../words";
-import {
-  closes,
-  DONE,
-  dayIn,
-  does,
-  FROM_MORE,
-  goes,
-  iconOf,
-  line,
-  list,
-  own,
-  saves,
-  sends,
-  sheet,
-} from "../bits";
+import { KINDS, kindOf, kindSaid } from "../../stations/lines";
+import { many, say } from "../../words/words";
+import { clockAt, shortName } from "../../words/written";
+import { dayIn, does, goes, iconOf, line, list, own, saves, sends, sheet } from "../bits";
 import type { Kept } from "../read";
-import { departureRow } from "./stops-area";
+import { departureRow, ROWS } from "./stops-area";
 
 const LONG = 14;
 
 /** Everything that leaves, a tab per kind, each vehicle on its own line. */
-function board(
+export function board(
   stop: { id: string; tz?: string | undefined; first?: string | undefined },
   all: Departure[],
   now: Date,
@@ -34,12 +21,12 @@ function board(
   const kinds = KINDS.filter((k) => all.some((d) => kindOf(d.mode) === k));
   const order = stop.first ? [stop.first, ...kinds.filter((k) => k !== stop.first)] : kinds;
   const shown = order.filter((k) => kinds.includes(k));
-  if (!shown.length) return { part: "note", children: "Nothing leaves here in that hour." };
+  if (!shown.length) return { part: "note", children: say("Nothing leaves here in that hour.") };
   return own("station", {
     id: `all-${stop.id}`,
     list: true,
     kinds: shown.map((label) => ({
-      label,
+      label: kindSaid(label),
       ways: [
         {
           rows: all
@@ -62,7 +49,7 @@ function laterThan(all: Departure[]) {
   // A minute on, so the last one isn't the first again.
   return Number.isNaN(from) ? undefined : new Date(from + 60_000).toISOString();
 }
-const live = (all: Departure[]) => (all.some((d) => d.live) ? "Live" : "From the timetable");
+const live = (all: Departure[]) => (all.some((d) => d.live) ? say("Live") : say("From the timetable"));
 
 function boardWindow(
   id: string,
@@ -76,8 +63,8 @@ function boardWindow(
   return sheet(id, shortName(stop.name), board(stop, all, now), {
     note: live(all),
     foot: [
-      goes("Another time", time, { icon: "clock" }),
-      ...(from ? [sends("Later", does("board", { id: stop.id, name: stop.name, from }))] : []),
+      goes(say("Another time"), time, { icon: "clock" }),
+      ...(from ? [sends(say("Later"), does("board", { id: stop.id, name: stop.name, from }))] : []),
     ],
     ...extra,
   });
@@ -89,11 +76,11 @@ const timeWindow = (
   today: string,
   back: string,
 ): DrawnWindow =>
-  sheet(id, "Another time", [own("moment", { day: today, today, required: true })], {
+  sheet(id, say("Another time"), [own("moment", { day: today, today, required: true })], {
     note: shortName(stop.name),
-    back: { href: back, label: "Back" },
+    back: { href: back, label: say("Back") },
     form: does("board", { id: stop.id, name: stop.name }),
-    foot: saves("Show what leaves"),
+    foot: saves(say("Show what leaves")),
   });
 
 /** The windows of every kept stop, by its place on the page. */
@@ -108,7 +95,7 @@ export function keptStopWindows(k: Kept, boards: StopBoard[], now: Date): DrawnW
         all,
         now,
         `#time-${i}`,
-        boards.length > 1 ? { back: { href: "#leaves", label: "Back to your stops" } } : {},
+        boards.length > 1 ? { back: { href: "#leaves", label: say("Back to your stops") } } : {},
       ),
       timeWindow(`time-${i}`, stop, dayIn(now, tz), `#all-${i}`),
     ];
@@ -119,19 +106,19 @@ export function keptStopWindows(k: Kept, boards: StopBoard[], now: Date): DrawnW
       moreOf(k, i),
       sheet(
         `name-${i}`,
-        "Name",
+        say("Name"),
         {
           part: "field",
-          label: "Name",
+          label: say("Name"),
           name: "name",
           value: shortName(stop.name),
           required: true,
           maxlength: 60,
         },
         {
-          back: { href: `#stop-${i}`, label: "Back" },
+          back: { href: `#stop-${i}`, label: say("Back") },
           form: does("stop-name", { id: stop.id }),
-          foot: saves("Save"),
+          foot: saves(say("Save")),
         },
       ),
       showWindow(k, i, b),
@@ -139,12 +126,13 @@ export function keptStopWindows(k: Kept, boards: StopBoard[], now: Date): DrawnW
   });
   const pick = sheet(
     "leaves",
-    "All departures",
+    say("All departures"),
     list(
       boards.map(({ stop, departures }, i) =>
         line(shortName(stop.name), {
           icon: iconOf(departures[0]?.mode ?? ""),
-          note: [...new Set(departures.map((d) => kindOf(d.mode)))].join(", ") || "Nothing soon",
+          note:
+            [...new Set(departures.map((d) => kindSaid(kindOf(d.mode))))].join(", ") || say("Nothing soon"),
           href: `#all-${i}`,
         }),
       ),
@@ -162,14 +150,17 @@ function moreOf(k: Kept, i: number): DrawnWindow {
     `stop-${i}`,
     name,
     list([
-      line("What to show", {
+      line(say("What to show"), {
         icon: "list-filter",
-        note: [first ? `${first} first` : "Everything", "4 rows"].join(", "),
+        note: [
+          first ? say("{kind} first", { kind: kindSaid(first) }) : say("Everything"),
+          many(ROWS, "{n} row", "{n} rows"),
+        ].join(", "),
         href: `#show-${i}`,
       }),
-      line("Name", { icon: "pencil", note: name, href: `#name-${i}` }),
-      ...(i ? [line("Move up", { icon: "arrow-up", send: does("stop-up", { id: stop.id }) })] : []),
-      line("Remove", { icon: "trash-2", tone: "bad", send: does("stop-remove", { id: stop.id }) }),
+      line(say("Name"), { icon: "pencil", note: name, href: `#name-${i}` }),
+      ...(i ? [line(say("Move up"), { icon: "arrow-up", send: does("stop-up", { id: stop.id }) })] : []),
+      line(say("Remove"), { icon: "trash-2", tone: "bad", send: does("stop-remove", { id: stop.id }) }),
     ]),
   );
 }
@@ -188,27 +179,27 @@ function showWindow(k: Kept, i: number, b: StopBoard | undefined): DrawnWindow {
   const ways = [...new Set([...to, ...all.map((d) => d.headsign).filter(Boolean)])];
   return sheet(
     `show-${i}`,
-    "What to show",
+    say("What to show"),
     [
       list(
         kinds.map((kind) =>
-          line(kind, {
+          line(kindSaid(kind), {
             icon: kind === "Train" ? "train" : iconOf(kind.toUpperCase()),
             ...(lines(kind) ? { note: lines(kind) } : {}),
-            end: { part: "switch", on: !off.includes(kind), label: kind, name: `kind-${kind}` },
+            end: { part: "switch", on: !off.includes(kind), label: kindSaid(kind), name: `kind-${kind}` },
           }),
         ),
       ),
       ...(kinds.length > 1
         ? [
             list(
-              line("Show first", {
+              line(say("Show first"), {
                 end: {
                   part: "select",
-                  label: "Show first",
+                  label: say("Show first"),
                   name: "first",
                   small: true,
-                  options: kinds.map((x) => ({ value: x, label: x })),
+                  options: kinds.map((x) => ({ value: x, label: kindSaid(x) })),
                   on: first ?? (kinds[0] as string),
                 },
               }),
@@ -218,7 +209,7 @@ function showWindow(k: Kept, i: number, b: StopBoard | undefined): DrawnWindow {
       ...(ways.length
         ? [
             list([
-              { part: "heading", text: "To" },
+              { part: "heading", text: say("To") },
               ...ways.map((way) =>
                 line(shortName(way), {
                   end: {
@@ -238,9 +229,9 @@ function showWindow(k: Kept, i: number, b: StopBoard | undefined): DrawnWindow {
     ],
     {
       note: shortName(stop.name),
-      back: { href: `#stop-${i}`, label: "Back" },
+      back: { href: `#stop-${i}`, label: say("Back") },
       form: does("stop-show", { id: stop.id }),
-      foot: saves("Save"),
+      foot: saves(say("Save")),
     },
   );
 }
@@ -266,25 +257,41 @@ export function boardWindows(k: Kept, found: Leaves | undefined, now: Date): Dra
             ? next.map((d, i): Piece => {
                 const row = departureRow(d, stop, now);
                 return own("departures", {
-                  rows: [{ ...row, to: i ? row.to : `Next: ${row.to}`, after: clockAt(d.time, stop.tz) }],
+                  rows: [
+                    {
+                      ...row,
+                      to: i ? row.to : say("Next: {to}", { to: row.to }),
+                      after: clockAt(d.time, stop.tz),
+                    },
+                  ],
                 });
               })
-            : { part: "note", children: found ? "Nothing leaves here soon." : "No times right now." },
+            : {
+                part: "note",
+                children: found ? say("Nothing leaves here soon.") : say("No times right now."),
+              },
         ),
         ...(k.stops.some((s) => s.id === b.id) || k.stops.length >= MAX_STOPS || !b.at
           ? []
           : [
               sends(
-                "Save this stop",
+                say("Save this stop"),
                 does("stop-add", { id: b.id, name: b.name, at: `${b.at.lat},${b.at.lon}` }),
                 { icon: "heart", wide: true },
               ),
             ]),
-        goes("All departures", "#board", { wide: true }),
+        goes(say("All departures"), "#board", { wide: true }),
       ],
       {
-        ...(kinds.length ? { note: kinds.join(", ").replace(/, (\w+)/g, (x) => x.toLowerCase()) } : {}),
-        foot: [sends("From here", to("from")), sends("To here", to("to"), { kind: "main" })],
+        ...(kinds.length
+          ? {
+              note: kinds
+                .map(kindSaid)
+                .join(", ")
+                .replace(/, (\p{L}+)/gu, (x) => x.toLowerCase()),
+            }
+          : {}),
+        foot: [sends(say("From here"), to("from")), sends(say("To here"), to("to"), { kind: "main" })],
       },
     ),
     boardWindow(
@@ -293,98 +300,8 @@ export function boardWindows(k: Kept, found: Leaves | undefined, now: Date): Dra
       all,
       now,
       "#board-time",
-      b.from ? { note: `From ${clockAt(b.from, stop.tz)}` } : {},
+      b.from ? { note: say("From {day}|time", { day: clockAt(b.from, stop.tz) }) } : {},
     ),
     timeWindow("board-time", stop, today, "#board"),
   ];
-}
-
-const near = (add: boolean) =>
-  own(
-    "near",
-    add
-      ? { list: "near", send: does("stop-add", { stay: "1" }), add }
-      : { list: "near", send: does("board") },
-  );
-
-/** The stops the Person can walk to, behind More. */
-export const nearWindow = () => sheet("near", "Close to you", near(false), FROM_MORE);
-
-export function addStopWindow(k: Kept): DrawnWindow {
-  if (k.stops.length >= MAX_STOPS)
-    return sheet(
-      "add-stop",
-      "Add a stop",
-      [
-        { part: "status", icon: "info", children: "Four stops show here. Take one out to add another." },
-        list(
-          k.stops.map((s) =>
-            line(shortName(s.name), {
-              icon: "bus",
-              end: {
-                part: "icon-button",
-                icon: "trash-2",
-                label: `Remove ${shortName(s.name)}`,
-                send: does("stop-remove", { id: s.id, back: "add-stop" }),
-              },
-            }),
-          ),
-        ),
-      ],
-      { foot: DONE },
-    );
-  const found = k.found?.stops ?? [];
-  const row = (
-    s: PageData["stops"][number] & { area?: string | undefined; modes?: string[] | undefined },
-  ) => {
-    const mine = k.stops.some((x) => x.id === s.id);
-    const note = mine ? "Your stop already" : stopDetail(s)?.replace(" · ", ", ");
-    const name = shortName(s.name);
-    return line(name, {
-      icon: iconOf(s.modes?.[0] ?? ""),
-      ...(note ? { note } : {}),
-      end: mine
-        ? { part: "tag", children: "Added" }
-        : {
-            part: "tick",
-            on: s.id === found.find((f) => !k.stops.some((x) => x.id === f.id))?.id,
-            label: name,
-            name: "ids",
-            value: s.id,
-          },
-    });
-  };
-  return sheet(
-    "add-stop",
-    "Add a stop",
-    [
-      {
-        part: "search",
-        label: "Stop or station",
-        name: "q",
-        value: k.found?.q ?? "",
-        send: does("stop-find"),
-      },
-      ...(k.found
-        ? [
-            found.length
-              ? list(found.map(row))
-              : ({
-                  part: "blank",
-                  icon: "search",
-                  title: "No stop found",
-                  note: "Try fewer letters, or pick it on the map.",
-                  children: goes("Pick on the map", "#close"),
-                } as Piece),
-          ]
-        : []),
-      { part: "heading", text: "Close to you" },
-      near(true),
-    ],
-    {
-      note: `Up to ${MAX_STOPS} stops show here`,
-      form: does("stops-add"),
-      foot: [closes(), own("add-ticked", { none: "Add", one: "Add 1 stop", many: "Add # stops" })],
-    },
-  );
 }

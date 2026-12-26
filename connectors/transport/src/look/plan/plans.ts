@@ -4,8 +4,9 @@ import type { Draft, End, LastPlan } from "../../data";
 import type { Journey } from "../../journeys/legs";
 import type { NsPrices } from "../../services/ns";
 import type { Transitous } from "../../services/transitous";
-import { clockAt } from "../../words";
-import { dayIn, HERE, isSpot, spotIn, zone } from "../bits";
+import { say } from "../../words/words";
+import { clockAt } from "../../words/written";
+import { dayIn, isHere, isSpot, spotIn, zone } from "../bits";
 import { whenFrom } from "../fields";
 import { type Kept, readKept, type Store } from "../read";
 
@@ -20,7 +21,7 @@ export const keepDraft = (store: Store, country: string | null, draft: Draft) =>
 
 /** Remembers a place that was planned from or to, but never where the Person was. */
 async function remember(store: Store, k: Kept, ends: End[]) {
-  const fresh = ends.filter((e) => e.name !== HERE);
+  const fresh = ends.filter((e) => !isHere(e.name));
   const used = [...fresh, ...k.used.filter((u) => !fresh.some((e) => e.place === u.place))].slice(0, USED);
   await store.setMemo("used", JSON.stringify(used));
 }
@@ -58,9 +59,9 @@ export async function makePlan(
 ) {
   const k = await readKept(store, now);
   const { from, to } = asked;
-  if (!from) throw new ArgError("Choose where to start.");
-  if (!to) throw new ArgError("Choose where to go.");
-  if (from.place === to.place) throw new ArgError("From and To are the same place.");
+  if (!from) throw new ArgError(say("Choose where to start."));
+  if (!to) throw new ArgError(say("Choose where to go."));
+  if (from.place === to.place) throw new ArgError(say("From and To are the same place."));
   const travel = k.travels ? k.travel : undefined;
   const when = await whenFrom(planner, asked, now, { from: from.place, to: to.place });
   const { arriveBy } = when;
@@ -68,7 +69,7 @@ export async function makePlan(
   const at = start ? new Date(start.getTime() - 60_000) : when.at;
   const found = await planner.ways(from.place, to.place, { at, arriveBy, travel, page });
   // Paging past the last one shows what was there.
-  if (page && !found.journeys.length) throw new ArgError("There are no more ways that day.");
+  if (page && !found.journeys.length) throw new ArgError(say("There are no more ways that day."));
   const journeys = named(found.journeys, from, to);
   if (prices) await prices.price(journeys).catch(() => undefined);
   let first: string | undefined;

@@ -17,6 +17,8 @@ import { cachedFetch } from "@roosterhill/connector/cached";
 import { renamed } from "@roosterhill/connector/old-names";
 import { outside } from "@roosterhill/connector/outside";
 import { skillFiles } from "@roosterhill/connector/skill";
+import { spoken } from "@roosterhill/connector/spoken";
+import type { Language } from "@roosterhill/connector/words";
 import { newPlanner, streets } from "./journeys/planner";
 import { suggestStops } from "./load";
 import { act } from "./look/actions";
@@ -57,12 +59,17 @@ export default class TransportConnector
       : undefined;
   }
 
-  tools() {
-    return TOOLS;
+  /** Getters give each title in the language asked for; a plain copy goes over to the Hub. */
+  tools(_language?: Language) {
+    return structuredClone(TOOLS);
   }
 
-  may() {
-    return MAY;
+  may(_language?: Language) {
+    return structuredClone(MAY);
+  }
+
+  async speaks({ email, language = "en" }: Caller) {
+    await transportStoreFor(this.env, email).speak(language);
   }
 
   skills() {
@@ -159,3 +166,5 @@ export default class TransportConnector
     return new Response("Not found", { status: 404 });
   }
 }
+
+spoken(TransportConnector);

@@ -9,7 +9,7 @@ import { Transitous } from "../src/services/transitous";
 import { lineColour } from "../src/stations/lines";
 import { linesOf, stationOf } from "../src/stations/station";
 import { transportStoreFor } from "../src/store";
-import { shortName } from "../src/words";
+import { shortName } from "../src/words/written";
 import { fakeTransitous, GEOCODE, PLAN, STOPTIMES, TRIP, ZUID } from "./fake";
 
 /** A stand-in planner that also says what it was asked. */

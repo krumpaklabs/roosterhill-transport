@@ -1,7 +1,8 @@
 // What goes wrong on the kept routes: a ride that is cancelled or very late, and the operators' notices.
 import type { Checked, RouteNotice, RouteNow } from "../../data";
 import type { Journey } from "../../journeys/legs";
-import { shortName } from "../../words";
+import { many, say } from "../../words/words";
+import { shortName } from "../../words/written";
 import { clockOf, isLate, nameOf, ridesOf, trackOf, zone } from "../bits";
 
 /** So late that another way may be better. */
@@ -10,10 +11,12 @@ const TROUBLE_MIN = 10;
 /** "Sprinter, track 4", or "1 change, Utrecht Centraal". */
 export function ridesIn(j: Journey) {
   const [first, ...more] = ridesOf(j);
-  if (!first) return "On foot";
+  if (!first) return say("On foot");
   if (more.length) {
     const where = shortName(first.to.name);
-    return more.length === 1 ? `1 change, ${where}` : `${more.length} changes`;
+    return more.length === 1
+      ? say("1 change, {where}", { where })
+      : many(more.length, "{n} change", "{n} changes");
   }
   const track = trackOf(first.mode, first.from.track);
   return track ? `${nameOf(first)}, ${track.toLowerCase()}` : nameOf(first);
@@ -33,8 +36,8 @@ export function troubleOf({ journey: j }: RouteNow): string | undefined {
   return (
     notice ??
     (gone
-      ? `${nameOf(ride)} at ${clockOf(j)(ride.from.time)} is cancelled`
-      : `${nameOf(ride)} is ${ride.delayMin} min late`)
+      ? say("{name} at {clock} is cancelled", { name: nameOf(ride), clock: clockOf(j)(ride.from.time) })
+      : say("{name} is {n} min late", { name: nameOf(ride), n: ride.delayMin ?? 0 }))
   );
 }
 

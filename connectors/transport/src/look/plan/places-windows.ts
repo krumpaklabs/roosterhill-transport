@@ -1,10 +1,12 @@
 // From, To, when and how, the country, and what to be told on the way.
 import type { DrawnWindow, Inside, Piece } from "@roosterhill/connector";
-import { COUNTRIES } from "../../countries";
+import { language, localeOf } from "@roosterhill/connector/words";
+import { COUNTRIES, countrySaid } from "../../countries";
 import type { End, TravelKind } from "../../data";
 import type { Kind } from "../../follow/notices";
-import { shortName } from "../../words";
-import { DONE, does, HERE, line, list, own, routeIcon, saves, sheet, spotIn } from "../bits";
+import { many, say } from "../../words/words";
+import { shortName } from "../../words/written";
+import { does, done, here, line, list, own, routeIcon, saves, sheet, spotIn } from "../bits";
 import type { Kept } from "../read";
 
 /** The ends of the kept routes: To first, by the route's name. */
@@ -31,7 +33,7 @@ function placeWindow(k: Kept, end: "from" | "to", again: boolean): DrawnWindow {
   const mine = routeEnds(k);
   const used = k.used.filter((u) => !mine.some((m) => m.end.place === u.place));
   const rows: Inside = [
-    own("here", { label: HERE }),
+    own("here", { label: here() }),
     ...mine.map((m) =>
       line(m.title, {
         icon: m.icon === "route" ? "map-pin" : m.icon,
@@ -39,7 +41,7 @@ function placeWindow(k: Kept, end: "from" | "to", again: boolean): DrawnWindow {
         send: pick(m.end),
       }),
     ),
-    ...(used.length ? [{ part: "heading" as const, text: "Last used" }] : []),
+    ...(used.length ? [{ part: "heading" as const, text: say("Last used") }] : []),
     ...used.map((u) =>
       line(shortName(u.name), {
         icon: spotIn(u.place) ? "map-pin" : "bus",
@@ -50,16 +52,16 @@ function placeWindow(k: Kept, end: "from" | "to", again: boolean): DrawnWindow {
   ];
   return sheet(
     end,
-    end === "from" ? "From" : "To",
+    end === "from" ? say("From") : say("To"),
     [
       ...["place", "name", "at", "detail"].map((name): Piece => ({ part: "hidden", name, value: "" })),
       {
         part: "suggest",
-        label: "Stop, station or address",
+        label: say("Stop, station or address"),
         name: "q",
         list: "places",
         answers: true,
-        none: "No stop found. Try fewer letters, or pick it on the map.",
+        none: say("No stop found. Try fewer letters, or pick it on the map."),
       },
       list(rows),
     ],
@@ -77,50 +79,69 @@ export function whenWindow(k: Kept, today: string): DrawnWindow {
   const { when, day, time } = k.draft;
   return sheet(
     "when",
-    "When",
+    say("When"),
     [
       {
         part: "choice",
-        label: "When",
+        label: say("When"),
         name: "when",
         wide: true,
         options: [
-          { value: "0", label: "Now" },
-          { value: "leave", label: "Leave at" },
-          { value: "arrive", label: "Arrive by" },
+          { value: "0", label: say("Now") },
+          { value: "leave", label: say("Leave at") },
+          { value: "arrive", label: say("Arrive by") },
         ],
         on: when === "arrive" ? "arrive" : when === "leave" || !k.plan ? "leave" : when,
       },
       own("moment", { day: day && day >= today ? day : today, today, ...(time ? { time } : {}) }),
     ],
-    { form: does("when"), foot: saves("Show the ways") },
+    { form: does("when"), foot: saves(say("Show the ways")) },
   );
 }
 
-const TRAVELS: [TravelKind, string, string][] = [
-  ["train", "Train", "train"],
-  ["metro", "Metro and tram", "metro"],
-  ["bus", "Bus", "bus"],
-  ["ferry", "Ferry", "ship"],
+const travels = (): [TravelKind, string, string][] => [
+  ["train", say("Train"), "train"],
+  ["metro", say("Metro and tram"), "metro"],
+  ["bus", say("Bus"), "bus"],
+  ["ferry", say("Ferry"), "ship"],
 ];
 const CHANGE = [
-  { value: "0", label: "Normal" },
-  { value: "3", label: "3 min more" },
-  { value: "8", label: "8 min more" },
+  {
+    value: "0",
+    get label() {
+      return say("Normal");
+    },
+  },
+  {
+    value: "3",
+    get label() {
+      return say("3 min more");
+    },
+  },
+  {
+    value: "8",
+    get label() {
+      return say("8 min more");
+    },
+  },
 ];
 
 /** What More says of it: "Walk up to 15 min, at most 2 changes". */
 export const travelSays = ({ travel: t }: Kept) =>
-  `Walk up to ${t.walk} min, ${t.changes === 0 ? "no changes" : `at most ${t.changes} ${t.changes === 1 ? "change" : "changes"}`}`;
+  say("Walk up to {n} min, {changes}", {
+    n: t.walk,
+    changes:
+      t.changes === 0 ? say("no changes") : many(t.changes, "at most {n} change", "at most {n} changes"),
+  });
 
 export function howWindow(k: Kept, again = false): DrawnWindow {
   const t = k.travel;
   return sheet(
     "how",
-    "How you travel",
+    say("How you travel"),
     [
       list(
-        TRAVELS.map(([kind, label, icon]) =>
+        travels().map(([kind, label, icon]) =>
           line(label, {
             icon,
             end: { part: "switch", on: !t.off.includes(kind), label, name: `take-${kind}` },
@@ -128,10 +149,10 @@ export function howWindow(k: Kept, again = false): DrawnWindow {
         ),
       ),
       list([
-        line("Walk at most", {
+        line(say("Walk at most"), {
           end: {
             part: "amount",
-            label: "Walking",
+            label: say("Walking"),
             name: "walk",
             value: t.walk,
             step: 5,
@@ -139,91 +160,91 @@ export function howWindow(k: Kept, again = false): DrawnWindow {
             unit: "min",
           },
         }),
-        line("Changes at most", {
-          end: { part: "amount", label: "Changes", name: "changes", value: t.changes, step: 1, min: 0 },
+        line(say("Changes at most"), {
+          end: { part: "amount", label: say("Changes"), name: "changes", value: t.changes, step: 1, min: 0 },
         }),
-        line("Time to change", {
+        line(say("Time to change"), {
           end: {
             part: "select",
-            label: "Time to change",
+            label: say("Time to change"),
             name: "extra",
             small: true,
             options: CHANGE,
             on: String(t.extra),
           },
         }),
-        line("Only step-free", {
-          end: { part: "switch", on: t.stepFree, label: "Only step-free", name: "stepFree" },
+        line(say("Only step-free"), {
+          end: { part: "switch", on: t.stepFree, label: say("Only step-free"), name: "stepFree" },
         }),
       ]),
     ],
-    { form: does("travel", again ? { again: "1" } : {}), foot: saves("Done") },
+    { form: does("travel", again ? { again: "1" } : {}), foot: saves(say("Done")) },
   );
 }
 
 export function countryWindow(k: Kept): DrawnWindow {
-  const of = (code: string) => ({ value: code, label: COUNTRIES[code] ?? code });
+  const of = (code: string) => ({ value: code, label: countrySaid(code) });
   const recent = k.recent.filter((c) => c in COUNTRIES);
   const all = Object.keys(COUNTRIES)
     .filter((c) => !recent.includes(c))
-    .sort((a, b) => (COUNTRIES[a] ?? a).localeCompare(COUNTRIES[b] ?? b));
+    .sort((a, b) => countrySaid(a).localeCompare(countrySaid(b), localeOf(language())));
   return sheet(
     "country",
-    "Country",
+    say("Country"),
     [
       own("countries", {
         send: does("country"),
         name: "country",
-        find: "Search countries",
+        find: say("Search countries"),
         groups: [
           ...(recent.length
             ? [
                 {
-                  title: "Recent",
+                  title: say("Recent"),
                   rows: recent.map((code) => ({
                     ...of(code),
                     icon: "flag",
-                    ...(code in k.live ? { note: k.live[code] ? "Live" : "Timetable" } : {}),
+                    ...(code in k.live ? { note: k.live[code] ? say("Live") : say("Timetable") } : {}),
                     on: code === k.country,
                   })),
                 },
               ]
             : []),
-          { title: "All countries", rows: all.map((code) => ({ ...of(code), on: code === k.country })) },
+          { title: say("All countries"), rows: all.map((code) => ({ ...of(code), on: code === k.country })) },
         ],
       }),
       list(
-        line("Change by itself when I travel", {
+        line(say("Change by itself when I travel"), {
           end: {
             part: "switch",
             on: k.auto,
-            label: "Change by itself",
+            label: say("Change by itself"),
             send: does("country-auto", { on: k.auto ? "" : "1" }),
           },
         }),
       ),
     ],
-    { note: `${Object.keys(COUNTRIES).length} countries`, foot: DONE },
+    { note: many(Object.keys(COUNTRIES).length, "{n} country", "{n} countries"), foot: done() },
   );
 }
 
 /** The six kinds of notification, each with its own switch (I35). */
-const TELLS: [Kind, string, string][] = [
-  ["soon", "Leaves in 5 minutes", "clock"],
-  ["off", "Get off at the next stop", "map-pin"],
-  ["change", "The next two when I change", "arrow-left-right"],
-  ["late", "Late or early", "timer"],
-  ["track", "Another track", "move-to"],
-  ["cancelled", "Cancelled", "x"],
+const tells = (): [Kind, string, string][] => [
+  ["soon", say("Leaves in 5 minutes"), "clock"],
+  ["off", say("Get off at the next stop"), "map-pin"],
+  ["change", say("The next two when I change"), "arrow-left-right"],
+  ["late", say("Late or early"), "timer"],
+  ["track", say("Another track"), "move-to"],
+  ["cancelled", say("Cancelled"), "x"],
 ];
 
 /** `quiet`: the kinds the Person doesn't want. */
 export const tellWindow = (quiet: Kind[]): DrawnWindow =>
   sheet(
     "tell",
-    "A journey you follow",
+    say("A journey you follow"),
     list(
-      TELLS.map(([kind, label, icon]) => {
+      tells().map(([kind, label, icon]) => {
         const on = !quiet.includes(kind);
         return line(label, {
           icon,
@@ -231,5 +252,5 @@ export const tellWindow = (quiet: Kind[]): DrawnWindow =>
         });
       }),
     ),
-    { note: "Only while you follow it", foot: DONE },
+    { note: say("Only while you follow it"), foot: done() },
   );

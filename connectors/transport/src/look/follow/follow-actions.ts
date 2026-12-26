@@ -5,6 +5,7 @@ import type { Following } from "../../data";
 import { over } from "../../follow/follow";
 import { stepOn } from "../../follow/rides";
 import { type Journey, journeyKey, type Leg, minutesBetween, spotOf } from "../../journeys/legs";
+import { say } from "../../words/words";
 import { isSpot, isWalk, PAGE, ridesOf, WAYS } from "../bits";
 import type { Doing } from "../doing";
 import { routePlan } from "../plan/plan-actions";
@@ -39,7 +40,8 @@ async function followedRide(tools: Tools, fields: { key?: string; leg?: string }
   const i = Number(fields.leg);
   const journey = follow?.ran ?? follow?.journey;
   const leg = journey?.legs[i];
-  if (!follow || !journey || follow.key !== fields.key || !leg) throw new ArgError("Plan the journey again.");
+  if (!follow || !journey || follow.key !== fields.key || !leg)
+    throw new ArgError(say("Plan the journey again."));
   return { follow, journey, leg, i };
 }
 
@@ -69,7 +71,7 @@ export const followActions: Record<string, Doing> = {
   /** Only a browser's own push service: the store calls this address while a journey is followed. */
   "push-subscribe": async ({ store }, fields) => {
     const sub = readPushSubscription(fields);
-    if (!sub) throw new ArgError("This browser can't get notifications.");
+    if (!sub) throw new ArgError(say("This browser can't get notifications."));
     await store.addPushSubscription(sub);
     return { redirect: PAGE };
   },
@@ -77,7 +79,7 @@ export const followActions: Record<string, Doing> = {
   "follow-way": async (tools, { way }) => {
     const { plan, draft, country } = await readKept(tools.store, tools.now);
     const journey = plan?.journeys.find((j, i) => journeyKey(j, i) === way);
-    if (!plan || !journey || over({ journey }, tools.now)) throw new ArgError("Plan the journey again.");
+    if (!plan || !journey || over({ journey }, tools.now)) throw new ArgError(say("Plan the journey again."));
     const name = draft.from?.place === plan.fromPlace ? draft.from?.name : plan.from;
     return start(tools, journey, way ?? "", name, plan.country ?? country);
   },
@@ -96,7 +98,7 @@ export const followActions: Record<string, Doing> = {
   "follow-take": async (tools, fields) => {
     const { follow, journey, leg, i } = await followedRide(tools, fields);
     const at = Date.parse(fields.time ?? "");
-    if (Number.isNaN(at)) throw new ArgError("Plan the journey again.");
+    if (Number.isNaN(at)) throw new ArgError(say("Plan the journey again."));
     const end = journey.legs.at(-1);
     const [from, to] = [leg.from.id ?? placeOf(leg.from), end?.to.id ?? placeOf(end?.to)];
     const { travel, travels } = await readKept(tools.store, tools.now);
@@ -109,7 +111,7 @@ export const followActions: Record<string, Doing> = {
       const [first] = ridesOf(j);
       return first && Date.parse(first.from.time) === at && (first.line ?? "") === fields.line;
     });
-    if (!other) throw new ArgError("That one is gone. Look again in a moment.");
+    if (!other) throw new ArgError(say("That one is gone. Look again in a moment."));
     // Its last walk is still theirs when the new one ends at the same stop.
     const legs = [
       ...journey.legs.slice(0, i),
@@ -157,7 +159,7 @@ export const followActions: Record<string, Doing> = {
   /** From the end back to the start, once there. */
   "way-back": async (tools, { key }) => {
     const { follow, draft } = await readKept(tools.store, tools.now);
-    if (!follow || follow.key !== key) throw new ArgError("Plan the journey again.");
+    if (!follow || follow.key !== key) throw new ArgError(say("Plan the journey again."));
     const { legs } = follow.journey;
     const [first, last] = [legs[0]?.from, legs.at(-1)?.to];
     const end = (p: Leg["from"] | Leg["to"] | undefined, name = p?.name ?? "") => ({

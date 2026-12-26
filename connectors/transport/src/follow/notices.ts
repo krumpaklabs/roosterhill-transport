@@ -4,7 +4,8 @@
 import type { Notice } from "@roosterhill/connector";
 import type { Following } from "../data";
 import type { Journey, Leg } from "../journeys/legs";
-import { clockAt } from "../words";
+import { say } from "../words/words";
+import { clockAt } from "../words/written";
 import { called, endOf, nameOf, platform } from "./follow";
 import { laterOnes, type WayOn } from "./next-one";
 import { rideStep, rides, rideToBoard, stepNow, stepOff, stepOn } from "./rides";
@@ -56,15 +57,17 @@ const clock = (r: Ride, iso: string) => clockAt(iso, r.j.legs[0]?.from.tz);
 /** ", then 15:28", with its name when it isn't the same line. */
 const then = (r: Ride, first: Leg, second: Leg | undefined) =>
   second
-    ? `, then ${nameOf(second) === nameOf(first) ? "" : `${nameOf(second)} at `}${clock(r, second.from.time)}`
+    ? `, ${nameOf(second) === nameOf(first) ? say("then {clock}", { clock: clock(r, second.from.time) }) : say("then {name} at {clock}", { name: nameOf(second), clock: clock(r, second.from.time) })}`
     : "";
 
 function cancelled(r: Ride): Said | undefined {
   if (!r.ride.cancelled || r.planned.cancelled || r.told[`cancelled-${r.i}`]) return;
   const [next] = r.later;
-  const instead = next ? `. Next one ${clock(r, next.ride.from.time)}, arrive ${clock(r, next.arrives)}` : "";
+  const instead = next
+    ? `. ${say("Next one {clock}, arrive {arrives}", { clock: clock(r, next.ride.from.time), arrives: clock(r, next.arrives) })}`
+    : "";
   return {
-    title: `${nameOf(r.ride)} is cancelled`,
+    title: say("{name} is cancelled", { name: nameOf(r.ride) }),
     body: `${called(r.ride.from.name)}, ${clock(r, r.ride.from.time)}${instead}`,
     value: 1,
   };
@@ -77,10 +80,14 @@ function off(r: Ride): Said | undefined {
   const walk = j.legs[i + 1];
   const after = j.legs.slice(i + 1).find((l) => l.mode !== "WALK");
   const to = after ? (platform(after) ?? nameOf(after)) : endOf(j);
-  const on = walk?.mode === "WALK" ? `, then walk ${Math.max(1, walk.minutes)} min to ${to}` : "";
+  const on =
+    walk?.mode === "WALK" ? [say("then walk {n} min to {to}", { n: Math.max(1, walk.minutes), to })] : [];
   return {
-    title: "Get off at the next stop",
-    body: `${called(ride.to.name)} at ${clock(r, ride.to.time)}${on}`,
+    title: say("Get off at the next stop"),
+    body: [
+      say("{stop} at {clock}", { stop: called(ride.to.name), clock: clock(r, ride.to.time) }),
+      ...on,
+    ].join(", "),
     value: 1,
   };
 }
@@ -91,8 +98,12 @@ function track(r: Ride): Said | undefined {
   if (ride.cancelled || was === undefined || !ride.from.track || ride.from.track === was) return;
   const before = platform({ ...ride, from: { ...ride.from, track: String(was) } });
   return {
-    title: `${nameOf(ride)} now leaves from ${platform(ride)}`,
-    body: `${called(ride.from.name)}, ${clock(r, ride.from.time)}, was ${before}`,
+    title: say("{name} now leaves from {platform}", { name: nameOf(ride), platform: platform(ride) ?? "" }),
+    body: say("{stop}, {clock}, was {before}", {
+      stop: called(ride.from.name),
+      clock: clock(r, ride.from.time),
+      before: before ?? "",
+    }),
     value: ride.from.track,
   };
 }
@@ -102,11 +113,16 @@ function late(r: Ride): Said | undefined {
   const delay = ride.delayMin ?? 0;
   const was = Number(r.told[`late-${r.i}`] ?? r.planned.delayMin ?? 0);
   if (ride.cancelled || !ride.live || Math.abs(delay - was) < LATER) return;
-  const how =
-    delay >= 1 ? `is ${delay} min late` : delay <= -1 ? `leaves ${-delay} min early` : "is on time again";
+  const name = nameOf(ride);
+  const title =
+    delay >= 1
+      ? say("{name} is {n} min late", { name, n: delay })
+      : delay <= -1
+        ? say("{name} leaves {n} min early", { name, n: -delay })
+        : say("{name} is on time again", { name });
   return {
-    title: `${nameOf(ride)} ${how}`,
-    body: `${called(ride.from.name)}, now ${clock(r, ride.from.time)}`,
+    title,
+    body: say("{stop}, now {clock}", { stop: called(ride.from.name), clock: clock(r, ride.from.time) }),
     value: delay,
   };
 }
@@ -117,13 +133,22 @@ function change(r: Ride): Said | undefined {
   const { ride } = r;
   const leaves = ms(ride.from.time);
   const here = called(ride.from.name);
-  const gone = ride.cancelled ? "is cancelled" : leaves < r.now.getTime() ? "has left" : undefined;
+  const gone = ride.cancelled || leaves < r.now.getTime();
+  const [name, at] = [nameOf(ride), clock(r, ride.from.time)];
   const [first, second] = [...(gone ? [] : [ride]), ...r.later.map((w) => w.ride)];
   if (!first)
-    return { title: `${nameOf(ride)} ${gone}`, body: `${here}, ${clock(r, ride.from.time)}`, value: 1 };
-  const what = gone ? `the ${clock(r, ride.from.time)} ${gone}` : undefined;
+    return {
+      title: ride.cancelled ? say("{name} is cancelled", { name }) : say("{name} has left", { name }),
+      body: `${here}, ${at}`,
+      value: 1,
+    };
+  const what =
+    gone &&
+    (ride.cancelled
+      ? say("the {clock} is cancelled", { clock: at })
+      : say("the {clock} has left", { clock: at }));
   return {
-    title: `${nameOf(first)} at ${clock(r, first.from.time)}${then(r, first, second)}`,
+    title: `${say("{name} at {clock}", { name: nameOf(first), clock: clock(r, first.from.time) })}${then(r, first, second)}`,
     body: [here, platform(first), what].filter(Boolean).join(", "),
     value: 1,
     also: leaves - r.now.getTime() <= JUST_SAID_MS ? { [`soon-${r.i}`]: leaves } : undefined,
@@ -140,7 +165,10 @@ function soon(r: Ride): Said | undefined {
   if (said !== undefined && leaves - Number(said) < SOON_MS) return;
   const minutes = Math.round(left / MINUTE);
   return {
-    title: `${nameOf(ride)} leaves ${minutes < 1 ? "now" : `in ${minutes} min`}`,
+    title:
+      minutes < 1
+        ? say("{name} leaves now", { name: nameOf(ride) })
+        : say("{name} leaves in {n} min", { name: nameOf(ride), n: minutes }),
     body: `${called(ride.from.name)}, ${clock(r, ride.from.time)}${then(r, ride, r.later[0]?.ride)}`,
     value: leaves,
   };

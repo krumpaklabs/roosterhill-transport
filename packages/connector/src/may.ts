@@ -2,6 +2,8 @@
 // in plain words and puts each of its tools under one; the Person sets each line, and the Hub enforces it.
 
 import type { JsonSchema } from "./index";
+import type { Language } from "./words/language";
+import { say } from "./words/shared";
 
 /**
  * What a tool does, so that an assistant's app knows too: only looks, changes something of the Person's own, deletes or
@@ -31,6 +33,24 @@ export type MayLine = {
 /** A Connector's lines by name, in the order they are shown. */
 export type MayLines<Line extends string = string> = Record<Line, MayLine>;
 
+/** The line of what other people get to see. */
+export const SHARES = {
+  get says() {
+    return say("Anything others can see");
+  },
+  icon: "users",
+  start: "ask",
+} satisfies MayLine;
+
+/** The line of the tools that delete. */
+export const DELETES = {
+  get says() {
+    return say("Delete|what an assistant may");
+  },
+  icon: "trash-2",
+  start: "ask",
+} satisfies MayLine;
+
 /** What a tool says about itself for its guardrail. Both are required, so a new tool can't forget them. */
 export type Guarded<Line extends string = string> = {
   /** The line of the Connector's guardrails (`may()`) it falls under. */
@@ -59,7 +79,7 @@ export const stricter = (a: May, b: May): May =>
  * Whom the Hub asks one Connector for on behalf of another: the Person, and on an Agent's call the guardrails that are on
  * Allow, by Connector. Absent when the Person asks themselves, on a page.
  */
-export type Asker = { email: string; may?: Record<string, string[]> };
+export type Asker = { email: string; language?: Language; may?: Record<string, string[]> };
 
 /** Whether that falls under a line that is on Allow there; what the Person does themselves on a page always does. */
 export const agentMay = (asker: Asker, connector: string, line: string): boolean =>

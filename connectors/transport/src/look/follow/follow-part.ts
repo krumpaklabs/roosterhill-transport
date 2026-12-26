@@ -4,7 +4,8 @@ import type { Followed } from "@roosterhill/connector/own/transport";
 import type { Following, PageData } from "../../data";
 import { endOf } from "../../follow/follow";
 import type { Journey } from "../../journeys/legs";
-import { shortName } from "../../words";
+import { many, say } from "../../words/words";
+import { shortName } from "../../words/written";
 import { closes, does, nameOf, own, ridesOf, sends, sheet, zone } from "../bits";
 import { stopTimes } from "../saved/departure-window";
 import { stepsFor } from "./steps";
@@ -25,14 +26,14 @@ export function followedNow(
   const phone: Piece | undefined = notify && {
     part: "switch",
     on: notify.on,
-    label: "Notify me",
+    label: say("Notify me"),
     // Off is for the phone it is pressed on.
     send: does("follow-notify", { endpoint: "" }),
     push: { key: notify.key, subscribe: "push-subscribe" },
   };
   return {
     key: f.key,
-    title: `To ${endOf(f.journey)}`,
+    title: say("To {end}", { end: endOf(f.journey) }),
     step: Math.min(f.step, steps.length - 1),
     at: f.at,
     action: "follow-step",
@@ -53,10 +54,12 @@ export function stopsWindow(id: string, j: Journey, now?: Date): DrawnWindow {
   const n = rides.reduce((sum, l) => sum + l.stops.length + 1, 0);
   return sheet(
     id,
-    n === 1 ? "1 stop" : `${n} stops`,
+    many(n, "{n} stop", "{n} stops"),
     own("stops", {
       groups: rides.map((l) => ({
-        ...(rides.length > 1 ? { title: `${nameOf(l)} to ${shortName(l.to.name)}` } : {}),
+        ...(rides.length > 1
+          ? { title: say("{name} to {headsign}", { name: nameOf(l), headsign: shortName(l.to.name) }) }
+          : {}),
         stops: stopTimes(l, zone(j), now),
       })),
     }),
@@ -67,10 +70,13 @@ export const followWindows = (f: Following, now: Date): DrawnWindow[] => [
   stopsWindow(ALL, f.journey, now),
   sheet(
     STOPPING,
-    "Stop following?",
-    { part: "note", children: "You get no more messages about this journey." },
+    say("Stop following?"),
+    { part: "note", children: say("You get no more messages about this journey.") },
     {
-      foot: [closes("Keep following"), sends("Stop", does("follow-stop", { key: f.key }), { kind: "main" })],
+      foot: [
+        closes(say("Keep following")),
+        sends(say("Stop"), does("follow-stop", { key: f.key }), { kind: "main" }),
+      ],
     },
   ),
 ];

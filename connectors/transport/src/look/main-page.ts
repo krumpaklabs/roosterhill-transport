@@ -1,13 +1,14 @@
 // The Transport page: the map to plan on or the journey followed, the stops and routes kept, and the windows of it all.
 import type { DrawnPage, DrawnWindow, Inside, Piece } from "@roosterhill/connector";
-import { COUNTRIES } from "../countries";
+import { countrySaid } from "../countries";
 import type { PageData, Soon, StopBoard } from "../data";
 import type { Journey } from "../journeys/legs";
 import { loadPage, MAX_STOPS } from "../load";
 import { type Departure, type Leaves, SOURCES_URL } from "../services/transitous";
 import { kindOf, RAIL } from "../stations/lines";
 import type { SavedStop } from "../store";
-import { clockAt } from "../words";
+import { say } from "../words/words";
+import { clockAt } from "../words/written";
 import { dayIn, does, fare, line, own, sheet } from "./bits";
 import { followedNow, followWindows } from "./follow/follow-part";
 import { mapPart } from "./map/map-part";
@@ -22,16 +23,19 @@ import {
 } from "./plan/places-windows";
 import { bestOf, type Tools } from "./plan/plans";
 import { type Kept, planned } from "./read";
+import { addStopWindow, nearWindow } from "./saved/add-stop";
 import { departureWindow, rideFrom } from "./saved/departure-window";
 import { disruptionWindows, routesArea, routeWindow, routeWindows } from "./saved/routes-area";
-import { addStopWindow, boardWindows, keptStopWindows, nearWindow } from "./saved/stop-windows";
+import { boardWindows, keptStopWindows } from "./saved/stop-windows";
 import { type StopNow, stopsArea, wanted } from "./saved/stops-area";
 
 /** Said once when the country's live times are gone, so nobody waits for a train that runs late. */
 const FROM_TIMETABLE: Piece = {
   part: "status",
   icon: "triangle-alert",
-  children: "No live times now. These are from the timetable.",
+  get children() {
+    return say("No live times now. These are from the timetable.");
+  },
 };
 
 /** Each kept stop with its lines as the Person wants to see them; a tap opens the vehicle's window. */
@@ -105,9 +109,9 @@ async function runWindow(
     });
   if (!dep)
     return [
-      sheet("run", run.line || "Departure", {
+      sheet("run", run.line || say("Departure"), {
         part: "note",
-        children: "No times right now. Try again in a moment.",
+        children: say("No times right now. Try again in a moment."),
       }),
     ];
   const same = (d: Departure) =>
@@ -144,27 +148,31 @@ async function lostLive(k: Kept, boards: StopBoard[], { store }: Tools) {
 }
 
 const more = (k: Kept): Inside => [
-  line("Disruptions", {
+  line(say("Disruptions"), {
     icon: "triangle-alert",
-    note: "Look up your routes now",
+    note: say("Look up your routes now"),
     send: does("disruptions"),
   }),
-  line("Close to you", { icon: "map-pin", note: "Stops you can walk to", href: "#near" }),
-  { part: "heading", text: "Set up" },
-  line("Your routes", { icon: "shopping-bag", note: String(k.routes.length), href: "#routes" }),
-  line("Country", { icon: "globe", note: COUNTRIES[k.country ?? ""] ?? "Not chosen", href: "#country" }),
-  line("How you travel", { icon: "walk", note: travelSays(k), href: "#how" }),
-  line("A journey you follow", { icon: "bell", note: "What to be told on the way", href: "#tell" }),
+  line(say("Close to you"), { icon: "map-pin", note: say("Stops you can walk to"), href: "#near" }),
+  { part: "heading", text: say("Set up") },
+  line(say("Your routes"), { icon: "shopping-bag", note: String(k.routes.length), href: "#routes" }),
+  line(say("Country"), {
+    icon: "globe",
+    note: k.country ? countrySaid(k.country) : say("Not chosen"),
+    href: "#country",
+  }),
+  line(say("How you travel"), { icon: "walk", note: travelSays(k), href: "#how" }),
+  line(say("A journey you follow"), { icon: "bell", note: say("What to be told on the way"), href: "#tell" }),
 ];
 
-const FOOT: Piece = {
+const foot = (): Piece => ({
   part: "note",
   children: [
-    "Data: ",
+    say("Data: "),
     { part: "words", label: "Transitous", href: SOURCES_URL },
-    ", NS. Map: OpenStreetMap.",
+    `, NS. ${say("Map: {source}.", { source: "OpenStreetMap" })}`,
   ],
-};
+});
 
 /** The map with the journey followed, else to plan on with the plan made last. */
 function mapOf(k: Kept, d: PageData): Piece {
@@ -201,7 +209,7 @@ export async function mainPage(k: Kept, tools: Tools): Promise<DrawnPage> {
   const today = dayIn(now, tz);
   const stops = stopsNow(k.stops, d.boards, d.soon);
   return {
-    title: "Transport",
+    title: say("Transport"),
     more: more(k),
     children: [
       mapOf(k, d),
@@ -212,7 +220,7 @@ export async function mainPage(k: Kept, tools: Tools): Promise<DrawnPage> {
         kind: "lead",
         columns: [[stopsArea(k, stops, d.boards.length, d)], [routesArea(k.routes)]],
       },
-      FOOT,
+      foot(),
       own("country-follows", { on: k.auto, now: k.country ?? "", list: "near", send: does("country") }),
     ],
     windows: [

@@ -4,8 +4,9 @@ import type { FollowedStep, StepMark } from "@roosterhill/connector/own/transpor
 import { called, endOf, platform } from "../../follow/follow";
 import { laterOnes, type NextOnes, type WayOn } from "../../follow/next-one";
 import { type Journey, type Leg, minutesBetween, spotOf } from "../../journeys/legs";
-import { clockAt, shortName } from "../../words";
-import { changes, does, HERE, isLate, isWalk, long, markOf, nameOf, ridesOf } from "../bits";
+import { say } from "../../words/words";
+import { clockAt, shortName } from "../../words/written";
+import { changes, does, isHere, isLate, isWalk, long, markOf, nameOf, ridesOf } from "../bits";
 
 const MINUTE = 60_000;
 /** A step is over by the Person's location only this close to its time: a journey can pass its end earlier on. */
@@ -36,12 +37,17 @@ const back = (iso: string, by: number) => new Date(ms(iso) - by).toISOString();
 const walkIn = (l: Leg | undefined) => (l && isWalk(l) ? Math.max(1, l.minutes) : 0);
 const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 const onTrack = (l: Leg) => (platform(l) ? `${nameOf(l)}, ${platform(l)}` : nameOf(l));
-/** "from track 3, ", for before when it arrives. */
-const fromTrack = (l: Leg) => (platform(l) ? ` from ${platform(l)}` : "");
+
+const walksTo = (track: string | undefined, n: number) =>
+  track ? say("{n} min walk to {track}", { n, track }) : say("{n} min walk", { n });
 
 /** "Leave home", "Leave Damrak 1", or only "Leave now". */
 const leaving = (start: string | undefined) =>
-  !start || start === HERE ? "Leave now" : `Leave ${/^home$/i.test(start) ? "home" : shortName(start)}`;
+  !start || isHere(start)
+    ? say("Leave now")
+    : /^home$/i.test(start)
+      ? say("Leave home")
+      : say("Leave {stop}", { stop: shortName(start) });
 
 export function stepsFor(f: Following, now: Date): FollowedStep[] {
   const { journey: j, planned, next = [] } = f;
@@ -54,7 +60,8 @@ export function stepsFor(f: Following, now: Date): FollowedStep[] {
   const rides = legs.flatMap((l, i) => (isWalk(l) ? [] : [{ l, i }]));
   const lastRide = rides.at(-1)?.l;
   const late = (lastRide?.live && minutesBetween(lastRide.to.due, lastRide.to.time)) || 0;
-  const arrive = `Arrive ${end.time}${lastRide?.live ? (late > 0 ? `, ${late} min late` : ", on time") : ""}`;
+  const onTime = lastRide?.live ? [late > 0 ? say("{n} min late", { n: late }) : say("on time")] : [];
+  const arrive = [say("Arrive {clock}", { clock: end.time }), ...onTime].join(", ");
 
   /** What is still to come after ride `k`: each change, each ride, the walk at the end, and the end. */
   const ahead = (k: number): FollowedStep["ahead"] => [
@@ -62,15 +69,24 @@ export function stepsFor(f: Following, now: Date): FollowedStep[] {
       const before = rides[k + n]?.l;
       const change = before && {
         mark: { icon: "arrow-left-right" } as StepMark,
-        text: `Change at ${called(before.to.name)}`,
+        text: say("Change at {stop}", { stop: called(before.to.name) }),
         time: clock(before.to.time),
       };
       const walk = walkIn(legs[i - 1]);
-      const by = walk && !n && change ? { ...change, text: `${change.text}, ${walk} min walk` } : change;
+      const by =
+        walk && !n && change
+          ? { ...change, text: `${change.text}, ${say("{n} min walk", { n: walk })}` }
+          : change;
       return [...(by ? [by] : []), { mark: markOf(l), text: onTrack(l), time: clock(l.from.time) }];
     }),
     ...(isWalk(last) && rides.length
-      ? [{ mark: { icon: "walk" }, text: `Walk ${walkIn(last)} min`, time: clock(last.from.time) }]
+      ? [
+          {
+            mark: { icon: "walk" },
+            text: say("Walk {n} min", { n: walkIn(last) }),
+            time: clock(last.from.time),
+          },
+        ]
       : []),
     end,
   ];
@@ -78,12 +94,21 @@ export function stepsFor(f: Following, now: Date): FollowedStep[] {
   /** A ride later in the journey that goes wrong, said under the title from step to step. */
   const trouble = (k: number): Pick<FollowedStep, "sub" | "warn"> | undefined => {
     const gone = rides.slice(k).find(({ l }) => l.cancelled)?.l;
-    if (gone) return { sub: `${nameOf(gone)} at ${clock(gone.from.time)} is cancelled`, warn: true };
+    if (gone)
+      return {
+        sub: say("{name} at {clock} is cancelled", { name: nameOf(gone), clock: clock(gone.from.time) }),
+        warn: true,
+      };
     const missed = rides.slice(k).find(({ l, i }, n) => {
       const before = rides[k + n - 1]?.l;
       return before && ms(before.to.time) + walkIn(legs[i - 1]) * MINUTE > ms(l.from.time);
     })?.l;
-    return missed && { sub: `You may miss ${nameOf(missed)} at ${clock(missed.from.time)}`, warn: true };
+    return (
+      missed && {
+        sub: say("You may miss {name} at {clock}", { name: nameOf(missed), clock: clock(missed.from.time) }),
+        warn: true,
+      }
+    );
   };
 
   const box = (w: WayOn, title: string, note: string) => ({
@@ -102,36 +127,51 @@ export function stepsFor(f: Following, now: Date): FollowedStep[] {
     const over = start && way.length > 1 ? { over: { at: start, from: back(l.from.time, MINUTE), way } } : {};
     const [one, two] = laterOnes(next, i, l, now);
     const rest = { sub: arrive, ...trouble(k), ahead: ahead(k), until: l.from.time, ...over };
-    const arrives = (w: WayOn) => `arrive ${clock(w.arrives)}`;
-    const leaves = (w: WayOn) => `${clock(w.ride.from.time)}${fromTrack(w.ride)}, ${arrives(w)}`;
-    const nextOne = one ? { next: box(one, "Next one", leaves(one)) } : {};
+    const arrives = (w: WayOn) => say("arrive {clock}", { clock: clock(w.arrives) });
+    const leaves = (w: WayOn) => {
+      const [at, track] = [clock(w.ride.from.time), platform(w.ride)];
+      return `${track ? say("{clock} from {track}", { clock: at, track }) : at}, ${arrives(w)}`;
+    };
+    const nextOne = one ? { next: box(one, say("Next one"), leaves(one)) } : {};
 
     if (l.cancelled) {
       if (!one)
         return {
           ...rest,
           mark: { icon: "triangle-alert", tone: "bad" },
-          title: `${nameOf(l)} is cancelled`,
-          note: "Nothing later was found",
-          instead: { label: "Find another way", send: does("follow-again", { key: f.key, leg: String(i) }) },
+          title: say("{name} is cancelled", { name: nameOf(l) }),
+          note: say("Nothing later was found"),
+          instead: {
+            label: say("Find another way"),
+            send: does("follow-again", { key: f.key, leg: String(i) }),
+          },
         };
       const more = minutesBetween(j.end, one.arrives) ?? 0;
       const named =
         nameOf(one.ride) === nameOf(l)
-          ? `${nameOf(one.ride)} at ${clock(one.ride.from.time)}`
+          ? say("{name} at {clock}", { name: nameOf(one.ride), clock: clock(one.ride.from.time) })
           : nameOf(one.ride);
       return {
         ...rest,
-        sub: `Arrive ${clock(one.arrives)}${more > 0 ? `, ${more} min later` : ""}`,
+        sub: [
+          say("Arrive {clock}", { clock: clock(one.arrives) }),
+          ...(more > 0 ? [say("{n} min later", { n: more })] : []),
+        ].join(", "),
         warn: false,
         mark: markOf(one.ride),
-        title: `Take the ${named}`,
-        note: capital([platform(one.ride), `the ${nameOf(l)} is cancelled`].filter(Boolean).join(", ")),
+        title: say("Take the {named}", { named }),
+        note: capital(
+          [platform(one.ride), say("the {name} is cancelled", { name: nameOf(l) })]
+            .filter(Boolean)
+            .join(", "),
+        ),
         until: one.ride.from.time,
-        ...(two ? { next: box(two, `Or ${nameOf(two.ride)}`, capital(arrives(two))) } : {}),
+        ...(two
+          ? { next: box(two, say("Or {name}", { name: nameOf(two.ride) }), capital(arrives(two))) }
+          : {}),
         ahead: [{ ...end, time: clock(one.arrives) }],
         instead: {
-          label: "Take this one",
+          label: say("Take this one"),
           send: does("follow-take", {
             key: f.key,
             leg: String(i),
@@ -149,11 +189,14 @@ export function stepsFor(f: Following, now: Date): FollowedStep[] {
       if (walk > spare || spare < 0)
         return {
           ...rest,
-          sub: `Arrive ${end.time}, if you make it`,
+          sub: say("Arrive {clock}, if you make it", { clock: end.time }),
           warn: false,
           mark: { icon: "triangle-alert", tone: "now" },
-          title: `You may miss the ${clock(l.from.time)}`,
-          note: `${Math.max(0, spare)} min to change${walk ? `, ${walk} min walk${platform(l) ? ` to ${platform(l)}` : ""}` : ""}`,
+          title: say("You may miss the {clock}", { clock: clock(l.from.time) }),
+          note: [
+            say("{n} min to change", { n: Math.max(0, spare) }),
+            ...(walk ? [walksTo(platform(l), walk)] : []),
+          ].join(", "),
           ...nextOne,
         };
     }
@@ -161,9 +204,14 @@ export function stepsFor(f: Following, now: Date): FollowedStep[] {
       return {
         ...rest,
         mark: { icon: "triangle-alert", tone: "now" },
-        title: `Now from ${platform(l)}`,
-        note: `Was ${platform({ ...l, from: { ...l.from, track: was } })}`,
-        ahead: [{ mark: markOf(l), text: `${nameOf(l)} leaves`, time: clock(l.from.time) }, ...ahead(k)],
+        title: say("Now from {platform}", { platform: platform(l) ?? "" }),
+        note: say("Was {platform}", {
+          platform: platform({ ...l, from: { ...l.from, track: was } }) ?? "",
+        }),
+        ahead: [
+          { mark: markOf(l), text: say("{name} leaves", { name: nameOf(l) }), time: clock(l.from.time) },
+          ...ahead(k),
+        ],
         ...nextOne,
       };
     if (before) {
@@ -171,15 +219,21 @@ export function stepsFor(f: Following, now: Date): FollowedStep[] {
       return {
         ...rest,
         mark: { icon: "arrow-left-right", tone: "now" },
-        title: `Change at ${called(before.to.name)}`,
+        title: say("Change at {stop}", { stop: called(before.to.name) }),
         note: walk
-          ? `Walk${to ? ` to ${to}` : ""}, ${walk} min`
+          ? to
+            ? say("Walk to {to}, {n} min", { to, n: walk })
+            : say("Walk {n} min", { n: walk })
           : to
-            ? `Stay for ${to}`
-            : `${nameOf(l)} at ${clock(l.from.time)}`,
+            ? say("Stay for {to}", { to })
+            : say("{name} at {clock}", { name: nameOf(l), clock: clock(l.from.time) }),
         ahead: walk
           ? [
-              { mark: { icon: "walk" }, text: `Walk${to ? ` to ${to}` : ""}`, time: `${walk} min` },
+              {
+                mark: { icon: "walk" },
+                text: to ? say("Walk to {to}", { to }) : say("Walk"),
+                time: `${walk} min`,
+              },
               ...ahead(k),
             ]
           : ahead(k),
@@ -188,7 +242,9 @@ export function stepsFor(f: Following, now: Date): FollowedStep[] {
           title: `${nameOf(l)} ${clock(l.from.time)}${to ? `, ${to}` : ""}`,
           ...(one
             ? {
-                note: `Then ${clock(one.ride.from.time)}${platform(one.ride) ? `, ${platform(one.ride)}` : ""}`,
+                note: say("Then {when}", {
+                  when: [clock(one.ride.from.time), platform(one.ride)].filter(Boolean).join(", "),
+                }),
               }
             : {}),
         },
@@ -203,17 +259,19 @@ export function stepsFor(f: Following, now: Date): FollowedStep[] {
       return {
         ...rest,
         mark: markOf(l),
-        title: `${nameOf(l)} leaves ${clock(l.from.time)}`,
-        note: [platform(l) && capital(platform(l) as string), `${l.delayMin} min late`]
+        title: say("{name} leaves {clock}", { name: nameOf(l), clock: clock(l.from.time) }),
+        note: [platform(l) && capital(platform(l) as string), say("{n} min late", { n: l.delayMin ?? 0 })]
           .filter(Boolean)
           .join(", "),
-        ...(quicker ? { next: box(quicker, `Quicker: ${nameOf(quicker.ride)}`, leaves(quicker)) } : nextOne),
+        ...(quicker
+          ? { next: box(quicker, say("Quicker: {name}", { name: nameOf(quicker.ride) }), leaves(quicker)) }
+          : nextOne),
       };
     }
     return {
       ...rest,
       mark: markOf(l),
-      title: `${nameOf(l)} leaves`,
+      title: say("{name} leaves", { name: nameOf(l) }),
       note: platform(l) ? capital(platform(l) as string) : `${called(l.from.name)}, ${clock(l.from.time)}`,
       ...nextOne,
     };
@@ -230,7 +288,7 @@ export function stepsFor(f: Following, now: Date): FollowedStep[] {
       sub: arrive,
       ...trouble(k + 1),
       mark: markOf(l),
-      title: `Get off at ${called(l.to.name)}`,
+      title: say("Get off at {stop}", { stop: called(l.to.name) }),
       note: track || clock(l.to.time),
       until: l.to.time,
       calls: [...l.stops.map((x) => x.arrives ?? x.time), l.to.time],
@@ -249,7 +307,11 @@ export function stepsFor(f: Following, now: Date): FollowedStep[] {
       ...trouble(0),
       mark: markOf(first),
       title: leaving(f.start),
-      note: `At ${clock(j.start)}, walk ${walkIn(legs[0])} min to ${called(first.from.name)}`,
+      note: say("At {clock}, walk {n} min to {stop}", {
+        clock: clock(j.start),
+        n: walkIn(legs[0]),
+        stop: called(first.from.name),
+      }),
       until: j.start,
       ahead: [{ mark: markOf(first), text: onTrack(first), time: clock(first.from.time) }, ...ahead(0)],
       ...(at ? { over: { at, from: back(first.from.time, THERE_MS) } } : {}),
@@ -260,21 +322,21 @@ export function stepsFor(f: Following, now: Date): FollowedStep[] {
     steps.push({
       sub: arrive,
       mark: { icon: "walk", tone: "now" },
-      title: `Walk to ${endOf(j)}`,
-      note: `${walkIn(last)} min, there at ${end.time}`,
+      title: say("Walk to {to}", { to: endOf(j) }),
+      note: say("{n} min, there at {clock}", { n: walkIn(last), clock: end.time }),
       until: last.to.time,
       ahead: [],
       ...(at ? { over: { at, from: last.from.time } } : {}),
     });
   }
   steps.push({
-    head: "You are there",
-    sub: `${end.time}${lastRide?.live ? (late > 0 ? `, ${late} min late` : ", on time") : ""}`,
+    head: say("You are there"),
+    sub: [end.time, ...onTime].join(", "),
     mark: { icon: "check", tone: "good" },
     title: endOf(j),
-    note: `${long(j.minutes)}, ${j.transfers ? changes(j) : "no changes"}`,
+    note: `${long(j.minutes)}, ${j.transfers ? changes(j) : say("no changes")}`,
     ahead: [],
-    instead: { label: "The way back", send: does("way-back", { key: f.key }) },
+    instead: { label: say("The way back"), send: does("way-back", { key: f.key }) },
   });
   return steps;
 }

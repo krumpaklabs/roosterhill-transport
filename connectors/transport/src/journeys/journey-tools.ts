@@ -12,7 +12,8 @@ import { troubleOf } from "../look/saved/trouble";
 import { type Departure, SOURCES_URL, type Transitous } from "../services/transitous";
 import { kindOf } from "../stations/lines";
 import type { transportStoreFor } from "../store";
-import { clockAt } from "../words";
+import { say } from "../words/words";
+import { clockAt } from "../words/written";
 import type { Journey } from "./legs";
 import { journeyKey } from "./legs";
 import { resolvePlace } from "./places";
@@ -78,7 +79,8 @@ async function ends({ store, planner }: Asking, args: Args) {
   /** The Person's own name for a place: a route's end. */
   const own = (place: string) => known.find((e) => e.place === place)?.name;
   const called = (asked: string, end: typeof from, leg: string | undefined) =>
-    own(end.place) ?? (CODE.test(end.name) ? (leg ?? "that place") : CODE.test(asked) ? end.name : asked);
+    own(end.place) ??
+    (CODE.test(end.name) ? (leg ?? say("that place")) : CODE.test(asked) ? end.name : asked);
   const names = (j: Journey | undefined): Asked => ({
     from: own(from.place) ?? a,
     to: own(to.place) ?? b,
@@ -104,7 +106,8 @@ export async function planJourney(asking: Asking, args: Args): Promise<ToolResul
   const answer = ok({ from: from.name, to: to.name, journeys: journeys.map(inWords), source: SOURCES_URL });
   if (!first) return { ...answer, card: noWayCard(names(undefined)) };
   const clock = at && clockAt(at.toISOString(), first.legs[0]?.from.tz);
-  const when = clock && (args.arrive_by === true ? `there by ${clock}` : `after ${clock}`);
+  const when =
+    clock && (args.arrive_by === true ? say("there by {clock}", { clock }) : say("after {clock}", { clock }));
   const card =
     args.all === true
       ? waysCard(names(first), journeys, when)

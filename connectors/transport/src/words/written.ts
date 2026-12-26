@@ -1,5 +1,8 @@
 // The page's and the chat cards' words: times, lengths, prices and stops' names.
-import { KINDS, kindOf } from "./stations/lines";
+
+import { inEuros } from "@roosterhill/connector/euros";
+import { numeral } from "@roosterhill/connector/words";
+import { KINDS, kindOf, kindSaid } from "../stations/lines";
 
 /** A time as the stop's own clock shows it (08:12). */
 export function clockAt(iso: string, tz?: string) {
@@ -20,7 +23,7 @@ export function clockAt(iso: string, tz?: string) {
 export function modesText(modes: string[] | undefined): string | undefined {
   const words = new Set((modes ?? []).map(kindOf));
   const order = KINDS.filter((k) => k !== "Other" && words.has(k));
-  return order.length ? order.join(", ") : undefined;
+  return order.length ? order.map(kindSaid).join(", ") : undefined;
 }
 
 /** A stop's town and what stops there, for the line under its name: "Amsterdam · Tram, Bus". */
@@ -35,4 +38,5 @@ export const shortName = (name: string, of?: string) => {
 };
 
 /** €8.70: a price in whole cents, as the Netherlands writes it on a ticket. */
-export const euros = (cents: number) => `€${(cents / 100).toFixed(2)}`;
+export const euros = (cents: number) =>
+  inEuros(numeral(cents / 100, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }));

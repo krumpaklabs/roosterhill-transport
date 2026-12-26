@@ -2,6 +2,7 @@
 // they are, so what comes back is exactly what went.
 
 import type { Deleted } from "../index";
+import { say } from "../words/shared";
 
 export const UNDO_MS = 7 * 86_400_000;
 
@@ -23,9 +24,10 @@ export type Binned = Shown & {
   rows: { table: string; row: Record<string, string | number | null> }[];
 };
 
-const TAKEN = "Something with that name is there now. Rename or delete it first, then restore this.";
-const PART = "What this belongs to was deleted too. Restore that first.";
-const GONE = "That can't be restored any more.";
+const taken = () =>
+  say("Something with that name is there now. Rename or delete it first, then restore this.");
+const partGone = () => say("What this belongs to was deleted too. Restore that first.");
+const gone = () => say("That can't be restored any more.");
 
 /** What an Agent is told after a delete, to pass on. */
 export const CAN_COME_BACK = "The Person can bring it back for 7 days, in Settings under Recently deleted.";
@@ -148,9 +150,10 @@ export const bin = {
         now - UNDO_MS,
       )
       .toArray()[0];
-    if (!kept) return GONE;
+    if (!kept) return gone();
     const part = kept.part ? (JSON.parse(kept.part) as { table: string; id: number }) : null;
-    if (part && !sql.exec(`SELECT 1 FROM ${part.table} WHERE id = ?`, part.id).toArray().length) return PART;
+    if (part && !sql.exec(`SELECT 1 FROM ${part.table} WHERE id = ?`, part.id).toArray().length)
+      return partGone();
     try {
       storage.transactionSync(() => {
         for (const row of sql
@@ -170,7 +173,7 @@ export const bin = {
         sql.exec("DELETE FROM deleted WHERE id = ?", Number(id));
       });
     } catch (error) {
-      if (/UNIQUE constraint/.test(String(error))) return TAKEN;
+      if (/UNIQUE constraint/.test(String(error))) return taken();
       throw error;
     }
     return null;

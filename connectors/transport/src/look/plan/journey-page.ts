@@ -1,9 +1,11 @@
 // One journey: when to leave, its steps, what to take when it is missed, and its way on the map.
 import type { DrawnPage, DrawnWindow, Piece } from "@roosterhill/connector";
+import { numeral } from "@roosterhill/connector/words";
 import { endOf, liveJourney } from "../../follow/follow";
 import type { Journey, Leg } from "../../journeys/legs";
 import { journeyKey } from "../../journeys/legs";
-import { shortName } from "../../words";
+import { say } from "../../words/words";
+import { shortName } from "../../words/written";
 import {
   area,
   big,
@@ -43,9 +45,9 @@ import { wayRow } from "./ways-list";
 const LATER = 2;
 
 const onFoot = (l: Leg) => {
-  const m = `Walk ${Math.max(1, l.minutes)} min`;
+  const m = say("Walk {n} min", { n: Math.max(1, l.minutes) });
   return l.meters
-    ? `${m}, ${l.meters < 1000 ? `${Math.round(l.meters)} m` : `${(l.meters / 1000).toFixed(1)} km`}`
+    ? `${m}, ${l.meters < 1000 ? `${Math.round(l.meters)} m` : `${numeral(l.meters / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`}`
     : m;
 };
 
@@ -61,13 +63,20 @@ export function stepRows(j: Journey, start: string | undefined): Piece {
     if (isWalk(l)) {
       if (before && after) return [];
       if (before)
-        return [{ time: clock(l.from.time), icon: "walk", title: `Walk to ${end}`, note: onFoot(l) }];
+        return [
+          {
+            time: clock(l.from.time),
+            icon: "walk",
+            title: say("Walk to {to}", { to: end }),
+            note: onFoot(l),
+          },
+        ];
       return [
         {
           time: clock(l.from.time),
           icon: home ? "house" : "walk",
           now: true,
-          title: home ? "Leave home" : `Leave ${shortName(start)}`,
+          title: home ? say("Leave home") : say("Leave {stop}", { stop: shortName(start) }),
           note: onFoot(l),
         },
       ];
@@ -78,9 +87,9 @@ export function stepRows(j: Journey, start: string | undefined): Piece {
     const off = trackOf(l.mode, l.to.track);
     const to = next && trackOf(next.mode, next.from.track)?.toLowerCase();
     const tag = l.cancelled
-      ? { text: "Cancelled", tone: "bad" as const }
+      ? { text: say("Cancelled"), tone: "bad" as const }
       : isLate(l)
-        ? { text: `${l.delayMin} min late`, tone: "bad" as const }
+        ? { text: say("{n} min late", { n: l.delayMin ?? 0 }), tone: "bad" as const }
         : undefined;
     return [
       {
@@ -96,11 +105,15 @@ export function stepRows(j: Journey, start: string | undefined): Piece {
             {
               time: clock(l.to.time),
               icon: "arrow-left-right",
-              title: `Change at ${shortName(l.to.name)}`,
+              title: say("Change at {stop}", { stop: shortName(l.to.name) }),
               ...(walk
-                ? { note: `Walk${to ? ` to ${to}` : ""}, ${walk} min` }
+                ? {
+                    note: to
+                      ? say("Walk to {to}, {n} min", { to, n: walk })
+                      : say("Walk {n} min", { n: walk }),
+                  }
                 : to
-                  ? { note: `To ${to}` }
+                  ? { note: say("To {to}", { to }) }
                   : {}),
             },
           ]
@@ -124,26 +137,27 @@ function nowBox(j: Journey, now: Date): Piece {
   const rides = ridesOf(j);
   const [first] = rides;
   const minutes = until(j.start, now);
-  const lead = isWalk(j.legs[0]) || !first ? "Leave" : `${nameOf(first)} leaves`;
+  const lead =
+    isWalk(j.legs[0]) || !first ? say("Leave|a journey") : say("{name} leaves", { name: nameOf(first) });
   const gone = rides.find((l) => l.cancelled);
   const late = rides.find(isLate);
   const how = gone
-    ? `${nameOf(gone)} at ${clockOf(j)(gone.from.time)} is cancelled`
+    ? say("{name} at {clock} is cancelled", { name: nameOf(gone), clock: clockOf(j)(gone.from.time) })
     : late
-      ? `${nameOf(late)} is ${late.delayMin} min late`
+      ? say("{name} is {n} min late", { name: nameOf(late), n: late.delayMin ?? 0 })
       : rides.some((l) => l.live)
-        ? "On time"
+        ? say("On time")
         : rides.length
-          ? "By the timetable"
-          : "On foot all the way";
+          ? say("By the timetable")
+          : say("On foot all the way");
   const title =
     minutes < 0
-      ? `Left at ${clockOf(j)(j.start)}`
+      ? say("Left at {clock}", { clock: clockOf(j)(j.start) })
       : minutes === 0
-        ? `${lead} now`
+        ? say("{lead} now", { lead })
         : minutes < 60
-          ? `${lead} in ${long(minutes)}`
-          : `${lead} at ${clockOf(j)(j.start)}`;
+          ? say("{lead} in {long}", { lead, long: long(minutes) })
+          : say("{lead} at {clock}", { lead, clock: clockOf(j)(j.start) });
   return own("now", {
     icon: gone ? "triangle-alert" : first ? iconOf(first.mode) : "walk",
     tone: gone ? "bad" : "now",
@@ -157,29 +171,46 @@ export function inWords(j: Journey) {
   const clock = clockOf(j);
   const rides = ridesOf(j).map((l) => {
     const track = trackOf(l.mode, l.from.track);
-    return `${clock(l.from.time)} ${titleOf(l)} from ${shortName(l.from.name)}${track ? `, ${track.toLowerCase()}` : ""}`;
+    return [
+      say("{clock} {title} from {stop}", {
+        clock: clock(l.from.time),
+        title: titleOf(l),
+        stop: shortName(l.from.name),
+      }),
+      ...(track ? [track.toLowerCase()] : []),
+    ].join(", ");
   });
-  return [`To ${endOf(j)}: leave ${clock(j.start)}, there ${clock(j.end)}.`, ...rides].join("\n");
+  return [
+    say("To {end}: leave {clock}, there {arrives}.", {
+      end: endOf(j),
+      clock: clock(j.start),
+      arrives: clock(j.end),
+    }),
+    ...rides,
+  ].join("\n");
 }
 
 const sendWindow = (j: Journey): DrawnWindow => {
   const words = inWords(j);
   return sheet(
     "send",
-    "Send to someone",
+    say("Send to someone"),
     list([
-      line("Send the journey", {
+      line(say("Send the journey"), {
         icon: "users",
-        note: "In an app of yours",
-        end: { part: "button", label: "Send", copy: words, share: true },
+        note: say("In an app of yours"),
+        end: { part: "button", label: say("Send"), copy: words, share: true },
       }),
-      line("Copy the journey", {
+      line(say("Copy the journey"), {
         icon: "copy",
-        note: "Its times, lines and tracks",
-        end: { part: "button", label: "Copy", copy: words },
+        note: say("Its times, lines and tracks"),
+        end: { part: "button", label: say("Copy"), copy: words },
       }),
     ]),
-    { note: "They see the trains, not where you are", back: { href: "#more", label: "Back to More" } },
+    {
+      note: say("They see the trains, not where you are"),
+      back: { href: "#more", label: say("Back to More") },
+    },
   );
 };
 
@@ -199,9 +230,9 @@ export async function journeyPage(k: Kept, n: number, { planner, now }: Tools): 
   const start = k.draft.from?.name ?? plan.from;
   const { value, unit } = big(j.minutes);
   const facts = [
-    `${clock(j.start)} to ${clock(j.end)}`,
+    say("{from} to {to}|times", { from: clock(j.start), to: clock(j.end) }),
     `${value}${unit ? ` ${unit}` : ""}`,
-    price && `${price} in 2nd class`,
+    price && say("{price} in 2nd class", { price }),
   ];
   const kept = k.routes.some((r) => r.from.place === plan.fromPlace && r.to.place === plan.toPlace);
   const rides = ridesOf(j).length > 0;
@@ -213,7 +244,7 @@ export async function journeyPage(k: Kept, n: number, { planner, now }: Tools): 
         ...(over
           ? []
           : [
-              sends("Follow", does("follow-way", { way: journeyKey(planned, n) }), {
+              sends(say("Follow"), does("follow-way", { way: journeyKey(planned, n) }), {
                 kind: "main",
                 icon: "play",
                 wide: true,
@@ -221,40 +252,40 @@ export async function journeyPage(k: Kept, n: number, { planner, now }: Tools): 
             ]),
       ],
     },
-    area("Your journey", [
+    area(say("Your journey"), [
       stepRows(j, start),
-      ...(rides ? [goes("All stops", "#stops", { wide: true })] : []),
+      ...(rides ? [goes(say("All stops"), "#stops", { wide: true })] : []),
     ]),
-    ...(later.length ? [area("If you miss it", own("ways", { rows: later.slice(0, LATER) }))] : []),
+    ...(later.length ? [area(say("If you miss it"), own("ways", { rows: later.slice(0, LATER) }))] : []),
   ];
   return {
-    title: `To ${shortName(plan.to)}`,
-    short: "this journey",
+    title: say("To {stop}", { stop: shortName(plan.to) }),
+    short: say("this journey"),
     note: facts.filter(Boolean).join(", "),
-    back: { href: PAGE, label: "Transport" },
+    back: { href: PAGE, label: say("Transport") },
     ...(kept
       ? {}
       : {
           actions: {
             part: "icon-button",
             icon: "heart",
-            label: "Save this route",
+            label: say("Save this route"),
             href: "#route-new",
           } as Piece,
         }),
     more: [
-      line("Leave earlier or later", { icon: "clock", href: "#when" }),
+      line(say("Leave earlier or later"), { icon: "clock", href: "#when" }),
       own("calendar", {
-        label: "In my calendar",
-        title: `To ${shortName(plan.to)}`,
+        label: say("In my calendar"),
+        title: say("To {stop}", { stop: shortName(plan.to) }),
         from: j.start,
         to: j.end,
         place: shortName(j.legs[0]?.from.name ?? ""),
         note: `${inWords(j)}\n${changes(j)}`,
       }),
-      line("Send to someone", {
+      line(say("Send to someone"), {
         icon: "users",
-        note: "They see the trains, not where you are",
+        note: say("They see the trains, not where you are"),
         href: "#send",
       }),
     ],

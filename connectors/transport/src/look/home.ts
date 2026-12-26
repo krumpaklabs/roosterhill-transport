@@ -3,6 +3,7 @@
 import type { HomeAnswer, HomeAsk, HomeLine } from "@roosterhill/connector";
 import { endOf, over } from "../follow/follow";
 import type { Journey } from "../journeys/legs";
+import { say } from "../words/words";
 import {
   clockOf,
   dayIn,
@@ -44,7 +45,7 @@ export async function transportHome(
   now = new Date(),
 ): Promise<HomeAnswer> {
   const k = await readKept(store, now);
-  const begin = { label: "Plan a journey", href: PAGE };
+  const begin = { label: say("Plan a journey"), href: PAGE };
   const next = nextOf(k, now);
   if (!next) return { begin };
   const { journey: j, href, follows } = next;
@@ -54,13 +55,15 @@ export async function transportHome(
   const track = ride && trackOf(ride.mode, ride.from.track)?.toLowerCase();
   const rides = ride
     ? [`${nameOf(ride)} ${clock(ride.from.time)}`, track].filter(Boolean).join(", ")
-    : `There at ${clock(j.end)}`;
-  const live = ride?.live ? (isLate(ride) ? `, ${ride.delayMin} min late` : ", on time") : "";
-  const leave = ride ? `for your ${wayText(ride.mode)}` : "on foot";
+    : say("There at {clock}", { clock: clock(j.end) });
+  const live = ride?.live
+    ? [isLate(ride) ? say("{n} min late", { n: ride.delayMin ?? 0 }) : say("on time")]
+    : [];
+  const leave = ride ? forYour(ride.mode) : say("on foot");
   const today = dayIn(new Date(j.start), zone(j)) === dayIn(now, zone(j));
   const its: HomeLine = {
     at: clock(j.start),
-    title: left ? `To ${endOf(j)}` : `Leave ${leave}`,
+    title: left ? say("To {end}", { end: endOf(j) }) : say("Leave {leave}", { leave }),
     note: rides,
     icon: ride ? iconOf(ride.mode) : "walk",
     href,
@@ -74,10 +77,12 @@ export async function transportHome(
             mapPart(k, "home", { journey: j }),
             list(
               line(
-                left ? `To ${endOf(j)}, there at ${clock(j.end)}` : `Leave at ${clock(j.start)} ${leave}`,
+                left
+                  ? say("To {end}, there at {clock}", { end: endOf(j), clock: clock(j.end) })
+                  : say("Leave at {clock} {leave}", { clock: clock(j.start), leave }),
                 {
-                  note: rides + live,
-                  end: goes(follows ? "Continue" : "Open", href, { kind: "main" }),
+                  note: [rides, ...live].join(", "),
+                  end: goes(follows ? say("Continue") : say("Open"), href, { kind: "main" }),
                 },
               ),
             ),
@@ -87,5 +92,10 @@ export async function transportHome(
   };
 }
 
-const wayText = (mode: string) =>
-  ({ train: "train", metro: "metro", tram: "tram", ship: "ferry" })[iconOf(mode) as string] ?? "bus";
+const FOR: Record<string, () => string> = {
+  train: () => say("for your train"),
+  metro: () => say("for your metro"),
+  tram: () => say("for your tram"),
+  ship: () => say("for your ferry"),
+};
+const forYour = (mode: string) => FOR[iconOf(mode)]?.() ?? say("for your bus");

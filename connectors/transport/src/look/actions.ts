@@ -6,6 +6,7 @@ import type { Board, Run } from "../data";
 import { KINDS } from "../follow/notices";
 import { routesAt } from "../load";
 import { TransitousError } from "../services/transitous";
+import { say } from "../words/words";
 import { PAGE } from "./bits";
 import { type Doing, type Fields, stopIn } from "./doing";
 import { whenFrom } from "./fields";
@@ -48,7 +49,7 @@ const looking: Record<string, Doing> = {
 
   run: async ({ store, now }, { trip = "", stop = "", name = "", time = "", line = "", headsign = "" }) => {
     if (!trip || trip.length > 300 || Number.isNaN(Date.parse(time)))
-      throw new ArgError("Look at the departures again.");
+      throw new ArgError(say("Look at the departures again."));
     const run: Run = { trip, stop, name, time, line, headsign, asked: now.getTime() };
     await store.setMemo("run", JSON.stringify(run));
     return { redirect: `${PAGE}#run` };
@@ -57,13 +58,13 @@ const looking: Record<string, Doing> = {
   /** What goes on along the kept routes: looked up at this tap, and kept for its window. */
   disruptions: async ({ store, planner, now }) => {
     const { routes, country, travel, travels } = await readKept(store, now);
-    if (!routes.length) throw new ArgError("Add a route first.");
+    if (!routes.length) throw new ArgError(say("Add a route first."));
     const lost: string[] = [];
     const found = await routesAt(planner, routes, { now, travel: travels ? travel : undefined }, (name) =>
       lost.push(name),
     );
     // Without an answer for each, "All clear" would be a guess.
-    if (lost.length) throw new ArgError("The journey planner can't be reached right now.");
+    if (lost.length) throw new ArgError(say("The journey planner can't be reached right now."));
     const checked = { ...checkedOf(found, now), ...(country ? { country } : {}) };
     await store.setMemo("checked", JSON.stringify(checked));
     return { redirect: `${PAGE}#disruptions` };
@@ -73,14 +74,14 @@ const looking: Record<string, Doing> = {
 const setting: Record<string, Doing> = {
   country: async ({ store }, { country = "" }) => {
     const code = countryCode(country);
-    if (!code) throw new ArgError("Choose a country from the list.");
+    if (!code) throw new ArgError(say("Choose a country from the list."));
     await store.setCountry(code);
     return { redirect: PAGE };
   },
 
   tell: async ({ store }, { kind, on }) => {
     const known = KINDS.find((k) => k === kind);
-    if (!known) throw new ArgError("That isn't something to be told of.");
+    if (!known) throw new ArgError(say("That isn't something to be told of."));
     await store.tell(known, on === "1");
     return { redirect: `${PAGE}#tell` };
   },
@@ -105,14 +106,14 @@ export const LOOKS = [...Object.keys(looking), "pick-when", "place", "swap", "pa
 /** Does what a button asks. Anything it couldn't do comes back as a line on the page. */
 export async function act(tools: Tools, action: string, fields: Fields): Promise<ActionResult> {
   const doing = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : undefined;
-  if (!doing) return { notice: { kind: "error", text: "That button isn't known." } };
+  if (!doing) return { notice: { kind: "error", text: say("That button isn't known.") } };
   try {
     return await doing(tools, fields);
   } catch (error) {
     if (error instanceof ArgError || error instanceof TransitousError)
       return { notice: { kind: "error", text: error.message } };
     if (error instanceof TypeError)
-      return { notice: { kind: "error", text: "The journey planner can't be reached right now." } };
+      return { notice: { kind: "error", text: say("The journey planner can't be reached right now.") } };
     throw error;
   }
 }

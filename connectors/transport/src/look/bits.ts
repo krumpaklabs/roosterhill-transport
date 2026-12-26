@@ -2,23 +2,34 @@
 import type { Piece } from "@roosterhill/connector";
 import type { LineBadge, TransportOwn } from "@roosterhill/connector/own/transport";
 import { goes } from "@roosterhill/connector/pieces";
+import { LANGUAGES, speaking } from "@roosterhill/connector/words";
 import type { End } from "../data";
 import { type Journey, type Leg, minutesBetween } from "../journeys/legs";
 import { badge, lineColour, RAIL, rideTitle } from "../stations/lines";
-import { clockAt, euros, shortName } from "../words";
+import { many, say } from "../words/words";
+import { clockAt, euros, shortName } from "../words/written";
 
-export { area, DONE, does, goes, line, list, saves, sends, sheet } from "@roosterhill/connector/pieces";
+export { area, does, done, goes, line, list, saves, sends, sheet } from "@roosterhill/connector/pieces";
 
 export const PAGE = "/c/transport";
 export const WAYS = `${PAGE}/ways`;
 /** Where the map says the Person is. */
-export const HERE = "Where I am";
+export const here = () => say("Where I am");
+/** Whether that is what a place is called: a journey keeps it in the language it was picked in. */
+export const isHere = (name: string) => LANGUAGES.some((one) => name === speaking(one, here));
 
-export const closes = (label = "Cancel") => goes(label, "#close");
+export const closes = (label = say("Cancel")) => goes(label, "#close");
 export const own = <K extends keyof TransportOwn>(name: K, data: TransportOwn[K]) =>
   ({ part: "own", name, data }) as unknown as Piece;
 /** Back to the window More, for what is behind it. */
-export const FROM_MORE = { back: { href: "#more", label: "Back to More" } };
+export const FROM_MORE = {
+  back: {
+    href: "#more",
+    get label() {
+      return say("Back to More");
+    },
+  },
+};
 
 /** 34 min, or 2 h 10. */
 export const long = (m: number) => {
@@ -43,13 +54,13 @@ export const markOf = (l: Pick<Leg, "mode" | "color" | "textColor" | "line">): L
 });
 /** "Track 4" for a train, "Platform B" for the rest. */
 export const trackOf = (mode: string, track: string | undefined) =>
-  track && `${RAIL.test(mode) ? "Track" : "Platform"} ${track}`;
+  track && (RAIL.test(mode) ? say("Track {track}", { track }) : say("Platform {track}", { track }));
 export const nameOf = (l: Leg) => rideTitle(l.mode, l.line, undefined);
 /** "Sprinter to Utrecht Centraal": where the vehicle goes, else where one gets off. */
 export const titleOf = (l: Leg) => rideTitle(l.mode, l.line, shortName(l.headsign || l.to.name));
 export const changes = (j: Journey) =>
-  j.transfers === 0 ? "Direct" : j.transfers === 1 ? "1 change" : `${j.transfers} changes`;
-export const stopsOn = (l: Leg) => (l.stops.length ? `${l.stops.length + 1} stops` : "1 stop");
+  j.transfers === 0 ? say("Direct") : many(j.transfers, "{n} change", "{n} changes");
+export const stopsOn = (l: Leg) => many(l.stops.length + 1, "{n} stop", "{n} stops");
 
 /** What the priced trains of a journey cost together. */
 export function fare(j: Journey) {

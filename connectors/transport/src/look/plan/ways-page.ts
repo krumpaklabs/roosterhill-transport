@@ -1,7 +1,9 @@
 // All ways to get there: From and To, when and how, and the journeys found with the ones before and after them.
 import type { DrawnPage, Piece } from "@roosterhill/connector";
+import { datesIn } from "@roosterhill/connector/words";
 import type { LastPlan } from "../../data";
-import { clockAt, shortName } from "../../words";
+import { say } from "../../words/words";
+import { clockAt, shortName } from "../../words/written";
 import { area, dayIn, does, fare, goes, own, PAGE, sends, zone } from "../bits";
 import { mapPart } from "../map/map-part";
 import type { Kept } from "../read";
@@ -11,14 +13,14 @@ import { howWindow, placeWindows, whenWindow } from "./places-windows";
 import { bestOf } from "./plans";
 import { fastestOf, wayRow } from "./ways-list";
 
+const shortDay = datesIn({ day: "numeric", month: "short", timeZone: "UTC" });
+
 /** "Now", "Leave 08:00", "Arrive 09:00, 26 Dec". */
 function whenSays({ when, time, day }: LastPlan, today: string) {
-  if (when === "0" || !time) return "Now";
-  const on =
-    day && day !== today
-      ? `, ${new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`
-      : "";
-  return `${when === "arrive" ? "Arrive" : "Leave"} ${time}${on}`;
+  if (when === "0" || !time) return say("Now");
+  const on = day && day !== today ? `, ${shortDay.format(new Date(`${day}T12:00:00Z`))}` : "";
+  const at = `${time}${on}`;
+  return when === "arrive" ? say("Arrive {clock}", { clock: at }) : say("Leave {time}", { time: at });
 }
 
 /** No way at this time: when the first one is, and how to change the question. */
@@ -27,29 +29,32 @@ function none({ first }: LastPlan, now: Date, tz: string | undefined): Piece {
     return {
       part: "blank",
       icon: "bus",
-      title: "No journey found",
-      note: "Try another time or a stop nearby.",
-      children: [goes("Change the time", "#when", { kind: "main" }), goes("Change how", "#how")],
+      title: say("No journey found"),
+      note: say("Try another time or a stop nearby."),
+      children: [goes(say("Change the time"), "#when", { kind: "main" }), goes(say("Change how"), "#how")],
     };
   const day = dayIn(new Date(first), tz);
   const tomorrow = day === dayIn(new Date(now.getTime() + 86_400_000), tz);
-  const said = tomorrow
-    ? "tomorrow"
-    : `on ${new Date(first).toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(tz ? { timeZone: tz } : {}) })}`;
+  const clock = clockAt(first, tz);
+  const on = datesIn({ day: "numeric", month: "long", ...(tz ? { timeZone: tz } : {}) }).format(
+    new Date(first),
+  );
   return {
     part: "blank",
     icon: "search",
-    title: "No way at this time",
-    note: `The first one is ${said} at ${clockAt(first, tz)}.`,
+    title: say("No way at this time"),
+    note: tomorrow
+      ? say("The first one is tomorrow at {clock}.", { clock })
+      : say("The first one is on {day} at {clock}.", { day: on, clock }),
     children: [
       sends(
-        tomorrow ? "Show tomorrow" : "Show that day",
-        does("when", { when: "leave", day, time: clockAt(first, tz) }),
+        tomorrow ? say("Show tomorrow") : say("Show that day"),
+        does("when", { when: "leave", day, time: clock }),
         {
           kind: "main",
         },
       ),
-      goes("Change how", "#how"),
+      goes(say("Change how"), "#how"),
     ],
   };
 }
@@ -73,17 +78,22 @@ export function waysPage(k: Kept, now: Date, tz: string | undefined): DrawnPage 
   const pages: Piece = {
     part: "buttons",
     children: [
-      ...(plan.earlier ? [sends("Earlier", does("page", { which: "earlier" }))] : []),
-      ...(plan.later ? [sends("Later", does("page", { which: "later" }))] : []),
+      ...(plan.earlier ? [sends(say("Earlier"), does("page", { which: "earlier" }))] : []),
+      ...(plan.later ? [sends(say("Later"), does("page", { which: "later" }))] : []),
     ],
   };
   return {
-    title: `To ${shortName(plan.to)}`,
-    back: { href: PAGE, label: "Transport" },
+    title: say("To {stop}", { stop: shortName(plan.to) }),
+    back: { href: PAGE, label: say("Transport") },
     ...(kept
       ? {}
       : {
-          actions: { part: "button", label: "Save this route", icon: "heart", href: "#route-new" } as Piece,
+          actions: {
+            part: "button",
+            label: say("Save this route"),
+            icon: "heart",
+            href: "#route-new",
+          } as Piece,
         }),
     children: {
       part: "columns",
@@ -101,13 +111,13 @@ export function waysPage(k: Kept, now: Date, tz: string | undefined): DrawnPage 
                 part: "buttons",
                 children: [
                   goes(whenSays(plan, today), "#when", { opens: true }),
-                  goes("How", "#how", { opens: true }),
+                  goes(say("How"), "#how", { opens: true }),
                 ],
               },
             ],
           },
           area(undefined, [
-            ...(price ? [{ part: "note" as const, children: `${price}, 2nd class` }] : []),
+            ...(price ? [{ part: "note" as const, children: say("{price}, 2nd class", { price }) }] : []),
             found,
             ...(journeys.length && (plan.earlier || plan.later) ? [pages] : []),
           ]),

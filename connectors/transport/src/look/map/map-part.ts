@@ -5,6 +5,7 @@ import { type Journey, type Leg, spotOf } from "../../journeys/legs";
 import { MAX_ROUTES } from "../../load";
 import { lineColour } from "../../stations/lines";
 import { metres } from "../../stations/same-station";
+import { say } from "../../words/words";
 import { does, isWalk, own, routeIcon, sends, whereOf, zone } from "../bits";
 import type { Kept } from "../read";
 import { callsOf, viewOf, waysOf } from "./on-map";
@@ -12,15 +13,18 @@ import { callsOf, viewOf, waysOf } from "./on-map";
 /** From, To, the kept routes, when, and Go, over the map. */
 function panel(k: Kept) {
   const { when, time } = k.draft;
-  const at = when !== "0" && time ? ` ${time}` : "";
+  const at = when !== "0" && time ? time : "";
   const choice: Piece = {
     part: "choice",
-    label: "When",
+    label: say("When"),
     name: "when",
     options: [
-      { value: "0", label: "Now" },
-      { value: "leave", label: when === "leave" ? `Leave${at || " at"}` : "Leave at" },
-      { value: "arrive", label: when === "arrive" ? `Arrive${at || " by"}` : "Arrive by" },
+      { value: "0", label: say("Now") },
+      { value: "leave", label: when === "leave" && at ? say("Leave {time}", { time: at }) : say("Leave at") },
+      {
+        value: "arrive",
+        label: when === "arrive" && at ? say("Arrive {clock}", { clock: at }) : say("Arrive by"),
+      },
     ],
     on: when,
     send: does("pick-when"),
@@ -32,7 +36,7 @@ function panel(k: Kept) {
       icon: routeIcon(r.name),
       send: does("go", { route: r.name }),
     })),
-    children: [choice, sends("Go", does("go"), { kind: "main", icon: "search", wide: true })],
+    children: [choice, sends(say("Go"), does("go"), { kind: "main", icon: "search", wide: true })],
   };
 }
 
@@ -63,7 +67,7 @@ export function mapPart(
     (x) => x !== undefined,
   );
   return own("map", {
-    title: follow ? follow.title : size === "plan" ? "Plan a journey" : "The journey on the map",
+    title: follow ? follow.title : size === "plan" ? say("Plan a journey") : say("The journey on the map"),
     size,
     view: viewOf(k.country, at ?? k.stops[0]),
     ...(tz ? { tz } : {}),

@@ -5,7 +5,7 @@ import { type Leg, type Spot, spotOf } from "../../journeys/legs";
 import { lineColour } from "../../stations/lines";
 import { CLOSE, LEAST_ZOOM, type MapStation } from "../../stations/map-stations";
 import { sameStation } from "../../stations/same-station";
-import { shortName } from "../../words";
+import { shortName } from "../../words/written";
 
 /** Where a country's map opens when the Person has no stop there yet: its busiest city. */
 const CITIES: Record<string, [lat: number, lon: number]> = {

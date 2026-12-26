@@ -9,6 +9,7 @@ import type { MapSpot, MapStop } from "./places";
 import type { FromBank, FromTravel } from "./shared/bank-and-travel";
 import type { FromFitness } from "./shared/from-fitness";
 import type { Glance } from "./shared/glance";
+import type { Language } from "./words/language";
 
 /** A JSON Schema object, as MCP carries a tool's input. */
 export type JsonSchema = { type: "object"; properties?: Record<string, unknown>; required?: string[] };
@@ -42,6 +43,8 @@ export type ConnectorTool<Line extends string = string> = Guarded<Line> & {
 /** Whom a call is for: always the signed-in Person, set by the Hub. */
 export type Caller = {
   email: string;
+  /** What the Person reads, also what this call answers to them (words/words.ts); English when absent. */
+  language?: Language;
   /**
    * The Invite list, in lower case: everyone who can sign in to RoosterHill. The Hub gives it only to a Connector that
    * lets People share something (Travel's trips, Bank's collections), and only on `call` and `act`, so it can refuse to share with
@@ -76,9 +79,15 @@ export type ToolResult = {
 
 /** The methods a Connector Worker's entrypoint has, called over RPC. */
 export interface Connector {
-  tools(): ConnectorTool[] | Promise<ConnectorTool[]>;
+  /** `language`: what the titles are read in, on the Dashboard; an Agent reads them in English. */
+  tools(language?: Language): ConnectorTool[] | Promise<ConnectorTool[]>;
   /** What an Agent may do here, line by line (may.ts): every tool falls under one, and the Person sets each. */
-  may(): MayLines | Promise<MayLines>;
+  may(language?: Language): MayLines | Promise<MayLines>;
+  /**
+   * The Person reads this language from now on (`caller.language`; English when absent): kept for what the Connector writes
+   * while nobody asks it anything, a notification above all. Required, also for a Connector that never does.
+   */
+  speaks(caller: Caller): void | Promise<void>;
   call(caller: Caller, tool: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult>;
   /** Whether this call falls under its tool's `also` line too (may.ts). Asked only for a tool that names one; it changes nothing. */
   also?(caller: Caller, tool: string, args: Record<string, unknown>): boolean | Promise<boolean>;
@@ -294,7 +303,8 @@ type FileBody = { type: string; bytes: ArrayBuffer };
 /**
  * An email a Connector wants sent, such as a price alert. A Connector holds no mail key of its own: the Hub collects
  * them on its timed job and sends each through its own mailer, and only to a Person on the Invite list. `to` is a
- * Person's email, or "operators" for RoosterHill's Operators.
+ * Person's email, or "operators en" for the Operators who read that language
+ * (`toOperators` writes one in each).
  */
 export type ConnectorMail = { id: number; to: string; subject: string; text: string };
 

@@ -1,5 +1,6 @@
 // Short ways to say the pieces every page is made of: its buttons, rows and windows.
 import type { DrawnWindow, Inside, Piece, Send } from "./look";
+import { say } from "./words/shared";
 
 type Look = { kind?: "main" | "delete"; icon?: string; wide?: boolean; opens?: boolean };
 
@@ -20,7 +21,7 @@ export const sends = (label: string, send: Send, look: Look = {}): Piece => ({
   ...look,
 });
 export const saves = (label: string): Piece => ({ part: "button", label, kind: "main", submit: true });
-export const DONE = goes("Done", "#close", { kind: "main" });
+export const done = () => goes(say("Done"), "#close", { kind: "main" });
 export const area = (title: string | undefined, children: Inside, aside?: Inside): Piece => ({
   part: "area",
   ...(title ? { title } : {}),

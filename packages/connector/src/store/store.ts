@@ -1,7 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Deleted } from "../index";
 import { STAYS } from "../push";
+import { type Language, speaking } from "../words/language";
 import { bin } from "./bin";
+
+/** Where a store keeps the language of its Person. */
+const LANGUAGE = "person_language";
 
 /**
  * The base of every Connector's store for one Person (ADR 0004): a Durable Object with SQLite, named from the
@@ -33,6 +37,9 @@ export abstract class PersonStore<E = unknown> extends DurableObject<E> {
   private upgrade() {
     const sql = this.ctx.storage.sql;
     bin.tables(sql);
+    sql.exec(
+      `CREATE TABLE IF NOT EXISTS ${LANGUAGE} (id INTEGER PRIMARY KEY CHECK (id = 1), language TEXT NOT NULL)`,
+    );
     this.tables(sql);
     sql.exec(
       "CREATE TABLE IF NOT EXISTS schema_step (id INTEGER PRIMARY KEY CHECK (id = 1), done INTEGER NOT NULL)",
@@ -50,6 +57,25 @@ export abstract class PersonStore<E = unknown> extends DurableObject<E> {
     });
   }
 
+  /**
+   * The language the Person reads, kept here for what a store writes while nobody asks it anything: a notification, or
+   * what it calls something in Recently deleted (`speaksItself`).
+   */
+  speak(language: Language) {
+    this.ctx.storage.sql.exec(
+      `INSERT INTO ${LANGUAGE} (id, language) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET language = excluded.language`,
+      language,
+    );
+  }
+
+  /** The language it was told last; English until then. */
+  speaks(): Language {
+    const [kept] = this.ctx.storage.sql
+      .exec<{ language: Language }>(`SELECT language FROM ${LANGUAGE}`)
+      .toArray();
+    return kept?.language ?? "en";
+  }
+
   /** What the Person deleted here in the last 7 days. */
   recentlyDeleted(): Deleted[] {
     return bin.list(this.ctx.storage.sql);
@@ -62,14 +88,14 @@ export abstract class PersonStore<E = unknown> extends DurableObject<E> {
 
   /**
    * Deletes everything this Person has here, so they start again (Delete everything on Settings). Their phones, the key
-   * those trust and the quiet hours stay: how to reach them, not what they kept. Table by table and not with `deleteAll`,
+   * those trust, the quiet hours and their language stay: how to reach them, not what they kept. Table by table and not with `deleteAll`,
    * as Cloudflare says of a store's changes, and not of that, that they can be turned back (docs/infra.md, Getting data back).
    */
   async empty() {
     const { storage } = this.ctx;
     await storage.deleteAlarm();
     storage.transactionSync(() => {
-      dropAll(storage.sql, [...STAYS, ...this.stays]);
+      dropAll(storage.sql, [...STAYS, LANGUAGE, ...this.stays]);
       this.upgrade();
     });
   }
@@ -83,6 +109,39 @@ export abstract class PersonStore<E = unknown> extends DurableObject<E> {
     await this.ctx.storage.deleteAll();
     this.upgrade();
   }
+}
+
+/** Lets everything a store does, its alarm too, write in its Person's own language. Written once, under the class. */
+export function speaksItself(store: { prototype: PersonStore }) {
+  const names = new Set<string>();
+  for (
+    let of: object = store.prototype;
+    of !== PersonStore.prototype;
+    of = Object.getPrototypeOf(of) as object
+  )
+    for (const name of Object.getOwnPropertyNames(of)) names.add(name);
+  const all = store.prototype as unknown as Record<string, unknown>;
+  for (const name of names) {
+    // A getter is read by what runs already.
+    if (name === "constructor" || !isMethod(store.prototype, name)) continue;
+    const run = all[name] as (...given: unknown[]) => unknown;
+    Object.defineProperty(store.prototype, name, {
+      configurable: true,
+      writable: true,
+      value(this: PersonStore, ...given: unknown[]) {
+        return speaking(this.speaks(), () => run.apply(this, given));
+      },
+    });
+  }
+}
+
+/** Whether a store has a method of that name, its own or of one it is made from. */
+function isMethod(store: object, name: string): boolean {
+  for (let of: object | null = store; of; of = Object.getPrototypeOf(of) as object | null) {
+    const found = Object.getOwnPropertyDescriptor(of, name);
+    if (found) return typeof found.value === "function";
+  }
+  return false;
 }
 
 /** Drops every table and view but those named; one that points at another was made after it, so it goes first. */

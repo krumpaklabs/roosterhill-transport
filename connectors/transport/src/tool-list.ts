@@ -3,6 +3,7 @@ import { CAN_COME_BACK } from "@roosterhill/connector/bin";
 import { guideInput } from "@roosterhill/connector/skill";
 import type { Tool } from "./may";
 import { SKILL } from "./skill";
+import { say } from "./words/words";
 
 const place = {
   type: "string",
@@ -18,7 +19,9 @@ export const TOOLS: Tool[] = [
     name: "guide",
     line: "see",
     kind: "look",
-    title: "How to use Transport",
+    get title() {
+      return say("How to use Transport");
+    },
     description:
       "How to help the Person get around with RoosterHill Transport. Read it before the other tools.",
     inputSchema: guideInput(SKILL),
@@ -29,7 +32,9 @@ export const TOOLS: Tool[] = [
     line: "see",
     kind: "look",
     outside: FROM_OPERATORS,
-    title: "Find a stop",
+    get title() {
+      return say("Find a stop");
+    },
     description: "Finds stops and stations by name, in the Person's country unless another is given.",
     inputSchema: {
       type: "object",
@@ -52,7 +57,9 @@ export const TOOLS: Tool[] = [
     line: "see",
     kind: "look",
     outside: FROM_OPERATORS,
-    title: "Departures from a stop",
+    get title() {
+      return say("Departures from a stop");
+    },
     description:
       "What leaves next from a whole station (its trains, metro, trams and buses), with live delays and tracks where the " +
       "operator shares them. The Person sees " +
@@ -76,7 +83,9 @@ export const TOOLS: Tool[] = [
     line: "see",
     kind: "look",
     outside: FROM_OPERATORS,
-    title: "Plan a journey",
+    get title() {
+      return say("Plan a journey");
+    },
     description:
       "Journeys door to door on public transport, by how the Person travels: each with its walks, lines, stops on the way, tracks " +
       "and live delays. It finds no fares and never books. The Person sees the first journey as a card in the chat, or with " +
@@ -109,7 +118,9 @@ export const TOOLS: Tool[] = [
     line: "follow",
     kind: "change",
     outside: FROM_OPERATORS,
-    title: "Follow a journey",
+    get title() {
+      return say("Follow a journey");
+    },
     description:
       "Follows one journey, only when the Person asks: their Transport page then says what to do at each step, and their phone " +
       "tells them of it. It takes the place of the one they followed. The Person sees it as a card in the chat.",
@@ -132,7 +143,9 @@ export const TOOLS: Tool[] = [
     line: "see",
     kind: "look",
     outside: FROM_OPERATORS,
-    title: "Leaving soon",
+    get title() {
+      return say("Leaving soon");
+    },
     description:
       "The next few departures from each stop the Person keeps, and the journey to take now on each of their routes with " +
       "what goes wrong on it: for when their train is, or whether the trains run. The Person sees them as a card in the " +
@@ -144,7 +157,9 @@ export const TOOLS: Tool[] = [
     name: "saved",
     line: "see",
     kind: "look",
-    title: "Saved stops and routes",
+    get title() {
+      return say("Saved stops and routes");
+    },
     description: "The Person's country, the stops they keep and their routes, such as Home to work.",
     inputSchema: { type: "object" },
   },
@@ -153,7 +168,9 @@ export const TOOLS: Tool[] = [
     kept: ["country"],
     line: "saved",
     kind: "change",
-    title: "Keep a stop, a route or the country",
+    get title() {
+      return say("Keep a stop, a route or the country");
+    },
     description:
       "Keeps a stop on the Person's page, a route they take often (in place of one with the same name), or the country they " +
       "are getting around in, where stop searches look first. Find a stop with find_stop first. The Person sees a kept stop as a " +
@@ -193,7 +210,9 @@ export const TOOLS: Tool[] = [
     kept: [],
     line: "saved",
     kind: "delete",
-    title: "Remove a stop or a route",
+    get title() {
+      return say("Remove a stop or a route");
+    },
     description: `Takes a kept stop or route off the Person's page; saved has them. ${CAN_COME_BACK}`,
     inputSchema: {
       type: "object",

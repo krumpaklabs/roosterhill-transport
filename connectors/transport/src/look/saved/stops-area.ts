@@ -3,17 +3,18 @@ import type { Piece } from "@roosterhill/connector";
 import type { DepartureRow, TransportOwn } from "@roosterhill/connector/own/transport";
 import type { Journey } from "../../journeys/legs";
 import type { Departure } from "../../services/transitous";
-import { kindOf } from "../../stations/lines";
+import { kindOf, kindSaid } from "../../stations/lines";
 import { type Leaving, stationOf } from "../../stations/station";
 import type { Shown } from "../../store";
-import { clockAt, shortName } from "../../words";
+import { say } from "../../words/words";
+import { clockAt, shortName } from "../../words/written";
 import { area, big, does, goes, line, markOf, own, trackOf, until } from "../bits";
 import type { Kept } from "../read";
 
 type Kinds = TransportOwn["station"]["kinds"];
 
 /** Rows of a kind on the page: the rest is under All departures. */
-const ROWS = 4;
+export const ROWS = 4;
 
 /** What the Person wants to see of a stop (What to show). */
 export function wanted(lines: Leaving[], show: Shown | undefined, kindOf: (d: Departure) => string) {
@@ -78,10 +79,10 @@ export function kindsOf(
         when: d.when,
         ...(w.mark && !w.lead ? { track: `${w.title} ${w.mark}` } : {}),
         ...(d.unit ? { unit: d.unit } : {}),
-        ...(d.after ? { after: `then ${soonOnes(d.after)}` } : {}),
+        ...(d.after ? { after: say("then {times}", { times: soonOnes(d.after) }) } : {}),
         ...(d.late ? { late: d.late } : {}),
         ...(d.cancelled ? { cancelled: true } : {}),
-        ...(k.live ? {} : { note: "Timetable" }),
+        ...(k.live ? {} : { note: say("Timetable") }),
         ...opens(Number(d.href)),
       })),
     }));
@@ -91,7 +92,7 @@ export function kindsOf(
     const ways = rail
       ? [{ rows: inTurn(rows.flatMap((w) => w.rows)).slice(0, ROWS) }]
       : rows.map(({ title, rows }) => ({ ...(title ? { title } : {}), rows: inTurn(rows) }));
-    return { label: k.label, live: k.live, ways };
+    return { label: kindSaid(k.label), rail, live: k.live, ways };
   });
   return {
     kinds: kinds.map(({ label, ways }) => ({ label, ways })),
@@ -115,15 +116,20 @@ export type StopNow = {
 /** The first vehicle of the morning, where nothing goes now. */
 function quiet(s: StopNow, now: Date): Piece {
   const d = s.next;
-  if (s.lost) return { part: "note", children: "No times right now." };
-  if (!d) return { part: "note", children: "Nothing leaves here soon." };
-  const to = d.headsign ? ` to ${shortName(d.headsign)}` : "";
+  if (s.lost) return { part: "note", children: say("No times right now.") };
+  if (!d) return { part: "note", children: say("Nothing leaves here soon.") };
   const track = trackOf(d.mode, d.track);
-  const kind = kindOf(d.mode).toLowerCase();
-  const day = until(d.time, now) > 18 * 60 ? " tomorrow" : "";
-  return line(`The next ${kind} is at ${clockAt(d.time, s.tz)}${day}`, {
+  const [kind, clock] = [kindSaid(kindOf(d.mode)).toLowerCase(), clockAt(d.time, s.tz)];
+  const title =
+    until(d.time, now) > 18 * 60
+      ? say("The next {kind} is at {clock} tomorrow", { kind, clock })
+      : say("The next {kind} is at {clock}", { kind, clock });
+  const goesTo = d.headsign
+    ? say("{name} to {headsign}", { name: d.line, headsign: shortName(d.headsign) })
+    : d.line;
+  return line(title, {
     icon: "moon",
-    note: `${d.line}${to}${track ? `, ${track.toLowerCase()}` : ""}`,
+    note: `${goesTo}${track ? `, ${track.toLowerCase()}` : ""}`,
   });
 }
 
@@ -141,29 +147,29 @@ export function stopsArea(
   { now, down }: { now: Date; down: boolean },
 ): Piece {
   if (!k.stops.length)
-    return area("Your stops", {
+    return area(say("Your stops"), {
       part: "blank",
       icon: "bus",
-      title: "No stops yet",
-      note: "Add the ones you use most.",
-      children: goes("Add a stop", "#add-stop", { kind: "main" }),
+      title: say("No stops yet"),
+      note: say("Add the ones you use most."),
+      children: goes(say("Add a stop"), "#add-stop", { kind: "main" }),
     });
   const all = boards === 1 ? "#all-0" : "#leaves";
   return {
     part: "area",
-    title: "Your stops",
-    aside: goes("Add", "#add-stop", { icon: "plus" }),
+    title: say("Your stops"),
+    aside: goes(say("Add"), "#add-stop", { icon: "plus" }),
     children: down
       ? {
           part: "blank",
           icon: "wifi-off",
-          title: "The journey planner doesn't answer",
-          note: "Your stops and routes are safe.",
-          children: goes("Try again", "/c/transport", { icon: "refresh-cw" }),
+          title: say("The journey planner doesn't answer"),
+          note: say("Your stops and routes are safe."),
+          children: goes(say("Try again"), "/c/transport", { icon: "refresh-cw" }),
         }
       : [
           ...stops.flatMap((s, i) => stopParts(s, i, now)),
-          ...(boards ? [goes("All departures", all, { wide: true })] : []),
+          ...(boards ? [goes(say("All departures"), all, { wide: true })] : []),
         ],
   };
 }
@@ -181,11 +187,13 @@ export function departureRow(
     mark: markOf(d),
     to: d.headsign ? shortName(d.headsign, d.stop) : d.line,
     ...(d.track ? { track: trackOf(d.mode, d.track) as string } : {}),
-    ...(d.delayMin && d.delayMin > 0 && !d.cancelled ? { late: `${d.delayMin} min late` } : {}),
+    ...(d.delayMin && d.delayMin > 0 && !d.cancelled
+      ? { late: say("{n} min late", { n: d.delayMin ?? 0 }) }
+      : {}),
     ...(d.cancelled ? { cancelled: true } : {}),
     // Later on, the clock says more than how many minutes that is.
     ...(minutes < 1
-      ? { when: "Now" }
+      ? { when: say("Now") }
       : minutes < 60
         ? { when: value, unit: unit ?? "", after: clock }
         : { when: clock }),

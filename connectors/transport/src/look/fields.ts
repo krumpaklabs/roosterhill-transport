@@ -2,6 +2,7 @@
 import { ArgError } from "@roosterhill/connector/args";
 import { clockToday } from "../services/clock";
 import type { Transitous } from "../services/transitous";
+import { say } from "../words/words";
 
 /**
  * When to plan for: now, or leaving From at or arriving at To by a clock time, read on that stop's own clock (else the
@@ -15,13 +16,13 @@ export async function whenFrom(
 ) {
   const { when, time = "", day = "" } = fields;
   if (when !== "leave" && when !== "arrive") return { when: "0", at: now, arriveBy: false, tz: undefined };
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new ArgError("Choose a time.");
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new ArgError(say("Choose a time."));
   const arriveBy = when === "arrive";
   const [place, other] = arriveBy ? [places.to, places.from] : [places.from, places.to];
   const clock = (p: string) => planner.timeZone(p).catch(() => undefined);
   const tz = (await clock(place)) ?? (await clock(other));
   // A guess would plan for another hour without a word.
-  if (!tz) throw new ArgError("The time there can't be looked up right now. Try again in a moment.");
+  if (!tz) throw new ArgError(say("The time there can't be looked up right now. Try again in a moment."));
   // Noon there is that day everywhere but on a few islands.
   const picked = /^\d{4}-\d{2}-\d{2}$/.test(day) && clockToday(time, tz, new Date(`${day}T12:00:00Z`));
   if (picked && now.getTime() - picked.getTime() <= 3_600_000)
@@ -34,7 +35,7 @@ export async function whenFrom(
 
 export function field(fields: Record<string, string>, name: string, label: string): string {
   const value = (fields[name] ?? "").trim();
-  if (!value) throw new ArgError(`${label} is empty.`);
-  if (value.length > 100) throw new ArgError(`${label} is too long.`);
+  if (!value) throw new ArgError(say("{label} is empty.", { label }));
+  if (value.length > 100) throw new ArgError(say("{label} is too long.", { label }));
   return value;
 }

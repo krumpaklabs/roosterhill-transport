@@ -1,9 +1,11 @@
 // One departure: where it is now, its stops from the Person's on, the ones after it, its price, and Take this one.
 import type { DrawnWindow, Piece } from "@roosterhill/connector";
+import { listed } from "@roosterhill/connector/words";
 import { type Journey, type Leg, minutesBetween, spotOf } from "../../journeys/legs";
 import type { Departure } from "../../services/transitous";
 import { RAIL, rideTitle } from "../../stations/lines";
-import { clockAt, shortName } from "../../words";
+import { say } from "../../words/words";
+import { clockAt, shortName } from "../../words/written";
 import { big, does, line, list, markOf, own, sends, sheet, trackOf, until } from "../bits";
 import { sketched } from "../map/map-part";
 
@@ -53,9 +55,13 @@ function whereNow(trip: Journey | undefined, now: Date, tz: string | undefined):
   const calls = callsIn(leg);
   const next = calls.findIndex((c) => Date.parse(c.time) > now.getTime());
   const [before, after] = [calls[next - 1], calls[next]];
-  if (next === 0) return `Starts at ${shortName(leg.from.name)} at ${clockAt(leg.from.time, tz)}`;
+  if (next === 0)
+    return say("Starts at {stop} at {clock}", {
+      stop: shortName(leg.from.name),
+      clock: clockAt(leg.from.time, tz),
+    });
   if (!before || !after) return undefined;
-  return `Now between ${shortName(before.name)} and ${shortName(after.name)}`;
+  return say("Now between {stop} and {next}", { stop: shortName(before.name), next: shortName(after.name) });
 }
 
 /** The stops of a ride with their times. */
@@ -75,11 +81,11 @@ export function departureWindow(id: string, v: Vehicle, now: Date): DrawnWindow 
   const minutes = until(dep.time, now);
   const { value, unit } = big(minutes);
   const tag = dep.cancelled
-    ? { text: "Cancelled", tone: "bad" as const }
+    ? { text: say("Cancelled"), tone: "bad" as const }
     : dep.delayMin && dep.delayMin > 0
-      ? { text: `${dep.delayMin} min late`, tone: "bad" as const }
+      ? { text: say("{n} min late", { n: dep.delayMin ?? 0 }), tone: "bad" as const }
       : dep.live
-        ? { text: "On time", tone: "good" as const }
+        ? { text: say("On time"), tone: "good" as const }
         : undefined;
   const stops = ride
     ? stopTimes(ride, tz)
@@ -91,27 +97,29 @@ export function departureWindow(id: string, v: Vehicle, now: Date): DrawnWindow 
   const facts: Piece[] = [
     ...(v.later.length
       ? [
-          line("After this one", {
-            note: `${v.later.join(" and ")}${track ? `, ${track.toLowerCase()}` : ""}`,
+          line(say("After this one"), {
+            note: `${listed(v.later)}${track ? `, ${track.toLowerCase()}` : ""}`,
             tight: true,
           }),
         ]
       : []),
     ...(v.price && RAIL.test(dep.mode)
-      ? [line(`2nd class to ${shortName(dep.headsign)}`, { value: v.price, tight: true })]
+      ? [line(say("2nd class to {stop}", { stop: shortName(dep.headsign) }), { value: v.price, tight: true })]
       : []),
   ];
   return sheet(
     id,
     title,
     [
-      ...(ride ? [own("small-map", sketched([ride], `The way to ${shortName(dep.headsign)}`))] : []),
+      ...(ride
+        ? [own("small-map", sketched([ride], say("The way to {stop}", { stop: shortName(dep.headsign) })))]
+        : []),
       ...(where ? [{ part: "note" as const, children: where }] : []),
       own("run", {
         mark: markOf(dep),
         ...(track ? { track } : {}),
         ...(tag ? { tag } : {}),
-        ...(minutes < 1 ? { when: "Now" } : { when: value, ...(unit ? { unit } : {}) }),
+        ...(minutes < 1 ? { when: say("Now") } : { when: value, ...(unit ? { unit } : {}) }),
       }),
       own("stops", { groups: [{ stops: stops.map((s, i) => ({ ...s, ...(i ? {} : { mine: true }) })) }] }),
       ...(facts.length ? [list(facts)] : []),
@@ -119,7 +127,7 @@ export function departureWindow(id: string, v: Vehicle, now: Date): DrawnWindow 
     dep.tripId && ride && !dep.cancelled
       ? {
           foot: sends(
-            "Take this one",
+            say("Take this one"),
             does("take", {
               trip: dep.tripId,
               stop: v.stop.id,

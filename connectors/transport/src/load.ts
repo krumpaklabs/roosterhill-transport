@@ -9,7 +9,8 @@ import { clockToday } from "./services/clock";
 import type { Stop, Transitous } from "./services/transitous";
 import { linesOf } from "./stations/station";
 import type { Memo, SavedRoute, SavedStop, TransportStore } from "./store";
-import { shortName, stopDetail } from "./words";
+import { say } from "./words/words";
+import { shortName, stopDetail } from "./words/written";
 
 type Store = DurableObjectStub<TransportStore>;
 
@@ -57,7 +58,7 @@ export async function suggestStops(store: Store, planner: Transitous, q: string)
       (s): Suggestion => ({
         value: s.id,
         label: shortName(s.name),
-        detail: "Your stop",
+        detail: say("Your stop"),
         at: { lat: s.lat, lon: s.lon },
       }),
     );

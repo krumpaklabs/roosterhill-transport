@@ -1,7 +1,7 @@
 import type { Notice, Quiet } from "@roosterhill/connector";
 import { bin } from "@roosterhill/connector/bin";
 import { Phones, type PushSubscription, pushTables } from "@roosterhill/connector/push";
-import { PersonStore, personStore } from "@roosterhill/connector/store";
+import { PersonStore, personStore, speaksItself } from "@roosterhill/connector/store";
 import type { Following, Notifying, Travel } from "./data";
 import { liveJourney, over } from "./follow/follow";
 import { type NextOnes, nextOnes } from "./follow/next-one";
@@ -9,6 +9,7 @@ import { type Due, KINDS, type Kind, lookAgain, notices, wantsNext } from "./fol
 import { rideStep, sameRides, stepNow } from "./follow/rides";
 import type { Journey } from "./journeys/legs";
 import { newPlanner } from "./journeys/planner";
+import { say } from "./words/words";
 
 /** How long after a ride arrived it is still looked up. */
 const JUST_OVER_MS = 5 * 60_000;
@@ -313,7 +314,9 @@ export class TransportStore extends PersonStore<Env> {
   /** True when a stop was removed. */
   removeStop(id: string): boolean {
     const title = this.stops().find((s) => s.id === id)?.name ?? "";
-    return bin.put(this.ctx.storage.sql, { title, what: "Stop", icon: "map-pin" }, [["stop", "id = ?", id]]);
+    return bin.put(this.ctx.storage.sql, { title, what: say("Stop"), icon: "map-pin" }, [
+      ["stop", "id = ?", id],
+    ]);
   }
 
   routes(): SavedRoute[] {
@@ -381,11 +384,13 @@ export class TransportStore extends PersonStore<Env> {
     const found = this.routeIn(name, country);
     if (!found) return false;
     const { name: title } = found.route;
-    return bin.put(this.ctx.storage.sql, { title, what: "Route", icon: "route" }, [
+    return bin.put(this.ctx.storage.sql, { title, what: say("Route"), icon: "route" }, [
       ["route", "name = ?", found.key],
     ]);
   }
 }
+
+speaksItself(TransportStore);
 
 /** The Person's store, named from the email the Hub passes (ADR 0004). */
 export function transportStoreFor(env: Env, email: string) {

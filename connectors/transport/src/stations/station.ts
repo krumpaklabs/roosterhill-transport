@@ -4,7 +4,8 @@
 import type { LineColour } from "@roosterhill/connector";
 import { minutesBetween } from "../journeys/legs";
 import type { Departure } from "../services/transitous";
-import { clockAt, shortName } from "../words";
+import { say } from "../words/words";
+import { clockAt, shortName } from "../words/written";
 import { badge, KINDS, kindOf, lineColour, RAIL } from "./lines";
 
 /** One line's next vehicle, as a row says it. `href` is what it opens. */
@@ -57,15 +58,15 @@ export function linesOf(departures: Departure[], now: Date): Leaving[] {
 
 /** A direction's heading: "Track 1", "C Next stop A.J. Ernststraat", "Platform A", or where its first one goes. */
 function heading({ first }: Leaving): Pick<Direction, "title" | "mark" | "lead"> {
-  if (RAIL.test(first.mode) && first.track) return { title: "Track", mark: first.track };
+  if (RAIL.test(first.mode) && first.track) return { title: say("Track"), mark: first.track };
   const next = first.onward?.[0]?.name;
   if (next)
     return {
-      title: `Next stop ${shortName(next, first.stop)}`,
+      title: say("Next stop {stop}", { stop: shortName(next, first.stop) }),
       ...(first.track ? { mark: first.track, lead: true } : {}),
     };
-  if (first.track) return { title: "Platform", mark: first.track };
-  return { title: first.headsign ? `To ${first.headsign}` : "Departures" };
+  if (first.track) return { title: say("Platform"), mark: first.track };
+  return { title: first.headsign ? say("To {headsign}", { headsign: first.headsign }) : say("Departures") };
 }
 
 /** When a line leaves: minutes to go when the station is live, clock times from a timetable. */
@@ -74,15 +75,15 @@ function times({ first, later }: Leaving, live: boolean, now: Date, tz: string |
     const m = Math.max(0, minutesBetween(now.toISOString(), d.time) ?? 0);
     return live && m < 60 ? m : undefined;
   };
-  const say = (d: Departure) => String(soon(d) ?? clockAt(d.time, tz));
+  const at = (d: Departure) => String(soon(d) ?? clockAt(d.time, tz));
   const m = soon(first);
   return {
     ...(m === 0
-      ? { when: "Now" }
+      ? { when: say("Now") }
       : m === undefined
-        ? { when: say(first) }
-        : { when: say(first), unit: "min" }),
-    ...(later.length ? { after: later.map(say).join(", ") } : {}),
+        ? { when: at(first) }
+        : { when: at(first), unit: "min" }),
+    ...(later.length ? { after: later.map(at).join(", ") } : {}),
   };
 }
 
@@ -129,7 +130,9 @@ export function stationOf(o: {
             mark: { label: badge(d.line), line: lineColour(d.mode, d.color, d.textColor, d.line) },
             to: d.headsign ? shortName(d.headsign, d.stop ?? o.name) : badge(d.line),
             ...times(l, live, o.now, o.tz),
-            ...(d.delayMin && d.delayMin > 0 && !d.cancelled ? { late: `${d.delayMin} min late` } : {}),
+            ...(d.delayMin && d.delayMin > 0 && !d.cancelled
+              ? { late: say("{n} min late", { n: d.delayMin ?? 0 }) }
+              : {}),
             ...(d.cancelled ? { cancelled: true } : {}),
             ...(l.href ? { href: l.href } : {}),
           };

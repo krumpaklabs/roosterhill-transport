@@ -3,7 +3,8 @@ import { type Journey, type Leg, type LegStop, minutesBetween, spotOf } from "..
 import type { Transitous } from "../services/transitous";
 import { RAIL, rideTitle } from "../stations/lines";
 import { metres } from "../stations/same-station";
-import { shortName } from "../words";
+import { say } from "../words/words";
+import { shortName } from "../words/written";
 import { ridden, rideStep } from "./rides";
 
 /** How long after it arrives a journey nobody ended is still shown. */
@@ -99,4 +100,8 @@ function onRun(l: Leg, run: Leg): Leg {
 
 export const nameOf = (l: Leg) => rideTitle(l.mode, l.line, undefined);
 export const platform = (l: Leg) =>
-  l.from.track ? `${RAIL.test(l.mode) ? "track" : "platform"} ${l.from.track}` : undefined;
+  l.from.track
+    ? RAIL.test(l.mode)
+      ? say("track {track}", { track: l.from.track })
+      : say("platform {track}", { track: l.from.track })
+    : undefined;

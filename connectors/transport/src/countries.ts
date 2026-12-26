@@ -1,3 +1,4 @@
+import { countryName, language } from "@roosterhill/connector/words";
 // The countries Transitous has timetables for (its feeds/<code>.json), checked 20 Dec 2026. Live times vary by
 // country and operator; Transitous adds countries over time, so this list may grow.
 
@@ -48,3 +49,7 @@ export function countryCode(value: string): string | undefined {
   const lower = v.toLowerCase();
   return Object.keys(COUNTRIES).find((code) => COUNTRIES[code]?.toLowerCase() === lower);
 }
+
+/** A country as the Person reads it; COUNTRIES has the names an assistant uses. */
+export const countrySaid = (code: string) =>
+  language() === "en" ? (COUNTRIES[code] ?? code) : countryName(code);

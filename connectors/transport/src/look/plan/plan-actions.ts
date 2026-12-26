@@ -3,6 +3,7 @@ import { ArgError } from "@roosterhill/connector/args";
 import type { Draft, End, LastPlan, Travel, TravelKind } from "../../data";
 import { leavesAt } from "../../load";
 import type { SavedRoute } from "../../store";
+import { say } from "../../words/words";
 import { isSpot, PAGE, spotIn, WAYS } from "../bits";
 import { type Doing, type Fields, stopIn } from "../doing";
 import { field } from "../fields";
@@ -24,7 +25,7 @@ const kept = ({ store, now }: Tools) => readKept(store, now);
 /** The route by this name among those the page shows. */
 async function routeNamed(tools: Tools, name: string | undefined): Promise<SavedRoute> {
   const route = (await kept(tools)).routes.find((r) => r.name === name);
-  if (!route) throw new ArgError("That route is gone.");
+  if (!route) throw new ArgError(say("That route is gone."));
   return route;
 }
 
@@ -71,8 +72,8 @@ export const planActions: Record<string, Doing> = {
   place: async (tools, fields) => {
     const { place = "", end } = fields;
     const spot = onEarth(place);
-    if (isSpot(place) && !spot) throw new ArgError("Pick a place from the list.");
-    if (!place) throw new ArgError("Pick a place from the list.");
+    if (isSpot(place) && !spot) throw new ArgError(say("Pick a place from the list."));
+    if (!place) throw new ArgError(say("Pick a place from the list."));
     const { id, name, at } = stopIn({ ...fields, id: place });
     const detail = fields.detail?.trim().slice(0, 80);
     const picked: End = { name, place: id, at: at ?? spot, ...(detail ? { detail } : {}) };
@@ -84,7 +85,7 @@ export const planActions: Record<string, Doing> = {
   "way-to": async (tools, { place = "", name, day = "", time = "" }) => {
     const at = onEarth(place);
     if (!at || !name || !DAY.test(day) || !TIME.test(time))
-      throw new ArgError("Fill in where to go and when.");
+      throw new ArgError(say("Fill in where to go and when."));
     const k = await kept(tools);
     const { from } = k.draft;
     const to: End = { name: name.slice(0, 80), place, at };
@@ -125,7 +126,7 @@ export const planActions: Record<string, Doing> = {
     const { from, to } = k.draft;
     const ends = { ...(from ? { from } : {}), ...(to ? { to } : {}) };
     const timed = when === "leave" || when === "arrive";
-    if (timed && !TIME.test(time ?? "")) throw new ArgError("Choose a time.");
+    if (timed && !TIME.test(time ?? "")) throw new ArgError(say("Choose a time."));
     const draft: Draft = timed
       ? { ...ends, when, ...(time ? { time } : {}), ...(day && DAY.test(day) ? { day } : {}) }
       : { ...ends, when: "0" };
@@ -142,7 +143,7 @@ export const planActions: Record<string, Doing> = {
   page: async (tools, { which }) => {
     const { plan, draft } = await kept(tools);
     const cursor = which === "earlier" ? plan?.earlier : plan?.later;
-    if (!plan?.fromPlace || !plan.toPlace || !cursor) throw new ArgError("Plan the journey again.");
+    if (!plan?.fromPlace || !plan.toPlace || !cursor) throw new ArgError(say("Plan the journey again."));
     const end = (now: End | undefined, name: string, place: string) =>
       now?.place === place ? now : { name, place, at: spotIn(place) };
     await makePlan(
@@ -169,16 +170,20 @@ export const planActions: Record<string, Doing> = {
   take: async (tools, fields) => {
     const { store, planner, prices } = tools;
     const { id, name } = stopIn({ ...fields, id: fields.stop ?? "" });
-    const journey = rideFrom(await planner.trip(field(fields, "trip", "The ride")), name, fields.time ?? "");
+    const journey = rideFrom(
+      await planner.trip(field(fields, "trip", say("The ride"))),
+      name,
+      fields.time ?? "",
+    );
     const leg = journey?.legs[0];
-    if (!journey || !leg) throw new ArgError("Look at the departures again.");
+    if (!journey || !leg) throw new ArgError(say("Look at the departures again."));
     if (prices) await prices.price([journey]).catch(() => undefined);
     const k = await kept(tools);
     const [from, to]: End[] = [
       { name, place: id },
       { name: leg.to.name, place: leg.to.id ?? `${leg.to.lat},${leg.to.lon}` },
     ];
-    if (!from || !to) throw new ArgError("Look at the departures again.");
+    if (!from || !to) throw new ArgError(say("Look at the departures again."));
     const plan: LastPlan = {
       from: from.name,
       to: to.name,
@@ -198,7 +203,7 @@ export const planActions: Record<string, Doing> = {
   /** How the Person travels: every plan from now on, theirs and their assistant's. */
   travel: async (tools, fields) => {
     const off = KINDS.filter((x) => !fields[`take-${x}`]);
-    if (off.length === KINDS.length) throw new ArgError("Leave at least one kind on.");
+    if (off.length === KINDS.length) throw new ArgError(say("Leave at least one kind on."));
     const travel: Travel = {
       off,
       walk: clamp(fields.walk, 5, 60, 15),

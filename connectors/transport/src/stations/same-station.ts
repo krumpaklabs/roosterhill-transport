@@ -1,7 +1,7 @@
 // Whether two stops in the feeds are parts of one station, by name: "Amsterdam Zuid" (trains), "Amsterdam, Station
 // Zuid" (metro and trams) and "Amsterdam, Station Zuid WTC-zijde" (buses) are; "Benjamin Brittenstraat" next to them
 // isn't.
-import { town } from "../words";
+import { town } from "../words/written";
 
 /** A name's own words: no accents, no side of the square ("/Nemanjina/", "(H)"), no "station". */
 const words = (name: string) =>
