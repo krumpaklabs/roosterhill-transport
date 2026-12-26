@@ -101,6 +101,8 @@ export type Pieces = {
     href?: string;
     /** In place of `href`: a tap on the line sends this. In a chat card the line is only words. */
     send?: Send;
+    /** In place of `href`: a tap on the line copies this. */
+    copy?: string;
     done?: boolean;
     tight?: boolean;
     /** Files dropped on it go to the window `href` (`#<id>`), which `text` says while they hang over it. */
