@@ -10,7 +10,6 @@ export const page = {
   "The journey planner can't be reached right now.": "Planer putovanja trenutno nije dostupan.",
   "Choose a country from the list.": "Izaberi zemlju sa spiska.",
   "That isn't something to be told of.": "Za to nema obaveštenja.",
-  "That button isn't known.": "To dugme nije poznato.",
   // look/bits.ts
   "Where I am": "Moja lokacija",
   Cancel: "Otkaži",

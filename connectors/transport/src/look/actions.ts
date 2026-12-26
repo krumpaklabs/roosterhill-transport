@@ -1,5 +1,6 @@
 // The buttons of Transport's pages.
 import type { ActionResult } from "@roosterhill/connector";
+import { doAction } from "@roosterhill/connector/answer";
 import { ArgError } from "@roosterhill/connector/args";
 import { countryCode } from "../countries";
 import type { Board, Run } from "../data";
@@ -103,17 +104,12 @@ const ACTIONS: Record<string, Doing> = {
 /** Those that change nothing the Person keeps: `looks` in the Hub's list of Connectors. */
 export const LOOKS = [...Object.keys(looking), "pick-when", "place", "swap", "page", "stop-find"];
 
+/** What the page says when the journey planner fails. */
+const planner = (error: unknown) => {
+  if (error instanceof TransitousError) return error.message;
+  return error instanceof TypeError ? say("The journey planner can't be reached right now.") : undefined;
+};
+
 /** Does what a button asks. Anything it couldn't do comes back as a line on the page. */
-export async function act(tools: Tools, action: string, fields: Fields): Promise<ActionResult> {
-  const doing = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : undefined;
-  if (!doing) return { notice: { kind: "error", text: say("That button isn't known.") } };
-  try {
-    return await doing(tools, fields);
-  } catch (error) {
-    if (error instanceof ArgError || error instanceof TransitousError)
-      return { notice: { kind: "error", text: error.message } };
-    if (error instanceof TypeError)
-      return { notice: { kind: "error", text: say("The journey planner can't be reached right now.") } };
-    throw error;
-  }
-}
+export const act = (tools: Tools, action: string, fields: Fields): Promise<ActionResult> =>
+  doAction(ACTIONS, tools, action, fields, planner);

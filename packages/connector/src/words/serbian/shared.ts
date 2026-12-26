@@ -40,6 +40,8 @@ export const shared = {
   Ready: "Čeka",
   Left: "Više nije tu",
   "{voted} of {total}": "{voted} od {total}",
+  // A button of a page.
+  "That button isn't known.": "To dugme nije poznato.",
   // Restoring.
   "Something with that name is there now. Rename or delete it first, then restore this.":
     "Već postoji nešto sa tim imenom. Prvo to preimenuj ili obriši, pa vrati ovo.",

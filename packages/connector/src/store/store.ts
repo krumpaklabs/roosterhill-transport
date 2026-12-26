@@ -109,6 +109,19 @@ export abstract class PersonStore<E = unknown> extends DurableObject<E> {
     await this.ctx.storage.deleteAll();
     this.upgrade();
   }
+
+  /**
+   * Puts this whole store back as it was at a moment in the last 30 days (docs/infra.md, Getting data back), for damage
+   * nobody can undo themselves. No page or tool reaches it: only a step in a pull request, and the monthly practice. Answers
+   * the bookmark that takes it back, then starts again as it was then. Cloudflare keeps no such history on a local site.
+   */
+  async goBack(to: number): Promise<string> {
+    const { storage } = this.ctx;
+    const undo = await storage.onNextSessionRestoreBookmark(await storage.getBookmarkForTime(to));
+    // The answer goes out first: a store that stops takes its last answer with it.
+    this.ctx.waitUntil(scheduler.wait(200).then(() => this.ctx.abort("Going back to an earlier moment")));
+    return undo;
+  }
 }
 
 /** Lets everything a store does, its alarm too, write in its Person's own language. Written once, under the class. */
