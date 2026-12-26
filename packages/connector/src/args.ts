@@ -54,14 +54,17 @@ export function obj(value: unknown, name: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** A day that is there, as YYYY-MM-DD: not 2026-02-31, which can't be written on a page. */
+export function isDate(text: string): boolean {
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(text) ? Date.parse(text) : Number.NaN;
+  return !Number.isNaN(at) && new Date(at).toISOString().startsWith(text);
+}
 
 /** A day as YYYY-MM-DD; today in the Netherlands when it is left out. */
 export function day(args: Record<string, unknown>, name: string, now = new Date()): string {
   const value = str(args, name, true);
   if (value === undefined) return today(now);
-  if (!DATE.test(value) || Number.isNaN(Date.parse(value)))
-    throw new ArgError(`${name} must be a date like 2026-12-19.`);
+  if (!isDate(value)) throw new ArgError(`${name} must be a date like 2026-12-19.`);
   return value;
 }
 
