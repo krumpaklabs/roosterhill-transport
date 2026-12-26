@@ -3,11 +3,12 @@
 
 import type { Renamed } from "./agent/old-names";
 import type { Preview } from "./ask";
-import type { DrawnCard, DrawnPage, Glance } from "./look";
+import type { DrawnCard, DrawnPage } from "./look";
 import type { Guarded, MayLines } from "./may";
 import type { MapSpot, MapStop } from "./places";
 import type { FromBank, FromTravel } from "./shared/bank-and-travel";
 import type { FromFitness } from "./shared/from-fitness";
+import type { Glance } from "./shared/glance";
 
 /** A JSON Schema object, as MCP carries a tool's input. */
 export type JsonSchema = { type: "object"; properties?: Record<string, unknown>; required?: string[] };
@@ -311,6 +312,7 @@ export * from "./news";
 export * from "./places";
 export * from "./shared/bank-and-travel";
 export * from "./shared/from-fitness";
+export * from "./shared/glance";
 export * from "./things/figure";
 export * from "./things/lights";
 export * from "./things/muscles";

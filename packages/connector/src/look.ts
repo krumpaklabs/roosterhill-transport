@@ -355,6 +355,8 @@ export type DrawnPage = {
   note?: string;
   /** The page it sits under. */
   back?: { href: string; label: string };
+  /** It adds something itself, with a button or a line to type on: the general + is left out, so there is only one. */
+  adds?: boolean;
   /** The page's own buttons, two at most. */
   actions?: Inside;
   /**
@@ -387,12 +389,4 @@ export type DrawnCard = {
   foot?: Inside;
   /** Asks the assistant to show it full screen (the passport's globe). */
   fullscreen?: boolean;
-};
-
-/** How a Connector stands, for its tile in All, and what can be done in it from any page. */
-export type Glance = {
-  says?: string;
-  /** The same for its other places in the menu, by their part of the address (`lights`). */
-  pages?: Record<string, string>;
-  does?: { label: string; icon: string; href: string }[];
 };
