@@ -6,6 +6,8 @@ import { say } from "../words/shared";
 
 export const UNDO_MS = 7 * 86_400_000;
 
+/** A row as it waits, by its columns. */
+export type Row = Record<string, string | number | null>;
 /** What Settings shows of a deleted thing: its name, what it was (Recipe) and an icon of the design's set. */
 type Shown = { title: string; what: string; icon: string };
 /** Rows to move: a table, a condition and its values. */
@@ -21,7 +23,7 @@ type Options = {
 /** A deleted thing with its rows, to go on waiting in another store. */
 export type Binned = Shown & {
   at: number;
-  rows: { table: string; row: Record<string, string | number | null> }[];
+  rows: { table: string; row: Row }[];
 };
 
 const taken = () =>
@@ -117,6 +119,32 @@ export const bin = {
           .toArray()
           .map(({ tbl, body }) => ({ table: tbl, row: JSON.parse(body) })),
       }));
+  },
+
+  /** The rows of one deleted thing of theirs, to look at before it comes back. */
+  rows: (sql: SqlStorage, id: string, who = ""): Binned["rows"] =>
+    sql
+      .exec<{ tbl: string; body: string }>(
+        "SELECT tbl, body FROM deleted_row WHERE deleted = (SELECT id FROM deleted WHERE id = ? AND who = ?)",
+        Number(id),
+        who,
+      )
+      .toArray()
+      .map(({ tbl, body }) => ({ table: tbl, row: JSON.parse(body) })),
+
+  /**
+   * Changes every row that waits, whoever deleted it: for a Person who is off what several share. Null takes the row out, and
+   * a deleted thing goes with its last row.
+   */
+  rewrite(sql: SqlStorage, change: (table: string, row: Row) => Row | null) {
+    for (const { n, tbl, body } of sql
+      .exec<{ n: number; tbl: string; body: string }>("SELECT rowid AS n, tbl, body FROM deleted_row")
+      .toArray()) {
+      const now = change(tbl, JSON.parse(body));
+      if (now) sql.exec("UPDATE deleted_row SET body = ? WHERE rowid = ?", JSON.stringify(now), n);
+      else sql.exec("DELETE FROM deleted_row WHERE rowid = ?", n);
+    }
+    sql.exec("DELETE FROM deleted WHERE id NOT IN (SELECT deleted FROM deleted_row)");
   },
 
   /** Keeps something that was deleted in another store, for the rest of its 7 days. */
