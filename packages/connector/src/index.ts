@@ -217,6 +217,8 @@ export interface ConnectorWithActions extends ConnectorWithPage {
 
 /** The picture types a photo field takes, and its size limit (a Durable Object's row holds 2 MB). */
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+/** The picture types a page shows of a Connector's files; some sites have theirs as AVIF. */
+export const SHOWN_TYPES = [...PHOTO_TYPES, "image/avif"] as const;
 export const PHOTO_MAX_BYTES = 2_000_000;
 
 /** The most photos one form sends (pages of a book). */
@@ -290,12 +292,12 @@ export type LimitLine = {
   /** What to know before setting it. */
   note?: string;
   icon: string;
-  /** What a new package begins with, and the most that can be. */
+  /** What it begins with when it is set, and the most that can be. */
   start: number;
   most: number;
 };
 
-/** Optional: a Connector with limits for each Person, which Operators set with a package (docs/admin.md). */
+/** Optional: a Connector with limits for each Person, which Operators can set. */
 export interface ConnectorWithLimits extends Connector {
   limits(): LimitLine[] | Promise<LimitLine[]>;
   /** What this Person has from now on, by the limits' ids; null for the usual ones. What they used stays counted. */
@@ -323,7 +325,7 @@ export interface ConnectorWithMap extends Connector {
 
 /**
  * Optional: a Connector with files of the Person's own, such as a recipe's photos, which the Hub serves at
- * /c/<id>/file/<name> to that Person only. Null when there is no such file. Only PHOTO_TYPES are served.
+ * /c/<id>/file/<name> to that Person only. Null when there is no such file. Only SHOWN_TYPES are served.
  */
 export interface ConnectorWithFiles extends Connector {
   file(caller: Caller, name: string): FileBody | null | Promise<FileBody | null>;
