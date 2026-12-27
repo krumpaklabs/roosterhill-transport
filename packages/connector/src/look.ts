@@ -141,7 +141,8 @@ export type Pieces = {
   tag: { tone?: Tone; children: Inside };
   icon: { icon: string; tone?: Tone };
   "step-number": { n: number; now?: boolean };
-  photo: { src?: string; icon: string; product?: boolean };
+  /** `there`: with the mark of what someone has already. */
+  photo: { src?: string; icon: string; product?: boolean; there?: boolean };
   person: { name: string };
   dot: { colour: Colour };
   // Numbers.
