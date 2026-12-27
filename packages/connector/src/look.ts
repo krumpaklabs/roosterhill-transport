@@ -86,6 +86,8 @@ export type Pieces = {
     icon?: string;
     tone?: Tone;
     start?: Inside;
+    /** Before the words, and a tap of its own when they open something: a tick. */
+    tick?: Inside;
     value?: string;
     unit?: string;
     quiet?: boolean;
@@ -227,6 +229,13 @@ export type Pieces = {
     /** `end`: its one control, before the grip (a switch). */
     items: { id: string; title: string; note?: Inside; icon?: string; start?: Inside; end?: Inside }[];
   } & Sends;
+  /** A list they keep: its line finds in it and adds to it (`name`), and a held line moves (`order`: each group's id, then its lines'). */
+  "own-list": {
+    label: string;
+    maxlength?: number;
+    order: { label: string; name: string; send: Send };
+    groups: { id: string; title: string; lines: { id: string; words: string; row: Inside }[] }[];
+  } & { name: string; send: Send };
   code: { label: string; text: string };
   // Forms.
   /** Fields and what sends them. In a window, the window's own `form` does this. */
