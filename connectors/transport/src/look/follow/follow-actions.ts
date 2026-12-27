@@ -6,9 +6,9 @@ import { over } from "../../follow/follow";
 import { stepOn } from "../../follow/rides";
 import { type Journey, journeyKey, type Leg, minutesBetween, spotOf } from "../../journeys/legs";
 import { say } from "../../words/words";
-import { isSpot, isWalk, PAGE, ridesOf, WAYS } from "../bits";
+import { here, isSpot, isWalk, PAGE, ridesOf, WAYS } from "../bits";
 import type { Doing } from "../doing";
-import { setOut } from "../plan/plan-actions";
+import { onEarth, setOut } from "../plan/plan-actions";
 import { bestOf, makePlan, named, type Tools } from "../plan/plans";
 import { readKept } from "../read";
 import { leads, stepCount } from "./steps";
@@ -93,6 +93,32 @@ export const followActions: Record<string, Doing> = {
     const journey = journeys[i];
     if (!journey) return { redirect: WAYS };
     return start(tools, journey, journeyKey(journey, i), out.draft.from?.name, country ?? null);
+  },
+
+  /**
+   * From another Connector's page (Travel, for a plan of today): the way there that was picked, by its lines, followed at once.
+   * Without a name for where it starts, the Person is there.
+   */
+  "follow-to": async (tools, { from = "", start: named, place = "", name, lines }) => {
+    const [a, b] = [onEarth(from), onEarth(place)];
+    if (!a || !b || !name) throw new ArgError(say("Fill in where to go and when."));
+    const { journeys, country } = await makePlan(tools, {
+      from: named
+        ? { name: named.slice(0, 80), place: from, at: a }
+        : { name: here(), place: from, at: a, here: true },
+      to: { name: name.slice(0, 80), place, at: b },
+      when: "0",
+    });
+    const same = journeys.findIndex(
+      (j) =>
+        ridesOf(j)
+          .map((l) => l.line ?? "")
+          .join(",") === lines && !over({ journey: j }, tools.now),
+    );
+    const i = same < 0 ? bestOf(journeys, tools.now) : same;
+    const journey = journeys[i];
+    if (!journey) return { redirect: WAYS };
+    return start(tools, journey, journeyKey(journey, i), named?.slice(0, 80), country ?? null);
   },
 
   /** In the place of a ride that doesn't go: the way on that leaves at `time`, after the rides that are over. */

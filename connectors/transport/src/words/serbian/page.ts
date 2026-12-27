@@ -47,6 +47,7 @@ export const page = {
   // look/main-page.ts
   "No live times now. These are from the timetable.":
     "Trenutno nema podataka uživo. Ovo je prema redu vožnje.",
+  "No new times now. These are from {clock}.": "Trenutno nema novih polazaka. Ovi su od {clock}.",
   Departure: "Polazak",
   "No times right now. Try again in a moment.":
     "Trenutno nema vremena polaska. Pokušaj ponovo za koji trenutak.",

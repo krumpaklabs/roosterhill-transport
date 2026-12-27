@@ -2,10 +2,9 @@
 import type { DrawnPage, DrawnWindow, Inside, Piece } from "@roosterhill/connector";
 import { countrySaid } from "../countries";
 import type { PageData, Soon, StopBoard } from "../data";
-import type { Journey } from "../journeys/legs";
 import { loadPage, MAX_STOPS } from "../load";
 import { type Departure, type Leaves, SOURCES_URL } from "../services/transitous";
-import { kindOf, RAIL } from "../stations/lines";
+import { kindOf } from "../stations/lines";
 import type { SavedStop } from "../store";
 import { say } from "../words/words";
 import { clockAt, isHere } from "../words/written";
@@ -38,6 +37,13 @@ const FROM_TIMETABLE: Piece = {
   },
 };
 
+/** Said once when the planner doesn't answer and these are the last times it gave. */
+const fromBefore = (at: string, tz: string | undefined): Piece => ({
+  part: "status",
+  icon: "wifi-off",
+  children: say("No new times now. These are from {clock}.", { clock: clockAt(at, tz) }),
+});
+
 /** Each kept stop with its lines as the Person wants to see them; a tap opens the vehicle's window. */
 function stopsNow(stops: SavedStop[], boards: StopBoard[], soon: Soon[]): StopNow[] {
   // By the stops kept, as their windows are: one whose times can't be asked keeps its place.
@@ -49,26 +55,16 @@ function stopsNow(stops: SavedStop[], boards: StopBoard[], soon: Soon[]): StopNo
   });
 }
 
-/** Where each soon one goes from the Person's stop, for its map and its price. */
-const goesOn = (s: Soon) => rideFrom(s.trip, s.first.stop ?? s.stop.name, s.first.time);
-
-async function soonWindows(d: PageData, prices: Tools["prices"]): Promise<DrawnWindow[]> {
-  const rides = d.soon.map(goesOn);
-  const trains = rides.filter((r, i): r is Journey => Boolean(r && RAIL.test(d.soon[i]?.first.mode ?? "")));
-  if (prices) await prices.price(trains).catch(() => undefined);
+/** The windows of those without a run to look up; every other one is asked for at a tap (runWindow). */
+function soonWindows(d: PageData): DrawnWindow[] {
   return d.soon.flatMap((s, i) => {
-    // Without its run it is looked up at a tap (runWindow).
-    if (!s.trip && s.first.tripId) return [];
-    const ride = rides[i];
+    if (s.first.tripId) return [];
     return departureWindow(
       `dep-${i}`,
       {
         dep: s.first,
         stop: s.stop,
         tz: s.tz,
-        trip: s.trip,
-        ride,
-        price: ride && fare(ride),
         later: s.later.map((l) => clockAt(l.time, s.tz)),
       },
       d.now,
@@ -137,7 +133,7 @@ async function runWindow(
 
 /** Whether this country had live times before and has none now; and keeps what it has. */
 async function lostLive(k: Kept, boards: StopBoard[], { store }: Tools) {
-  const all = boards.flatMap((b) => b.departures);
+  const all = boards.flatMap((b) => (b.savedAt ? [] : b.departures));
   if (!k.country || !all.length) return false;
   const live = all.some((d) => d.live);
   const was = k.live[k.country];
@@ -196,7 +192,7 @@ function mapOf(k: Kept, d: PageData): Piece {
 }
 
 export async function mainPage(k: Kept, tools: Tools): Promise<DrawnPage> {
-  const { store, planner, now, prices } = tools;
+  const { store, planner, now } = tools;
   const looksAt = k.board;
   const [d, found] = await Promise.all([
     loadPage(store, planner, now),
@@ -207,12 +203,12 @@ export async function mainPage(k: Kept, tools: Tools): Promise<DrawnPage> {
       : undefined,
   ]);
   const board = found as Leaves | undefined;
-  const [soon, run, timetable] = await Promise.all([
-    soonWindows(d, prices),
+  const [run, timetable] = await Promise.all([
     runWindow(k, [...d.boards, ...(board ? [board] : [])], tools),
     lostLive(k, d.boards, tools),
   ]);
   const tz = d.boards.find((b) => b.tz)?.tz;
+  const [before] = [...d.boards, ...(board ? [board] : [])].flatMap((b) => b.savedAt ?? []).sort();
   const today = dayIn(now, tz);
   const stops = stopsNow(k.stops, d.boards, d.soon);
   return {
@@ -221,7 +217,7 @@ export async function mainPage(k: Kept, tools: Tools): Promise<DrawnPage> {
     children: [
       mapOf(k, d),
       ...(d.follow ? [] : [own("near", { list: "near", send: does("board"), card: true })]),
-      ...(timetable ? [FROM_TIMETABLE] : []),
+      ...(before ? [fromBefore(before, tz)] : timetable ? [FROM_TIMETABLE] : []),
       {
         part: "columns",
         kind: "lead",
@@ -235,7 +231,7 @@ export async function mainPage(k: Kept, tools: Tools): Promise<DrawnPage> {
       whenWindow(k, today, true),
       howWindow(k),
       countryWindow(k),
-      ...soon,
+      ...soonWindows(d),
       ...keptStopWindows(k, d.boards, now),
       ...boardWindows(k, board, now),
       ...run,

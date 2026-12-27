@@ -5,7 +5,7 @@ import type { Skill } from "@roosterhill/connector/skill";
 
 const TEXT = `---
 name: transport
-description: "Help the Person get around on public transport with RoosterHill Transport: departures from a stop, planning a journey door to door with live delays, their kept stops and destinations such as Home and Work. Use for buses, trams, metros and trains within a country; for long trips with prices use Trips."
+description: "Help the Person get around on public transport with RoosterHill Transport: departures from a stop, planning a journey door to door with live delays, their kept stops and destinations such as Home and Work. Use for how to get somewhere today by bus, tram, metro or train, also when they don't say RoosterHill. Not for flights and trips with nights."
 ---
 
 # Getting around with RoosterHill Transport
@@ -29,8 +29,8 @@ https://roosterhill.app/c/transport.
   are, once they said it) the way to each destination now, with what goes instead when one is in trouble.
 - Live times exist only where the operator shares them; otherwise times are the timetable. Say which.
 - Kept stops and destinations are the Person's own: save and remove them only when asked.
-- Transport finds no fares, sells no tickets and never books. For intercity buses, long-distance trains, ferries and
-  flights with prices, use Trips.
+- Transport finds no fares, sells no tickets and never books. It is not for a flight, or a trip with nights. It has no
+  prices of long-distance buses, trains and ferries either: say so, and that the operator's site has them.
 - Always credit the data to Transitous (https://transitous.org/sources/) when showing results.
 `;
 

@@ -3,23 +3,12 @@
 // the app and a contact, a visible link to https://transitous.org/sources/, and a word with them before more than
 // 720 journey plans a day. This file only reads; it never sends anything about the Person but the places asked for.
 
+import { savedAt } from "@roosterhill/connector/lasting";
 import type { Travel, TravelKind } from "../data";
-import {
-  called,
-  color,
-  type Journey,
-  type LegStop,
-  minutesBetween,
-  n,
-  type Raw,
-  type Spot,
-  s,
-  spot,
-  toJourney,
-} from "../journeys/legs";
-import { trainLine } from "../stations/lines";
+import { type Journey, type LegStop, n, type Raw, type Spot, s, spot, toJourney } from "../journeys/legs";
 import { type MapStation, stationsOf } from "../stations/map-stations";
 import { metres, ownStops } from "../stations/same-station";
+import { asPlanned, type Calling, oncePerTrip, toDeparture } from "./calling";
 
 const BASE = "https://api.transitous.org";
 
@@ -90,6 +79,8 @@ export type Leaves = {
   tz?: string | undefined;
   at?: Spot | undefined;
   departures: Departure[];
+  /** When these were asked, while Transitous doesn't answer: the timetable as it was then, without delays. */
+  savedAt?: string | undefined;
 };
 
 /** A Transitous answer we couldn't use: shown to the Agent as it is, never thrown past a tool. */
@@ -99,13 +90,17 @@ export class Transitous {
   constructor(private readonly fetcher: Fetch = (r) => fetch(r)) {}
 
   private async get(path: string, params: Record<string, string | undefined>): Promise<unknown> {
+    return (await this.ask(path, params)).raw;
+  }
+
+  private async ask(path: string, params: Record<string, string | undefined>) {
     const url = new URL(path, BASE);
     for (const [k, v] of Object.entries(params)) if (v !== undefined) url.searchParams.set(k, v);
     const response = await this.fetcher(
       new Request(url, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } }),
     );
     if (!response.ok) throw new TransitousError(`The journey planner answered ${response.status}.`);
-    return response.json();
+    return { raw: (await response.json()) as unknown, savedAt: savedAt(response) };
   }
 
   /**
@@ -162,7 +157,11 @@ export class Transitous {
    */
   async departures(stopId: string, from?: Date): Promise<Leaves> {
     const around = await this.stopTimes(stopId, STATION_METRES, from);
-    const { stop, tz, at } = around;
+    const { stop, tz, at, savedAt } = around;
+    if (savedAt) {
+      around.departures = around.departures.filter((d) => Date.parse(d.time) > Date.now());
+      if (!around.departures.length) throw new TransitousError("The journey planner doesn't answer.");
+    }
     const own = ownStops(
       stop,
       around.departures.map((d) => d.stop ?? ""),
@@ -178,6 +177,7 @@ export class Transitous {
       stop,
       tz,
       at,
+      ...(savedAt ? { savedAt } : {}),
       departures: oncePerTrip(all.filter(leaves)).map(({ endsAt: _, arrives: __, ...d }) => ({
         ...d,
         onward: d.onward
@@ -189,7 +189,7 @@ export class Transitous {
   }
 
   private async stopTimes(stopId: string, radius?: string, from?: Date) {
-    const raw = (await this.get("/api/v6/stoptimes", {
+    const { raw: answer, savedAt } = await this.ask("/api/v6/stoptimes", {
       stopId,
       radius,
       time: from && toTheMinute(from),
@@ -197,7 +197,8 @@ export class Transitous {
       n: AT_LEAST,
       // Each one's stops from here on, so a direction's next stop takes no question of its own.
       fetchStops: "true",
-    })) as Raw;
+    });
+    const raw = answer as Raw;
     if (!raw || !Array.isArray(raw.stopTimes))
       throw new TransitousError("The journey planner sent no departures.");
     const place = (raw.place ?? {}) as Raw;
@@ -205,7 +206,8 @@ export class Transitous {
       stop: s(place.name) ?? stopId,
       tz: s(place.tz),
       at: spot(place),
-      departures: (raw.stopTimes as Raw[]).map(toDeparture),
+      savedAt,
+      departures: (raw.stopTimes as Raw[]).map(toDeparture).map(savedAt ? asPlanned : (d) => d),
     };
   }
 
@@ -269,7 +271,13 @@ export class Transitous {
     from: string,
     to: string,
     opts: PlanOptions = {},
-  ): Promise<{ journeys: Journey[]; earlier?: string | undefined; later?: string | undefined }> {
+  ): Promise<{
+    journeys: Journey[];
+    /** On foot all the way, when that isn't far. */
+    walk?: Journey | undefined;
+    earlier?: string | undefined;
+    later?: string | undefined;
+  }> {
     const raw = (await this.get("/api/v6/plan", {
       fromPlace: from,
       toPlace: to,
@@ -284,6 +292,9 @@ export class Transitous {
       throw new TransitousError("The journey planner sent no journeys.");
     return {
       journeys: (raw.itineraries as Raw[]).map(toJourney),
+      walk: (Array.isArray(raw.direct) ? (raw.direct as Raw[]) : [])
+        .map(toJourney)
+        .find((j) => j.legs.length > 0 && j.legs.every((l) => l.mode === "WALK")),
       earlier: s(raw.previousPageCursor),
       later: s(raw.nextPageCursor),
     };
@@ -334,53 +345,3 @@ function asTravelled({ off, walk, changes, extra, stepFree }: Travel): Record<st
  * millisecond is never found in the cache again.
  */
 const toTheMinute = (at: Date) => `${at.toISOString().slice(0, 16)}:00.000Z`;
-
-/** A departure with where its vehicle ends, and whether it comes from elsewhere (it doesn't start here). */
-type Calling = Omit<Departure, "onward"> & {
-  onward: LegStop[];
-  endsAt?: LegStop | undefined;
-  arrives: boolean;
-};
-
-function toDeparture(t: Raw): Calling {
-  const p = (t.place ?? {}) as Raw;
-  const time = s(p.departure) ?? s(p.arrival) ?? "";
-  const scheduled = s(p.scheduledDeparture) ?? s(p.scheduledArrival) ?? time;
-  const live = t.realTime === true;
-  const agency = s(t.agencyName);
-  const endsAt = t.tripTo ? called(t.tripTo as Raw) : undefined;
-  return {
-    stop: s(p.name),
-    line:
-      trainLine(
-        agency,
-        s(t.displayName) ?? s(t.routeShortName) ?? s(t.tripShortName) ?? s(t.routeLongName),
-      ) ?? "",
-    mode: s(t.mode) ?? "TRANSIT",
-    headsign: s(t.headsign) ?? (endsAt?.name || ""),
-    time,
-    scheduled,
-    live,
-    delayMin: live ? minutesBetween(scheduled, time) : undefined,
-    track: s(p.track) ?? s(p.scheduledTrack),
-    quay: s(p.stopId),
-    color: color(t.routeColor),
-    textColor: color(t.routeTextColor),
-    agency,
-    cancelled: t.cancelled === true || t.tripCancelled === true,
-    tripId: s(t.tripId),
-    onward: (Array.isArray(t.nextStops) ? (t.nextStops as Raw[]) : []).map(called),
-    endsAt,
-    arrives: s(p.arrival) !== undefined,
-  };
-}
-
-/** A tram that calls at both sides of a station leaves once: from the side with a platform, else the first. */
-function oncePerTrip(departures: Calling[]): Calling[] {
-  const best = new Map<string, Calling>();
-  for (const d of departures) {
-    const seen = d.tripId ? best.get(d.tripId) : undefined;
-    if (d.tripId && (!seen || (!seen.track && d.track))) best.set(d.tripId, d);
-  }
-  return departures.filter((d) => !d.tripId || best.get(d.tripId) === d);
-}

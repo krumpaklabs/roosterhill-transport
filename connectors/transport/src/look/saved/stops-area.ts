@@ -1,7 +1,6 @@
 // Your stops: what leaves from each kept one, as its sign with a tab per kind of transport.
 import type { Piece } from "@roosterhill/connector";
 import type { DepartureRow, TransportOwn } from "@roosterhill/connector/own/transport";
-import type { Journey } from "../../journeys/legs";
 import type { Departure } from "../../services/transitous";
 import { kindOf, kindSaid } from "../../stations/lines";
 import { type Leaving, stationOf } from "../../stations/station";
@@ -23,9 +22,6 @@ export function wanted(lines: Leaving[], show: Shown | undefined, kindOf: (d: De
     ({ first: d }) => !show.off?.includes(kindOf(d)) && (!show.to?.length || show.to.includes(d.headsign)),
   );
 }
-
-/** A line with the run of its first vehicle, when that was looked up. */
-type Line = Leaving & { trip?: Journey | undefined };
 
 /** What a tap asks for: the vehicle's run, and its window with it. */
 const looksUp = (d: Departure, stop: string) =>
@@ -55,15 +51,15 @@ const inOrder = <T extends { label: string }>(kinds: T[], first: string | undefi
 /** A station's kinds with their rows: trains by their track, the rest by the stop they go to next. */
 export function kindsOf(
   stop: { id: string; name: string; tz?: string | undefined; show?: Shown | undefined },
-  lines: Line[],
+  lines: Leaving[],
   now: Date,
 ): { kinds: Kinds; live: boolean; icon: string } {
   // Each line is found again by its place here, soonest first, also where it opens no window.
-  /** One whose run is known opens at once; another is looked up first. */
+  /** Its run is looked up at a tap; without one it opens at once. */
   const opens = (n: number) => {
     const l = lines[n];
     if (!l?.href) return {};
-    return l.trip || !l.first.tripId ? { href: l.href } : looksUp(l.first, stop.id);
+    return !l.first.tripId ? { href: l.href } : looksUp(l.first, stop.id);
   };
   const numbered = lines.map((l, i) => ({ ...l, href: String(i) }));
   const part = stationOf({ ...stop, lines: numbered, now, perWay: ROWS, ways: ROWS });
@@ -106,7 +102,7 @@ export type StopNow = {
   name: string;
   tz?: string | undefined;
   show?: Shown | undefined;
-  lines: Line[];
+  lines: Leaving[];
   /** When nothing leaves in the next hour: the first that does. */
   next?: Departure | undefined;
   /** Its times couldn't be asked. */
@@ -158,7 +154,8 @@ export function stopsArea(
   return {
     part: "area",
     title: say("Your stops"),
-    aside: goes(say("Add"), "#add-stop", { icon: "plus" }),
+    // Round, as the button of each stop under it.
+    aside: { part: "icon-button", icon: "plus", label: say("Add a stop"), href: "#add-stop" },
     children: down
       ? {
           part: "blank",

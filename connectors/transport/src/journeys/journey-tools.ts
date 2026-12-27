@@ -218,7 +218,11 @@ export async function leavingSoon(asking: Asking, args: Args): Promise<ToolResul
     stops: stops.map((s) => {
       const board = boards.find((b) => b.stop.id === s.id);
       return board
-        ? { stop: s.name, departures: soonest(board.departures, 3) }
+        ? {
+            stop: s.name,
+            departures: soonest(board.departures, 3),
+            ...(board.savedAt ? { savedAt: board.savedAt } : {}),
+          }
         : { stop: s.name, error: "No times right now." };
     }),
     destinations: ways.map((w) => ({

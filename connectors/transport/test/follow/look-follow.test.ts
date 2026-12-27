@@ -8,7 +8,7 @@ import { act } from "../../src/look/actions";
 import { stepCount, stepsFor } from "../../src/look/follow/steps";
 import type { Tools } from "../../src/look/plan/plans";
 import { transportStoreFor } from "../../src/store";
-import { at, madeUpPlanner, NOW, type Scene } from "../made-up";
+import { at, HOME, madeUpPlanner, NOW, type Scene, STOPS } from "../made-up";
 import { followTo, page, person, tap } from "../people";
 
 // Following a journey on the pages: its steps, what they say when a ride changes, and the six switches.
@@ -180,5 +180,38 @@ describe("an assistant that follows for the Person", () => {
     const asks = [...JSON.stringify(card).matchAll(/"ask":"([^"]*)"/g)].map((m) => m[1]);
     expect(asks.length).toBeGreaterThan(0);
     for (const said of asks) expect(said).not.toMatch(/nl-|OpenOV|\d+\.\d{3}/);
+  });
+});
+
+describe("following to a thing on a trip", () => {
+  const place = "52.3389,4.873";
+  const to = { from: HOME.place, start: "Your stay", place, name: "A tower" };
+  /** The tower stands beside the station, for the made-up planner. */
+  const tourist = async () => {
+    const of = await me();
+    const ways = of.planner.ways.bind(of.planner);
+    of.planner.ways = (from, end, how) =>
+      ways(from, end === place ? (STOPS["Station Zuid"]?.id ?? "") : end, how);
+    return of;
+  };
+
+  it("follows the way that was looked at, and asks again when it isn't there", async () => {
+    const of = await tourist();
+    await tap(of, "follow-to", { ...to, lines: "50" });
+    const f = await followed(of);
+    expect(f).toMatchObject({ start: "Your stay" });
+    expect(f.journey.legs.some((l: Leg) => l.line?.includes("50"))).toBe(true);
+    const other = await tourist();
+    await tap(other, "follow-to", { ...to, lines: "Metro 99" });
+    expect(await followed(other)).not.toBeNull();
+  });
+
+  it("takes only places on earth", async () => {
+    const of = await me();
+    for (const place of ["", "91,5", "Dom", "1,2,3"]) {
+      const { notice } = (await act(of, "follow-to", { ...to, place, lines: "" })) ?? {};
+      expect(notice?.kind).toBe("error");
+    }
+    expect(await followed(of)).toBeNull();
   });
 });

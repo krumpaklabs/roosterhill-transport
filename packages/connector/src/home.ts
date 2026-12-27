@@ -42,7 +42,7 @@ export type HomeWeek = {
 };
 
 /** What a Person can put on Home besides what the Hub makes there itself. */
-export type HomePanel = "journey" | "news" | "lights" | "safe" | "list";
+export type HomePanel = "journey" | "news" | "lights" | "safe" | "list" | "sports";
 
 export type HomeAsk = {
   /** The panels wanted, of those the Connector has. */
@@ -51,6 +51,8 @@ export type HomeAsk = {
   week: string;
   /** The PIN locks it on this device: only what needs the Person whatever their money does (ConnectorWithPin). */
   closed?: boolean;
+  /** Their Agent asks how the day looks: no amount of their own money in the answer, since nobody asked for one. */
+  spoken?: boolean;
 };
 
 export type HomeAnswer = {

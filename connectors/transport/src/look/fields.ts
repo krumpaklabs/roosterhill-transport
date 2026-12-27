@@ -1,6 +1,6 @@
 // What a form of the pages says: a time to plan for, and words typed.
 import { ArgError, isDate } from "@roosterhill/connector/args";
-import { clockToday } from "../services/clock";
+import { clockToday } from "@roosterhill/connector/clock";
 import type { Transitous } from "../services/transitous";
 import { say } from "../words/words";
 

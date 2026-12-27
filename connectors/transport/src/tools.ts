@@ -71,11 +71,16 @@ export async function call(
           (await store.country()) ?? undefined,
           kept,
         );
-        const { stop: name, tz, departures } = await planner.departures(stop.place);
+        const { stop: name, tz, departures, savedAt } = await planner.departures(stop.place);
         const saved = kept.some((k) => k.id === stop.place);
         const here = { id: stop.place, name, tz, departures };
         return {
-          ...ok({ stop: name, departures: soonest(departures, count), source: SOURCES_URL }),
+          ...ok({
+            stop: name,
+            departures: soonest(departures, count),
+            ...(savedAt ? { savedAt } : {}),
+            source: SOURCES_URL,
+          }),
           card: departuresCard(here, str(args, "stop"), saved, now),
         };
       }

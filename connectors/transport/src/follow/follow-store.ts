@@ -246,7 +246,7 @@ export abstract class FollowStore extends PersonStore<Env> {
     this.forgetWhere(now);
     const f = this.following();
     if (!f || this.phones.all().length === 0) return this.wakeAt(null);
-    const planner = newPlanner();
+    const planner = newPlanner(this.env);
     const j = f.ran ?? f.journey;
     // A ride just over is still looked up: it may have been held up in its last minutes.
     const step = rideStep(f);

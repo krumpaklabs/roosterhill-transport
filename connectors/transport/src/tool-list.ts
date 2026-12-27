@@ -87,7 +87,7 @@ export const TOOLS: Tool[] = [
       return say("Plan a journey");
     },
     description:
-      "Journeys door to door on public transport, by how the Person travels: each with its walks, lines, stops on the way, tracks " +
+      "How to get somewhere by bus, tram, metro or train: journeys door to door, by how the Person travels: each with its walks, lines, stops on the way, tracks " +
       "and live delays. It finds no fares and never books. The Person sees the first journey as a card in the chat, or with " +
       "`all` every one.",
     widget: true,
@@ -149,8 +149,8 @@ export const TOOLS: Tool[] = [
       return say("Leaving soon");
     },
     description:
-      "The next few departures from each stop the Person keeps in the country they are in, and with `from` the journey " +
-      "to take now to each of their destinations there, with what goes wrong on it: for when their train is, or whether the trains run. The Person sees them as a card in the " +
+      "When the Person's train, tram or bus leaves: the next few departures from each stop they keep in the country they are in, and with `from` the journey " +
+      "to take now to each of their destinations there, with what goes wrong on it. Also for whether the trains run. The Person sees them as a card in the " +
       "chat.",
     widget: true,
     inputSchema: {

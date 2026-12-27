@@ -13,13 +13,11 @@ import type {
   News,
   Quiet,
 } from "@roosterhill/connector";
-import { cachedFetch } from "@roosterhill/connector/cached";
 import { renamed } from "@roosterhill/connector/old-names";
-import { outside } from "@roosterhill/connector/outside";
 import { skillFiles } from "@roosterhill/connector/skill";
 import { spoken } from "@roosterhill/connector/spoken";
 import type { Language } from "@roosterhill/connector/words";
-import { newPlanner, streets } from "./journeys/planner";
+import { newPlanner, nsPrices, streets } from "./journeys/planner";
 import { suggestStops } from "./load";
 import { act } from "./look/actions";
 import { glanceOf } from "./look/glance";
@@ -29,12 +27,12 @@ import { transportPage } from "./look/page";
 import { suggestNear, suggestPlaces } from "./look/plan/suggest";
 import { MAY } from "./may";
 import { OLD_NAMES } from "./old-names";
-import { freshFor } from "./services/cache";
-import { NsPrices } from "./services/ns";
 import { SKILL } from "./skill";
 import { transportStoreFor } from "./store";
 import { call, TOOLS } from "./tools";
 
+export { Answers } from "@roosterhill/connector/answers";
+export { ForTravel } from "./journeys/for-travel";
 export { TransportStore } from "./store";
 
 /** The Transport Connector the Hub calls over its service binding (packages/connector). */
@@ -49,16 +47,6 @@ export default class TransportConnector
     ConnectorWithSuggest,
     ConnectorWithUndo
 {
-  /** NS train prices, when the deploy gave this Worker an NS key; without one, journeys show no prices. */
-  private prices() {
-    return this.env.NS_API_KEY
-      ? new NsPrices(
-          this.env.NS_API_KEY,
-          cachedFetch(caches.default, outside(["gateway.apiportal.ns.nl"]), freshFor),
-        )
-      : undefined;
-  }
-
   /** Getters give each title in the language asked for; a plain copy goes over to the Hub. */
   tools(_language?: Language) {
     return structuredClone(TOOLS);
@@ -82,16 +70,16 @@ export default class TransportConnector
   }
 
   call(caller: Caller, tool: string, args: Record<string, unknown>) {
-    return call(this.env, caller, tool, args, newPlanner(), streets());
+    return call(this.env, caller, tool, args, newPlanner(this.env), streets());
   }
 
   /** What a page and its buttons work with, for this Person now. */
   private workingFor(caller: Caller) {
     return {
       store: transportStoreFor(this.env, caller.email),
-      planner: newPlanner(),
+      planner: newPlanner(this.env),
       now: new Date(),
-      prices: this.prices(),
+      prices: nsPrices(this.env),
     };
   }
 
@@ -118,17 +106,17 @@ export default class TransportConnector
   /** What the Person can pick as they type: stops, places to plan from or to, and the stops around a spot. */
   async suggest(caller: Caller, list: string, q: string) {
     const store = transportStoreFor(this.env, caller.email);
-    if (list === "stops") return suggestStops(store, newPlanner(), q);
-    if (list === "places") return suggestPlaces(store, newPlanner(), q);
+    if (list === "stops") return suggestStops(store, newPlanner(this.env), q);
+    if (list === "places") return suggestPlaces(store, newPlanner(this.env), q);
     // For a field, which takes the place itself: none of them opens anything.
     if (list === "addresses")
-      return (await suggestPlaces(store, newPlanner(), q)).map(({ href: _, ...place }) => place);
-    return list === "near" ? suggestNear(newPlanner(), q) : [];
+      return (await suggestPlaces(store, newPlanner(this.env), q)).map(({ href: _, ...place }) => place);
+    return list === "near" ? suggestNear(newPlanner(this.env), q) : [];
   }
 
   /** The stations on the page's map: nothing about the Person is asked or answered. */
   stationsIn(_caller: Caller, min: MapSpot, max: MapSpot, zoom: number) {
-    return stationsIn(newPlanner(), min, max, zoom);
+    return stationsIn(newPlanner(this.env), min, max, zoom);
   }
 
   /** What the last notification about the journey said, for the phone it just woke (the Hub's /c/transport/notice). */

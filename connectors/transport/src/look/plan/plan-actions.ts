@@ -15,7 +15,7 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const KINDS: TravelKind[] = ["train", "metro", "bus", "ferry"];
 
 /** A place given as "latitude,longitude", when it is one on earth. */
-const onEarth = (place: string) => {
+export const onEarth = (place: string) => {
   const at = spotIn(place);
   return at && Math.abs(at.lat) <= 90 && Math.abs(at.lon) <= 180 ? at : undefined;
 };

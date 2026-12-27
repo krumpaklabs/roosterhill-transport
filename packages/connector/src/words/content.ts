@@ -74,7 +74,7 @@ export const readsLike = (text: string, typed: string): boolean =>
 
 /** What code goes by, not a Person: a tree of pieces has these beside its texts. */
 const NOT_READ = new Set([
-  ..."part name id href icon src action fields value valueId ask asks send on form undo redirect tone colour kind at".split(
+  ..."part name id href icon pic src action fields value valueId ask asks send on form undo redirect tone colour kind at".split(
     " ",
   ),
   ..."rules set list product".split(" "),
@@ -114,8 +114,10 @@ export function allRead<T>(shown: T): T {
     return Object.fromEntries(
       Object.entries(value).map(([key, v]) => [
         key,
-        // A flight's `to` is where it lands, a button's an address.
-        NOT_READ.has(key) || (key === "to" && typeof v === "string") ? v : read(v),
+        // A flight's `to` is where it lands, a button's an address; `pics` are files, or a picture with what it shows.
+        NOT_READ.has(key) || (key === "to" && typeof v === "string") || (key === "pics" && Array.isArray(v))
+          ? v
+          : read(v),
       ]),
     );
   };

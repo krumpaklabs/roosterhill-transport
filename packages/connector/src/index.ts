@@ -60,6 +60,14 @@ export type Caller = {
   bank?: FromBank;
   /** The Person's own trips, for Bank only, on `page` and `act`: never on an Agent's call. Absent while Travel is off. */
   travel?: FromTravel;
+  /** Where the Person can forward a booking to, for Travel only, on `page` and `act`. Absent while no mail comes in. */
+  mailIn?: string;
+  /** A way can be followed in the Person's Transport, for Travel only, on `page`. Absent while Transport is off. */
+  follows?: true;
+  /** They have Sports on, for Travel only, on `page` and `act`: its ideas may have a game. Absent while Sports is off. */
+  sports?: true;
+  /** They have TV on, for Sports only, on `page` and `act`: a game may be on a channel of theirs. Absent while TV is off. */
+  tv?: true;
   /** Whether the Person has a PIN on this Connector's pages, on `page` only (ConnectorWithPin). */
   pin?: boolean;
 };
@@ -196,6 +204,8 @@ export type ActionResult = {
   notice?: { kind: "ok" | "error"; text: string; undo?: string };
   redirect?: string;
   show?: string;
+  /** With `show`: that view has something that must not be kept, such as where the Person is, so going back doesn't bring it. */
+  once?: true;
 };
 
 /**

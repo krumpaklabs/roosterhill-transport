@@ -19,11 +19,6 @@ export const MOST_DESTINATIONS = 50;
 /** Stops asked about per page, and destinations at a time: enough for a day's travel, few enough to stay a light Transitous user. */
 export const MAX_STOPS = 4;
 export const MAX_WAYS = 5;
-/**
- * Vehicles whose whole run is looked up per page, the soonest ones, to say where each is now: one question each. None
- * while a journey is followed, when the page is drawn every minute and the Person is on their way.
- */
-const MAX_TRIPS = 12;
 const MAX_SUGGEST = 8;
 const MINUTE = 60_000;
 const FIVE_MINUTES = 5 * MINUTE;
@@ -154,15 +149,6 @@ export async function loadPage(store: Store, planner: Transitous, now = new Date
   const boards = await stopBoards(planner, stops, { from, first: true }, lost);
   const soon = boards.flatMap((b) =>
     linesOf(b.departures, now).map((l): Soon => ({ ...l, stop: b.stop, tz: b.tz })),
-  );
-  await Promise.all(
-    soon
-      .filter((s) => s.first.tripId)
-      .sort((a, b) => Date.parse(a.first.time) - Date.parse(b.first.time))
-      .slice(0, followed ? 0 : MAX_TRIPS)
-      .map(async (s) => {
-        s.trip = await planner.trip(s.first.tripId as string).catch(() => undefined);
-      }),
   );
   const [journey, next] = (await live) ?? [];
   if (followed && journey) await store.followNow(followed.key, journey, next);

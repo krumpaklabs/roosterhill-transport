@@ -1,13 +1,7 @@
 // The page vocabulary (docs/parts.md, "From a Connector"): a page is a tree of pieces, each one of the parts
 // in packages/ui/parts with its data. The Hub draws them and checks every link and form (apps/hub/src/look/draw.tsx),
 // and its compiler checks that each piece here fits the part it names. All text is drawn as text, never as HTML.
-import type { BankOwn } from "./own/bank";
-import type { FitnessOwn } from "./own/fitness";
-import type { FlightsOwn } from "./own/flights";
-import type { MealsOwn } from "./own/meals";
-import type { NewsOwn } from "./own/news";
-import type { TransportOwn } from "./own/transport";
-import type { TvOwn } from "./own/tv";
+import type { OwnPiece } from "./own/pieces";
 import type { DayRange } from "./pieces";
 
 /** Words, a piece, or a few of either. */
@@ -104,6 +98,8 @@ export type Pieces = {
     /** In place of `href`: a tap on the line copies this. */
     copy?: string;
     done?: boolean;
+    /** Not used now: its name crossed out and what stands before it faint, while what brings it back stays clear. */
+    faint?: boolean;
     tight?: boolean;
     /** Files dropped on it go to the window `href` (`#<id>`), which `text` says while they hang over it. */
     drop?: { href: string; text: string };
@@ -197,8 +193,9 @@ export type Pieces = {
     disabled?: boolean;
   } & Does;
   words: { label: string } & Does;
-  "icon-button": { icon: string; label: string; bare?: boolean; fresh?: boolean } & Does;
-  buttons: { children: Inside };
+  "icon-button": { icon: string; label: string; bare?: boolean; fresh?: boolean; on?: boolean } & Does;
+  /** `stick`: in reach at the foot of the screen, for one that ends a list of a few screens. */
+  buttons: { stick?: boolean; children: Inside };
   /**
    * With `push` it is a notifications switch: turning it on first asks the browser, which subscribes with `key` (the
    * Connector's VAPID public key) and posts `endpoint`, `p256dh` and `auth` to the action `subscribe`. It hides where
@@ -301,32 +298,24 @@ export type Pieces = {
   /** Photos of a few pages, taken or chosen one by one and made smaller first; the form's own button sends them. */
   pages: { label: string; name: string };
   /**
-   * Photos (`photo`), a bank's CSV files (`csv`, up to 10) or one document (`document`: PDF, Excel, Word or CSV) to
-   * pick, or to drop on it. `drag`: a large one on the page itself, for a mouse; a phone leaves it out. `row`: a line
-   * among other rows.
+   * Photos (`photo`), a bank's CSV files (`csv`, up to 10) or one document (`document`: PDF, Excel, Word or CSV) to pick, or to
+   * drop on it. `drag`: a large one on the page itself, for a mouse; a phone leaves it out. `row`: a line among other rows.
    */
   file: {
     label: string;
     name: string;
-    what: "photo" | "csv" | "document";
+    /** `ticket`: a PDF or a picture, which is made small enough on the device; a phone can take the photo there too. */
+    what: "photo" | "csv" | "document" | "ticket";
     many?: boolean;
     required?: boolean;
     note?: string;
     drag?: boolean;
     row?: boolean;
+    /** `photo`: "Take a photo", a button for it under the box on a phone. `ai`: the AI reads it. */
+    photo?: string;
+    ai?: boolean;
   } & Sends;
 };
-
-/** What only one Connector draws (two may each have a "week"), by its name (own/<id>.ts), drawn in apps/hub/src/look/own/<id>.tsx. */
-type OwnOf<T> = { [K in keyof T]: { part: "own"; name: K; data: T[K] } }[keyof T];
-type OwnPiece =
-  | OwnOf<FitnessOwn>
-  | OwnOf<MealsOwn>
-  | OwnOf<BankOwn>
-  | OwnOf<FlightsOwn>
-  | OwnOf<NewsOwn>
-  | OwnOf<TransportOwn>
-  | OwnOf<TvOwn>;
 
 /** One part with its data. */
 export type Piece = { [K in keyof Pieces]: { part: K } & Pieces[K] }[keyof Pieces] | OwnPiece;
@@ -358,6 +347,8 @@ export type DrawnPage = {
   /** Its name in a few letters, for the window behind More ("More in Bills"), when the title is long. */
   short?: string;
   note?: string;
+  /** The title is somebody's own, and long: it stands under the page's buttons, over the whole width. */
+  low?: true;
   /** The page it sits under. */
   back?: { href: string; label: string };
   /** It adds something itself, with a button or a line to type on: the general + is left out, so there is only one. */

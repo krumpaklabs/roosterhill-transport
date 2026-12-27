@@ -1,10 +1,10 @@
 import { env } from "cloudflare:workers";
+import { clockToday } from "@roosterhill/connector/clock";
 import { describe, expect, it } from "vitest";
 import { inCountry, loadPage } from "../src/load";
 import { act } from "../src/look/actions";
 import { whenFrom } from "../src/look/fields";
 import { readKept } from "../src/look/read";
-import { clockToday } from "../src/services/clock";
 import { Transitous } from "../src/services/transitous";
 import { lineColour } from "../src/stations/lines";
 import { linesOf, stationOf } from "../src/stations/station";

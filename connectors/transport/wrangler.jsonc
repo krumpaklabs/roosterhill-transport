@@ -13,7 +13,14 @@
   "preview_urls": false,
   // One store per Person, named from the email the Hub passes (ADR 0004).
   "durable_objects": {
-    "bindings": [{ "name": "TRANSPORT_STORE", "class_name": "TransportStore" }]
+    "bindings": [
+      { "name": "TRANSPORT_STORE", "class_name": "TransportStore" },
+      // One object for the whole Connector: the last good answers of its sources, the same for everyone (ADR 0032).
+      { "name": "ANSWERS", "class_name": "Answers" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TransportStore"] }]
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["TransportStore"] },
+    { "tag": "v2", "new_sqlite_classes": ["Answers"] }
+  ]
 }

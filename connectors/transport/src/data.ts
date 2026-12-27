@@ -7,8 +7,8 @@ import type { Departure, Leaves, Stop } from "./services/transitous";
 import type { Leaving } from "./stations/station";
 import type { SavedDestination, SavedStop } from "./store";
 
-/** One line leaving a kept stop, the stop it was kept as, and the next vehicle's whole run when it leaves soon. */
-export type Soon = Leaving & { stop: SavedStop; tz?: string | undefined; trip?: Journey | undefined };
+/** One line leaving a kept stop, and the stop it was kept as. */
+export type Soon = Leaving & { stop: SavedStop; tz?: string | undefined };
 
 /** A kept stop and what leaves from it. */
 export type StopBoard = Omit<Leaves, "stop"> & { stop: SavedStop; next?: Departure | undefined };
