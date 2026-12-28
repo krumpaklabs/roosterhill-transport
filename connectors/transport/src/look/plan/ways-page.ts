@@ -8,19 +8,10 @@ import { area, dayIn, does, fare, goes, own, PAGE, sends, zone } from "../bits";
 import { mapPart } from "../map/map-part";
 import type { Kept } from "../read";
 import { destinationWindow } from "../saved/destinations-area";
+import { whenSays } from "./day-words";
 import { howWindow, placeWindows, whenWindow } from "./places-windows";
 import { bestOf } from "./plans";
 import { fastestOf, wayRow } from "./ways-list";
-
-const shortDay = datesIn({ day: "numeric", month: "short", timeZone: "UTC" });
-
-/** "Now", "Leave 08:00", "Arrive 09:00, 26 Dec". */
-function whenSays({ when, time, day }: LastPlan, today: string) {
-  if (when === "0" || !time) return say("Now");
-  const on = day && day !== today ? `, ${shortDay.format(new Date(`${day}T12:00:00Z`))}` : "";
-  const at = `${time}${on}`;
-  return when === "arrive" ? say("Arrive {clock}", { clock: at }) : say("Leave {time}", { time: at });
-}
 
 /** No way at this time: when the first one is, and how to change the question. */
 function none({ first }: LastPlan, now: Date, tz: string | undefined): Piece {

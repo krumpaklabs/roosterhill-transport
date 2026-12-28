@@ -7,6 +7,7 @@ import { type Journey, type Leg, minutesBetween, spotOf } from "../../journeys/l
 import { say } from "../../words/words";
 import { clockAt, shortName } from "../../words/written";
 import { changes, does, isHere, isLate, isWalk, long, markOf, nameOf, ridesOf } from "../bits";
+import { dayOf } from "../plan/day-words";
 
 const MINUTE = 60_000;
 /** A step is over by the Person's location only this close to its time: a journey can pass its end earlier on. */
@@ -61,7 +62,11 @@ export function stepsFor(f: Following, now: Date): FollowedStep[] {
   const lastRide = rides.at(-1)?.l;
   const late = (lastRide?.live && minutesBetween(lastRide.to.due, lastRide.to.time)) || 0;
   const onTime = lastRide?.live ? [late > 0 ? say("{n} min late", { n: late }) : say("on time")] : [];
-  const arrive = [say("Arrive {clock}", { clock: end.time }), ...onTime].join(", ");
+  const day = dayOf(j, now);
+  const there = day
+    ? [day, say("arrive {clock}", { clock: end.time })]
+    : [say("Arrive {clock}", { clock: end.time })];
+  const arrive = [...there, ...onTime].join(", ");
 
   /** What is still to come after ride `k`: each change, each ride, the walk at the end, and the end. */
   const ahead = (k: number): FollowedStep["ahead"] => [

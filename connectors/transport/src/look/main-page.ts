@@ -243,7 +243,7 @@ export async function mainPage(k: Kept, tools: Tools): Promise<DrawnPage> {
         "destination-new",
         planned(k) && k.draft.to && !isHere(k.draft.to.name) ? { to: k.draft.to } : {},
       ),
-      tellWindow(k.quiet),
+      tellWindow(k),
       ...(d.follow ? followWindows(d.follow, now) : []),
     ],
   };

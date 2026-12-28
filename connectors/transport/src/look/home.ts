@@ -4,22 +4,9 @@ import type { HomeAnswer, HomeAsk, HomeLine } from "@roosterhill/connector";
 import { endOf, over } from "../follow/follow";
 import type { Journey } from "../journeys/legs";
 import { say } from "../words/words";
-import {
-  clockOf,
-  dayIn,
-  goes,
-  iconOf,
-  isLate,
-  line,
-  list,
-  nameOf,
-  PAGE,
-  ridesOf,
-  trackOf,
-  WAYS,
-  zone,
-} from "./bits";
+import { clockOf, goes, iconOf, isLate, line, list, nameOf, PAGE, ridesOf, trackOf, WAYS } from "./bits";
 import { mapPart } from "./map/map-part";
+import { dayOf, nearDay } from "./plan/day-words";
 import { bestOf } from "./plan/plans";
 import { type Kept, planned, readKept, type Store } from "./read";
 
@@ -60,7 +47,7 @@ export async function transportHome(
     ? [isLate(ride) ? say("{n} min late", { n: ride.delayMin ?? 0 }) : say("on time")]
     : [];
   const leave = ride ? forYour(ride.mode) : say("on foot");
-  const today = dayIn(new Date(j.start), zone(j)) === dayIn(now, zone(j));
+  const near = nearDay(j, now);
   const its: HomeLine = {
     at: clock(j.start),
     title: left ? say("To {end}", { end: endOf(j) }) : say("Leave {leave}", { leave }),
@@ -70,7 +57,7 @@ export async function transportHome(
   };
   return {
     begin,
-    [today ? "today" : "tomorrow"]: [its],
+    ...(near ? { [near]: [its] } : {}),
     panels: panels.includes("journey")
       ? {
           journey: [
@@ -81,7 +68,7 @@ export async function transportHome(
                   ? say("To {end}, there at {clock}", { end: endOf(j), clock: clock(j.end) })
                   : say("Leave at {clock} {leave}", { clock: clock(j.start), leave }),
                 {
-                  note: [rides, ...live].join(", "),
+                  note: [dayOf(j, now), rides, ...live].filter(Boolean).join(", "),
                   end: goes(follows ? say("Continue") : say("Open"), href, { kind: "main" }),
                 },
               ),

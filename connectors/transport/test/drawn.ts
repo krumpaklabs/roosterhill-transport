@@ -51,6 +51,7 @@ const [leaving, waiting, riding] = [
   await following({ step: 1, full: true, now: new Date(at("08:09")) }),
   await following({ step: 2, full: true, now: new Date(at("08:20")) }),
 ];
+const tomorrow = await following({ step: 1, full: true, now: new Date("2026-12-23T09:50:00Z") });
 const small = await following({ step: 0 });
 
 /** Following when something changes (the boards FollowSteps and FollowTrouble), and the page's own states. */
@@ -176,6 +177,7 @@ export const drawn: Drawn[] = [
   of(riding, "Follow", "tr")("Follow, on the train"),
   of(small, "Follow", "small")("Follow, small"),
   of(small, "Follow")("Follow, stop", "stopping", "stopf"),
+  of(tomorrow, "Follow", "st")("State: followed for tomorrow"),
   of(late, "Follow", "st")("State: late, a quicker one"),
   of(moved, "Follow", "st")("State: another track"),
   of(gone, "Follow", "st")("State: cancelled"),

@@ -45,6 +45,17 @@ describe("the steps", () => {
     expect(made.at(-1)?.head).toBe("You are there");
   });
 
+  it("name the day of a journey that isn't today's", async () => {
+    const of = await me();
+    await followTo(of);
+    const f = await followed(of);
+    const sub = (now: string) =>
+      stepsFor({ ...f, planned: f.journey, journey: f.journey }, new Date(now))[0]?.sub;
+    expect(sub("2026-12-24T06:50:00Z")).toMatch(/^Arrive \d/);
+    expect(sub("2026-12-23T09:50:00Z")).toMatch(/^Tomorrow, arrive \d/);
+    expect(sub("2026-12-14T09:50:00Z")).toMatch(/^Thu,? 24 Dec, arrive \d/);
+  });
+
   it("say what to do about a ride that is late, moved or gone", async () => {
     const [late] = (await steps({ changes: { "spr-08:12": { late: 6 } } }, "08:01")).slice(1);
     expect(late).toMatchObject({ title: "Sprinter leaves 08:18", note: "Track 4, 6 min late" });
@@ -139,7 +150,7 @@ describe("the six switches", () => {
       ),
     };
     const kinds = async () =>
-      notices({ ...f, ran }, moment("08:08"), await of.store.muted()).map((d) => d.kind);
+      notices({ ...f, ran }, moment("08:08"), { quiet: await of.store.muted() }).map((d) => d.kind);
     const all = await kinds();
     expect(all).toEqual(expect.arrayContaining(["track", "late", "soon"]));
     await tap(of, "tell", { kind: "track", on: "0" });

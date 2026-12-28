@@ -162,6 +162,20 @@ describe("what a followed journey says", () => {
     ]);
   });
 
+  it("says it leaves as long before as the Person chose", () => {
+    const heard = (ahead: number, hhmm: string) =>
+      said(notices(FOLLOWING, new Date(at(hhmm)), { ahead })).map(([title]) => title);
+    expect([heard(15, "14:02"), heard(15, "14:03")]).toEqual([[], ["Tram 25 leaves in 15 min"]]);
+    expect([heard(2, "14:15"), heard(2, "14:16")]).toEqual([[], ["Tram 25 leaves in 2 min"]]);
+    const look = (ahead: number, hhmm: string) =>
+      new Date(lookAgain(FOLLOWING, new Date(at(hhmm)), ahead) ?? 0).toISOString();
+    expect(look(60, "13:17")).toBe("2026-12-22T13:18:00.000Z");
+    // Reaching a station says when the next leaves: not again right after it.
+    const there = notices(FOLLOWING, new Date(at("14:26")), { ahead: 10 })[0];
+    expect(there?.kind).toBe("change");
+    expect(notices({ ...FOLLOWING, told: there?.told }, new Date(at("14:27")), { ahead: 10 })).toEqual([]);
+  });
+
   it("names the next one when it is another line", () => {
     const five = {
       leg: 0,
@@ -278,6 +292,23 @@ describe("a followed journey's notifications", () => {
     expect(await runDurableObjectAlarm(me as never)).toBe(true);
     expect(pushed).toHaveLength(1);
     expect(await me.nextLook()).toBeGreaterThan(Date.now());
+  });
+
+  it("come as long before as the Person chose, again when they chose a shorter time", async () => {
+    outside();
+    const me = store();
+    await press(me, "tell-ahead", { ahead: "20" });
+    expect(await me.ahead()).toBe(20);
+    await me.follow(soon());
+    await press(me, "push-subscribe", SUB);
+    await runDurableObjectAlarm(me as never);
+    const told = async () => JSON.parse((await me.memo("follow")) ?? "null").told;
+    expect(await told()).toHaveProperty("soon-0");
+    await press(me, "tell-ahead", { ahead: "2" });
+    expect(await told()).not.toHaveProperty("soon-0");
+    for (const ahead of ["7", "-5", "", "x"])
+      expect((await press(me, "tell-ahead", { ahead })).notice?.kind).toBe("error");
+    expect(await me.ahead()).toBe(2);
   });
 
   it("are tried again when the push service was away", async () => {

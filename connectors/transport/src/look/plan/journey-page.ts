@@ -37,6 +37,7 @@ import { stopsWindow } from "../follow/follow-part";
 import { mapPart } from "../map/map-part";
 import type { Kept } from "../read";
 import { destinationWindow } from "../saved/destinations-area";
+import { dayOf } from "./day-words";
 import { whenWindow } from "./places-windows";
 import type { Tools } from "./plans";
 import { wayRow } from "./ways-list";
@@ -230,6 +231,7 @@ export async function journeyPage(k: Kept, n: number, { planner, now }: Tools): 
   const start = k.draft.from?.name ?? plan.from;
   const { value, unit } = big(j.minutes);
   const facts = [
+    dayOf(j, now),
     say("{from} to {to}|times", { from: clock(j.start), to: clock(j.end) }),
     `${value}${unit ? ` ${unit}` : ""}`,
     price && say("{price} in 2nd class", { price }),

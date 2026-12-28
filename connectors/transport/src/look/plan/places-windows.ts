@@ -3,10 +3,10 @@ import type { DrawnWindow, Inside, Piece } from "@roosterhill/connector";
 import { language, localeOf } from "@roosterhill/connector/words";
 import { COUNTRIES, countrySaid } from "../../countries";
 import type { End, TravelKind } from "../../data";
-import type { Kind } from "../../follow/notices";
+import { AHEAD, type Kind } from "../../follow/notices";
 import { many, say } from "../../words/words";
 import { endAt, shortName } from "../../words/written";
-import { does, done, here, line, list, own, placeIcon, saves, sheet, spotIn } from "../bits";
+import { does, done, here, line, list, long, own, placeIcon, saves, sheet, spotIn } from "../bits";
 import type { Kept } from "../read";
 import { fromHere } from "../saved/destinations-area";
 
@@ -227,7 +227,7 @@ export function countryWindow(k: Kept): DrawnWindow {
 
 /** The six kinds of notification, each with its own switch (I35). */
 const tells = (): [Kind, string, string][] => [
-  ["soon", say("Leaves in 5 minutes"), "clock"],
+  ["soon", say("Before it leaves"), "clock"],
   ["off", say("Get off at the next stop"), "map-pin"],
   ["change", say("The next two when I change"), "arrow-left-right"],
   ["late", say("Late or early"), "timer"],
@@ -235,18 +235,27 @@ const tells = (): [Kind, string, string][] => [
   ["cancelled", say("Cancelled"), "x"],
 ];
 
+/** How long before a ride leaves to be told. */
+const aheadPick = (ahead: number): Piece => ({
+  part: "select",
+  small: true,
+  label: say("How long before"),
+  name: "ahead",
+  options: AHEAD.map((m) => ({ value: String(m), label: long(m) })),
+  on: String(ahead),
+  send: does("tell-ahead"),
+});
+
 /** `quiet`: the kinds the Person doesn't want. */
-export const tellWindow = (quiet: Kind[]): DrawnWindow =>
+export const tellWindow = ({ quiet, ahead }: Pick<Kept, "quiet" | "ahead">): DrawnWindow =>
   sheet(
     "tell",
     say("A journey you follow"),
     list(
       tells().map(([kind, label, icon]) => {
         const on = !quiet.includes(kind);
-        return line(label, {
-          icon,
-          end: { part: "switch", on, label, send: does("tell", { kind, on: on ? "" : "1" }) },
-        });
+        const turns: Piece = { part: "switch", on, label, send: does("tell", { kind, on: on ? "" : "1" }) };
+        return line(label, { icon, end: kind === "soon" && on ? [aheadPick(ahead), turns] : turns });
       }),
     ),
     { note: say("Only while you follow it"), foot: done() },

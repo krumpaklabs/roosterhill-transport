@@ -1,24 +1,18 @@
 // The map of the pages: to plan on, with the ways there, with one journey, and with the one being followed.
 import type { MapSpot, Piece, Send } from "@roosterhill/connector";
 import type { Followed } from "@roosterhill/connector/own/transport";
-import type { Draft } from "../../data";
 import { type Journey, type Leg, spotOf } from "../../journeys/legs";
 import { lineColour } from "../../stations/lines";
 import { metres } from "../../stations/same-station";
 import { say } from "../../words/words";
-import { does, isWalk, own, placeIcon, whereOf, zone } from "../bits";
+import { dayIn, does, isWalk, own, placeIcon, whereOf, zone } from "../bits";
+import { whenSays } from "../plan/day-words";
 import { freshOf, type Kept } from "../read";
 import { fromHere, setsOut } from "../saved/destinations-area";
 import { callsOf, viewOf, waysOf } from "./on-map";
 
-/** "Now", or the time picked: "Leave 08:40". */
-const whenSays = ({ when, time }: Draft) => {
-  if (when === "0" || !time) return say("Now");
-  return when === "leave" ? say("Leave {time}", { time }) : say("Arrive {clock}", { clock: time });
-};
-
 /** From, To, the destinations, when, and Go, over the map. */
-function panel(k: Kept) {
+function panel(k: Kept, today: string) {
   const { open } = k;
   const { when, time, from, to } = open;
   const choice: Piece = {
@@ -27,8 +21,8 @@ function panel(k: Kept) {
     name: "when",
     options: [
       { value: "0", label: say("Now") },
-      { value: "leave", label: when === "leave" && time ? whenSays(open) : say("Leave at") },
-      { value: "arrive", label: when === "arrive" && time ? whenSays(open) : say("Arrive by") },
+      { value: "leave", label: when === "leave" && time ? whenSays(open, today) : say("Leave at") },
+      { value: "arrive", label: when === "arrive" && time ? whenSays(open, today) : say("Arrive by") },
     ],
     on: when,
     send: does("pick-when"),
@@ -48,7 +42,7 @@ function panel(k: Kept) {
         };
       }),
     children: choice,
-    when: whenSays(open),
+    when: whenSays(open, today),
     go: does("go", to ? fromHere(k) : {}),
   };
 }
@@ -92,7 +86,11 @@ export function mapPart(
     ways: waysOf(legs),
     calls: callsOf(legs),
     ...(open.length ? { open } : {}),
-    ...(follow ? { follow } : size === "plan" ? { station: "station", panel: panel(k) } : {}),
+    ...(follow
+      ? { follow }
+      : size === "plan"
+        ? { station: "station", panel: panel(k, dayIn(now ?? new Date(), tz)) }
+        : {}),
     ...(size === "ways" ? { station: "station" } : {}),
   });
 }

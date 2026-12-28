@@ -4,7 +4,7 @@ import { doAction } from "@roosterhill/connector/answer";
 import { ArgError } from "@roosterhill/connector/args";
 import { countryCode } from "../countries";
 import type { Board, Run } from "../data";
-import { KINDS } from "../follow/notices";
+import { AHEAD, KINDS } from "../follow/notices";
 import { elsewhere, waysThere } from "../load";
 import { TransitousError } from "../services/transitous";
 import { say } from "../words/words";
@@ -90,6 +90,14 @@ const setting: Record<string, Doing> = {
     const known = KINDS.find((k) => k === kind);
     if (!known) throw new ArgError(say("That isn't something to be told of."));
     await store.tell(known, on === "1");
+    return { redirect: `${PAGE}#tell` };
+  },
+
+  /** How long before a ride leaves to say so. */
+  "tell-ahead": async ({ store }, { ahead }) => {
+    const minutes = AHEAD.find((m) => String(m) === ahead);
+    if (!minutes) throw new ArgError(say("Choose a time."));
+    await store.tellAhead(minutes);
     return { redirect: `${PAGE}#tell` };
   },
 

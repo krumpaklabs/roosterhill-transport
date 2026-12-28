@@ -43,6 +43,15 @@ describe("on Home", () => {
     expect(tomorrow).toHaveLength(1);
   });
 
+  it("doesn't put one followed for a later day under tomorrow, and names its day", async () => {
+    const one = await planned();
+    const { journeys } = JSON.parse((await one.store.memo("plan")) ?? "null");
+    await one.store.follow({ key: "k", journey: journeys[0], step: 0, last: 3, at: 0 });
+    const { today, tomorrow, panels } = await home(one, new Date("2026-12-14T09:50:00Z"));
+    expect([today, tomorrow]).toEqual([undefined, undefined]);
+    expect(JSON.stringify(panels?.journey)).toMatch(/Thu,? 24 Dec, /);
+  });
+
   it("says only where to begin when none is planned", async () => {
     expect(await home(await me(), NOW)).toEqual({
       begin: { label: "Plan a journey", href: "/c/transport" },

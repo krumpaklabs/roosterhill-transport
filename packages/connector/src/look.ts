@@ -140,7 +140,7 @@ export type Pieces = {
   // Words and small things.
   note: { children: Inside };
   figure: { size?: "hero" | "mid"; unit?: string; children: Inside };
-  tag: { tone?: Tone; children: Inside };
+  tag: { tone?: Tone | "plan"; children: Inside };
   icon: { icon: string; tone?: Tone };
   "step-number": { n: number; now?: boolean };
   /** `there`: with the mark of what someone has already. */

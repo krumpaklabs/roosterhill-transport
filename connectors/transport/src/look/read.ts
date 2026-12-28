@@ -11,7 +11,7 @@ import {
   TRAVEL,
   type Travel,
 } from "../data";
-import type { Kind } from "../follow/notices";
+import { AHEAD_FIRST, type Kind } from "../follow/notices";
 import { inCountry, parse } from "../load";
 import type { Memo, SavedDestination, SavedStop, TransportStore } from "../store";
 import { isHere } from "../words/written";
@@ -32,6 +32,8 @@ export type Kept = {
   /** They changed something of it. */
   travels: boolean;
   quiet: Kind[];
+  /** How many minutes before a ride leaves they are told. */
+  ahead: number;
   used: End[];
   /** The countries whose times were live when they were last looked at. */
   live: Record<string, boolean>;
@@ -77,6 +79,7 @@ export async function readKept(store: Store, now = new Date()): Promise<Kept> {
     travel: travel ?? TRAVEL,
     travels: travel !== null,
     quiet: memo<Kind[]>("quiet") ?? [],
+    ahead: memo<number>("ahead") ?? AHEAD_FIRST,
     used: memo<End[]>("used") ?? [],
     live: memo<Record<string, boolean>>("live") ?? {},
     auto: memo<boolean>("auto") ?? false,

@@ -9,7 +9,7 @@ import { newPlanner } from "../journeys/planner";
 import { isHere } from "../words/written";
 import { FORGOTTEN_MS, liveJourney, over } from "./follow";
 import { type NextOnes, nextOnes } from "./next-one";
-import { type Due, KINDS, type Kind, lookAgain, notices, wantsNext } from "./notices";
+import { AHEAD_FIRST, type Due, KINDS, type Kind, lookAgain, notices, untold, wantsNext } from "./notices";
 import { rideStep, sameRides, stepNow } from "./rides";
 
 /** How long after a ride arrived it is still looked up. */
@@ -32,7 +32,8 @@ function tellsWhere(kept: string | null, spots: string[]) {
 
 /**
  * What the store remembers of the page (`memo`): what was last asked for, and what the Person set: how they travel
- * (`travel`), the notifications they don't want (`quiet`), the places planned from and to lately (`used`), which countries have live times (`live`), and whether the country follows them (`auto`).
+ * (`travel`), the notifications they don't want (`quiet`), how many minutes before a
+ * ride leaves they are told (`ahead`), the places planned from and to lately (`used`), which countries have live times (`live`), and whether the country follows them (`auto`).
  */
 export type Memo =
   | "found"
@@ -45,6 +46,7 @@ export type Memo =
   | "run"
   | "travel"
   | "quiet"
+  | "ahead"
   | "used"
   | "live"
   | "auto";
@@ -146,6 +148,19 @@ export abstract class FollowStore extends PersonStore<Env> {
   async tell(kind: Kind, on: boolean) {
     const rest = this.muted().filter((k) => k !== kind);
     this.put("quiet", JSON.stringify(on ? rest : [...rest, kind]));
+    await this.lookSoon();
+  }
+
+  /** How many minutes before a ride leaves the Person is told. */
+  ahead(): number {
+    return JSON.parse(this.memo("ahead") ?? String(AHEAD_FIRST)) as number;
+  }
+
+  /** Another time from now on, also for the journey followed now. */
+  async tellAhead(minutes: number) {
+    this.put("ahead", JSON.stringify(minutes));
+    const f = this.following();
+    if (f?.told) this.put("follow", JSON.stringify({ ...f, told: untold(f.told, minutes, new Date()) }));
     await this.lookSoon();
   }
 
@@ -260,9 +275,9 @@ export abstract class FollowStore extends PersonStore<Env> {
     if (kept?.key !== f.key || !sameRides(kept.journey, ran)) return;
     const mine = { ...kept, ran, next };
     this.put("follow", JSON.stringify(mine));
-    const [due, more] = notices(mine, now, this.muted());
+    const [due, more] = notices(mine, now, { quiet: this.muted(), ahead: this.ahead() });
     // The phone asks for this one before the next takes its place.
-    await this.wakeAt(more ? now.getTime() + 20_000 : lookAgain(mine, now));
+    await this.wakeAt(more ? now.getTime() + 20_000 : lookAgain(mine, now, this.ahead()));
     if (due) await this.say(due, f.key);
   }
 

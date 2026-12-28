@@ -21,14 +21,19 @@ export type Told = Record<string, number | string>;
 export type Due = { kind: Kind; notice: Notice & { tag: string }; told: Told };
 
 const MINUTE = 60_000;
-/** Before it leaves. */
-const SOON_MS = 5 * MINUTE;
+/** How many minutes before a ride leaves the Person can choose to be told, and the one it starts with. */
+export const AHEAD = [2, 5, 10, 15, 20, 30, 45, 60] as const;
+export const AHEAD_FIRST = 5;
+/** What the Person set for their notifications: the kinds they don't want, and how long before a ride leaves (minutes). */
+type Wants = { quiet?: readonly Kind[]; ahead?: number };
+/** Leaving this much later than said, it is said again. */
+const AGAIN_MS = 5 * MINUTE;
 /** Before getting off, when the stop before it is long gone. */
 const OFF_MS = 4 * MINUTE;
 /** Fewer minutes than this between two delays aren't worth a word. */
 const LATER = 2;
-/** After reaching a station, "leaves in 5 min" would say the same again. */
-const JUST_SAID_MS = 7 * MINUTE;
+/** After reaching a station, "leaves in 5 min" within this of it would say the same again. */
+const JUST_SAID_MS = 2 * MINUTE;
 /** Closer than this to a moment, the times are asked for every few minutes, and the ways on after a ride with them. */
 const NEAR_MS = 30 * MINUTE;
 
@@ -50,6 +55,8 @@ type Ride = {
   ride: Leg;
   later: WayOn[];
   told: Told;
+  /** How long before it leaves to say so (ms). */
+  ahead: number;
 };
 type Said = { title: string; body: string; value: number | string; also?: Told | undefined };
 
@@ -151,7 +158,7 @@ function change(r: Ride): Said | undefined {
     title: `${say("{name} at {clock}", { name: nameOf(first), clock: clock(r, first.from.time) })}${then(r, first, second)}`,
     body: [here, platform(first), what].filter(Boolean).join(", "),
     value: 1,
-    also: leaves - r.now.getTime() <= JUST_SAID_MS ? { [`soon-${r.i}`]: leaves } : undefined,
+    also: leaves - r.now.getTime() <= r.ahead + JUST_SAID_MS ? { [`soon-${r.i}`]: leaves } : undefined,
   };
 }
 
@@ -161,8 +168,8 @@ function soon(r: Ride): Said | undefined {
   const leaves = ms(ride.from.time);
   const left = leaves - r.now.getTime();
   const said = r.told[`soon-${r.i}`];
-  if (ride.cancelled || left < 0 || left > SOON_MS) return;
-  if (said !== undefined && leaves - Number(said) < SOON_MS) return;
+  if (ride.cancelled || left < 0 || left > r.ahead) return;
+  if (said !== undefined && leaves - Number(said) < AGAIN_MS) return;
   const minutes = Math.round(left / MINUTE);
   return {
     title:
@@ -194,13 +201,22 @@ function kindsAt(step: number, k: number, told: Told, i: number, quiet: readonly
  * Everything there is to say now, the most pressing first, but for the kinds the Person doesn't want to hear of (`quiet`):
  * those are as if they never were, so one turned on again says what is so by then.
  */
-export function notices(f: Followed, now: Date, quiet: readonly Kind[] = []): Due[] {
+export function notices(f: Followed, now: Date, { quiet = [], ahead = AHEAD_FIRST }: Wants = {}): Due[] {
   const j = live(f);
   const step = stepNow(j, rideStep(f), now);
   const told = f.told ?? {};
   const due = rides(j).flatMap((i, k) => {
     const [ride, planned] = [j.legs[i] as Leg, f.journey.legs[i] as Leg];
-    const r: Ride = { j, now, i, planned, ride, later: laterOnes(f.next ?? [], i, ride, now), told };
+    const r: Ride = {
+      j,
+      now,
+      i,
+      planned,
+      ride,
+      later: laterOnes(f.next ?? [], i, ride, now),
+      told,
+      ahead: ahead * MINUTE,
+    };
     return kindsAt(step, k, told, i, quiet).flatMap((kind): Due[] => {
       if (quiet.includes(kind)) return [];
       const said = SAY[kind](r);
@@ -213,6 +229,14 @@ export function notices(f: Followed, now: Date, quiet: readonly Kind[] = []): Du
   return due.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
 }
 
+/** What was said, without the rides said to leave soon that leave later than that by now: `ahead` was made shorter. */
+export const untold = (told: Told, ahead: number, now: Date): Told =>
+  Object.fromEntries(
+    Object.entries(told).filter(
+      ([tag, leaves]) => !tag.startsWith("soon-") || Number(leaves) - now.getTime() <= ahead * MINUTE,
+    ),
+  );
+
 /** Whether to ask what leaves after the next ride to get on: only when it matters soon, as each time is a plan. */
 export function wantsNext(f: Followed, now: Date): boolean {
   const j = live(f);
@@ -224,14 +248,14 @@ export function wantsNext(f: Followed, now: Date): boolean {
  * When to look at a followed journey again (ms): at its next moment, after a minute close to one, after five within
  * half an hour of it, and otherwise after a quarter. Null when no moment is left.
  */
-export function lookAgain(f: Followed, now: Date): number | null {
+export function lookAgain(f: Followed, now: Date, ahead: number = AHEAD_FIRST): number | null {
   const j = live(f);
   const t = now.getTime();
   const step = stepNow(j, rideStep(f), now);
   const moments = rides(j).flatMap((i, k) => {
     const l = j.legs[i] as Leg;
     if (step > stepOff(k)) return [];
-    return [ms(l.from.time) - SOON_MS, ms(l.from.time), offAt(l), ms(l.to.time)];
+    return [ms(l.from.time) - ahead * MINUTE, ms(l.from.time), offAt(l), ms(l.to.time)];
   });
   const next = Math.min(...moments.filter((m) => m > t));
   if (next === Number.POSITIVE_INFINITY) return null;
