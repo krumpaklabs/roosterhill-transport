@@ -50,9 +50,16 @@ const plainOnly = (headers: Headers) =>
 
 const addressOf = (input: RequestInfo | URL) => (input instanceof Request ? input.url : String(input));
 
+/** Where a source sends the call on to. Many still write http there: it is asked over https, like everything else. */
+function sentTo(location: string, from: URL): string {
+  const to = URL.parse(location, from);
+  if (to?.protocol === "http:" && to.port === "") to.protocol = "https:";
+  return to?.href ?? "";
+}
+
 /** The address, when it is a plain https one this call may reach. Throws otherwise, naming the host only. */
-function allowed(address: string, hosts: Hosts, from?: string): URL {
-  const url = URL.canParse(address, from) ? new URL(address, from) : undefined;
+function allowed(address: string, hosts: Hosts): URL {
+  const url = URL.canParse(address) ? new URL(address) : undefined;
   const plain = url?.protocol === "https:" && !url.username && !url.password && url.port === "";
   if (url && plain && (typeof hosts === "function" ? hosts(url) : hosts.includes(url.hostname))) return url;
   throw new OutsideError(`${url?.hostname || "That address"} is not a site this Connector reads.`, "host");
@@ -86,7 +93,7 @@ export function outside(
       let headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
       for (let hop = 0; MOVED.includes(response.status); hop++) {
         await response.body?.cancel().catch(() => undefined);
-        const next = allowed(response.headers.get("Location") ?? "", hosts, url.href);
+        const next = allowed(sentTo(response.headers.get("Location") ?? "", url), hosts);
         if (hop === HOPS || (asked?.method ?? "GET") !== "GET")
           throw new OutsideError(`${host} sent the call on to another address.`, "host");
         // A key, in whatever header, goes only to the host it was for.
