@@ -19,6 +19,8 @@ export type Send = {
   works?: string;
   /** One that goes to a site that sends the Person back (a bank): on an iPhone's home screen it opens this window instead (parts/form/leaves.ts). */
   leaves?: string;
+  /** One that hardly ever fails, from a line's own window, which closes at once: the line goes, is ticked or waits (faint), and is as it was when it fails. */
+  soon?: "off" | "tick" | "waits";
   /** Another Connector that does it, by its id, and whose page shows then: the way to the airport in Transport. */
   by?: string;
 };
