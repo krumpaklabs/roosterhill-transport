@@ -14,7 +14,7 @@ import { type Kept, planned, readKept, type Store } from "./read";
 const AHEAD_MS = 12 * 3_600_000;
 
 /** The journey to show, where it opens, and whether it is on its way. */
-function nextOf(k: Kept, now: Date): { journey: Journey; href: string; follows: boolean } | undefined {
+export function nextOf(k: Kept, now: Date): { journey: Journey; href: string; follows: boolean } | undefined {
   const { follow, plan } = k;
   if (follow && !over(follow, now))
     return { journey: follow.ran ?? follow.journey, href: PAGE, follows: true };
@@ -24,6 +24,15 @@ function nextOf(k: Kept, now: Date): { journey: Journey; href: string; follows: 
   return journey && wait > 0 && wait < AHEAD_MS
     ? { journey, href: `${WAYS.replace("/ways", "")}/way-${plan.journeys.indexOf(journey)}`, follows: false }
     : undefined;
+}
+
+/** What is ridden first: "Sprinter 08:12, track 4"; on foot all the way, when they are there. */
+export function ridesSay(j: Journey): string {
+  const clock = clockOf(j);
+  const [ride] = ridesOf(j);
+  if (!ride) return say("There at {clock}", { clock: clock(j.end) });
+  const track = trackOf(ride.mode, ride.from.track)?.toLowerCase();
+  return [`${nameOf(ride)} ${clock(ride.from.time)}`, track].filter(Boolean).join(", ");
 }
 
 export async function transportHome(
@@ -39,10 +48,7 @@ export async function transportHome(
   const clock = clockOf(j);
   const [ride] = ridesOf(j);
   const left = Date.parse(j.start) <= now.getTime();
-  const track = ride && trackOf(ride.mode, ride.from.track)?.toLowerCase();
-  const rides = ride
-    ? [`${nameOf(ride)} ${clock(ride.from.time)}`, track].filter(Boolean).join(", ")
-    : say("There at {clock}", { clock: clock(j.end) });
+  const rides = ridesSay(j);
   const live = ride?.live
     ? [isLate(ride) ? say("{n} min late", { n: ride.delayMin ?? 0 }) : say("on time")]
     : [];

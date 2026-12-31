@@ -1,6 +1,7 @@
 // What Transport puts on Home: the journey planned or followed, today or tomorrow.
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { glanceOf } from "../../src/look/glance";
 import { transportHome } from "../../src/look/home";
 import type { Tools } from "../../src/look/plan/plans";
 import { transportStoreFor } from "../../src/store";
@@ -61,5 +62,31 @@ describe("on Home", () => {
   it("asks nothing about their destinations, only what is planned", async () => {
     const one = await me({ changes: { "spr-08:12": { cancelled: true } } });
     expect(await home(one, NOW)).toEqual({ begin: { label: "Plan a journey", href: "/c/transport" } });
+  });
+});
+
+describe("in All", () => {
+  it("names the ride of the journey planned, by its clock time", async () => {
+    expect((await glanceOf((await planned()).store, NOW)).says).toBe("Sprinter 08:12, track 4");
+  });
+
+  it("names the day when it isn't today", async () => {
+    const evening = new Date("2026-12-23T19:30:00Z");
+    expect((await glanceOf((await planned()).store, evening)).says).toBe("Tomorrow, Sprinter 08:12, track 4");
+  });
+
+  it("says when they are there once they left with it", async () => {
+    const one = await planned();
+    const { journeys } = JSON.parse((await one.store.memo("plan")) ?? "null");
+    await one.store.follow({ key: "k", journey: journeys[0], step: 0, last: 3, at: 0 });
+    const { says, does } = await glanceOf(one.store, new Date(Date.parse(journeys[0].start) + 60_000));
+    expect(says).toMatch(/^To .+, there at \d\d:\d\d$/);
+    expect(does?.map((d) => d.label)).toEqual(["Continue the journey"]);
+  });
+
+  it("says nothing without one, or once it is gone, and never counts their stops", async () => {
+    expect((await glanceOf((await me()).store, NOW)).says).toBeUndefined();
+    const later = new Date("2026-12-24T20:00:00Z");
+    expect((await glanceOf((await planned()).store, later)).says).toBeUndefined();
   });
 });

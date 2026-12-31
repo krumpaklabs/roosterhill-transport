@@ -356,7 +356,7 @@ export type DrawnWindow = {
 /** A Connector's page. */
 export type DrawnPage = {
   title: string;
-  /** Its name in a few letters, for the window behind More ("More in Bills"), when the title is long. */
+  /** Its name in a few letters when the title is long: in the window behind More ("More in Bills"), and on the way back to a page to read. */
   short?: string;
   note?: string;
   /** The title is somebody's own, and long: it stands under the page's buttons, over the whole width. */

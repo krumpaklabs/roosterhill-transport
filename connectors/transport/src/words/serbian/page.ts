@@ -31,7 +31,6 @@ export const page = {
   // look/glance.ts
   "To {end}, there at {clock}": "Do: {end}, dolazak u {clock}",
   "Continue the journey": "Nastavi putovanje",
-  "{n} destinations": { one: "{n} odredište", few: "{n} odredišta", other: "{n} odredišta" },
   // look/home.ts
   "There at {clock}": "Dolazak u {clock}",
   "on foot": "peške",
